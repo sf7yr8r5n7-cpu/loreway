@@ -158,7 +158,7 @@ L['frpe']={'story':"""Frances Perkins was the first woman to serve in a presiden
 
 Her commitment came from what she saw. In 1911, she watched from the street as workers jumped to their deaths from the Triangle Shirtwaist Factory fire in New York, where locked doors had trapped them. She later called it the day the New Deal began.
 
-Perkins's family had roots in Newcastle, Maine, going back to the 1750s, and she spent summers at the family homestead, the Brick House, all her life. The national monument there was established in January 2024.""",
+Perkins's family had roots in Newcastle, Maine, going back to the 1750s, and she spent summers at the family homestead, the Brick House, all her life. The national monument there was established in December 2024.""",
 'trivia':[T("What 'first' did Frances Perkins achieve?",["First woman senator","First woman in a presidential cabinet","First woman governor","First woman judge"],1,"She was Secretary of Labor."),
 T("Which program did she help create?",["Social Security","NASA","Medicare","The Peace Corps"],0,"Along with the minimum wage."),
 T("Which 1911 disaster did she witness?",["San Francisco earthquake","Triangle Shirtwaist Factory fire","Titanic sinking","Johnstown Flood"],1,"It shaped her life's work.")],'refs':R('frpe')}
