@@ -924,7 +924,7 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   // ---- Map feel (owner request: smoother, less sensitive, like Apple Maps) ----
   const paneXY = page => page.evaluate(sel => { const p = document.querySelector(sel + ' .leaflet-map-pane'); const m = new DOMMatrix(getComputedStyle(p).transform); return [m.m41, m.m42]; }, page.__sel);
   for (const [label, suffix, sel] of [['US guide', '?place=1', '#usMap'], ['travel modes', '#mode=train', '#modeMap'], ['road trip', '#route=lax-nyc-50', '#rtMap']]) {
-    await test(`maps · ${label}: one scroll notch zooms half a level or less, and a quick flick doesn't fly across the country`, async () => {
+    await test(`maps · ${label}: one scroll notch zooms about three-quarters of a level (never more than one, both directions), and a quick flick doesn't fly across the country`, async () => {
       const { ctx, page, errors } = await open(APP + suffix, { width: 390, height: 844 });
       await page.evaluate(sel => document.querySelector(sel).scrollIntoView({ block: 'center' }), sel); await page.waitForTimeout(400);
       const b = await page.locator(sel).boundingBox(); const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
@@ -934,22 +934,23 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
       const zA = await zoom(); await page.mouse.move(cx, cy); await page.mouse.wheel(0, -100); await page.waitForTimeout(900); const zB = await zoom();
       const levels = zB - zA;
       await page.click(sel + ' .leaflet-control-zoom-in'); await page.waitForTimeout(700); const zC = await zoom(); const button = zC - zB;
+      await page.mouse.move(cx, cy); await page.mouse.wheel(0, 100); await page.waitForTimeout(900); const out = (await zoom()) - zC; // one notch back out
       // flick: 160 px in about 60 ms, then let it coast
       const p0 = await paneXY(page);
       await page.mouse.move(cx, cy); await page.mouse.down(); for (let i = 1; i <= 4; i++) { await page.mouse.move(cx - 40 * i, cy, { steps: 1 }); await page.waitForTimeout(15); } await page.mouse.up();
       await page.waitForTimeout(1600); const p1 = await paneXY(page); const moved = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       await ctx.close();
-      return { ok: !errors.length && z0 && levels > 0.1 && levels <= 0.55 && Math.abs(button - 0.5) < 0.01 && moved >= 120 && moved <= 480,
-        detail: `one notch = ${levels.toFixed(2)} zoom levels; + button = ${button.toFixed(2)}; 160 px flick moved the map ${Math.round(moved)} px in total; zoom buttons ${z0 ? 'present' : 'missing'}` };
+      return { ok: !errors.length && z0 && levels >= 0.6 && levels <= 1 && out <= -0.6 && out >= -1 && Math.abs(button - 0.75) < 0.01 && moved >= 120 && moved <= 480,
+        detail: `one notch in = ${levels.toFixed(2)}, out = ${out.toFixed(2)} zoom levels; + button = ${button.toFixed(2)}; 160 px flick moved the map ${Math.round(moved)} px in total; zoom buttons ${z0 ? 'present' : 'missing'}` };
     });
   }
 
   // Review of 0d08912: the other two maps, 44 px targets, reduced motion for programmatic moves, bounds, Online mode off.
-  const mapOf = (page, sel) => page.evaluate(sel => { const m = (window.lwMaps || []).find(m => m.getContainer() === document.querySelector(sel)); return m ? { z: m.getZoom(), min: m.getMinZoom(), max: m.getMaxZoom(), delta: m.options.zoomDelta, wheel: m.options.wheelPxPerZoomLevel, anim: m.options.zoomAnimation, inertia: m.options.inertia } : null; }, sel);
+  const mapOf = (page, sel) => page.evaluate(sel => { const m = (window.lwMaps || []).find(m => m.getContainer() === document.querySelector(sel)); return m ? { z: m.getZoom(), min: m.getMinZoom(), max: m.getMaxZoom(), delta: m.options.zoomDelta, wheel: m.options.wheelPxPerZoomLevel, deb: m.options.wheelDebounceTime, anim: m.options.zoomAnimation, inertia: m.options.inertia } : null; }, sel);
   const openRoad = async page => { await page.evaluate(() => { go('chapters'); const d = document.getElementById('roadPanel'); d.open = true; d.dispatchEvent(new Event('toggle')); }); await page.waitForTimeout(900); };
   const openTrail = async page => { await page.evaluate(() => { go('trails'); trailRender(); }); await page.waitForTimeout(900); };
   for (const [label, opener, sel] of [['California road map', openRoad, '#roadMap'], ['John Muir Trail map', openTrail, '#terrain']]) {
-    await test(`maps · ${label}: same calm settings, half-step + button, route in view`, async () => {
+    await test(`maps · ${label}: same settings as the other maps, three-quarter-step + button, route in view`, async () => {
       const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
       await opener(page); await page.evaluate(sel => document.querySelector(sel).scrollIntoView({ block: 'center' }), sel); await page.waitForTimeout(300);
       const a = await mapOf(page, sel);
@@ -957,7 +958,7 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
       await page.click(sel + ' .leaflet-control-zoom-in'); await page.waitForTimeout(700); const b = await mapOf(page, sel);
       const size = await page.evaluate(sel => { const r = document.querySelector(sel + ' .leaflet-control-zoom-in').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }, sel);
       await ctx.close();
-      return { ok: !errors.length && a && a.delta === 0.5 && a.wheel === 150 && Math.abs(b.z - a.z - 0.5) < 0.01 && size[0] >= 44 && size[1] >= 44 && inView && a.z >= a.min && a.z <= a.max,
+      return { ok: !errors.length && a && a.delta === 0.75 && a.wheel === 110 && a.deb === 60 && Math.abs(b.z - a.z - 0.75) < 0.01 && size[0] >= 44 && size[1] >= 44 && inView && a.z >= a.min && a.z <= a.max,
         detail: a ? `zoom ${a.z} (allowed ${a.min}–${a.max}); + button = ${(b.z - a.z).toFixed(2)}; button ${size.join('×')} px; route/places in view: ${inView}` : 'map not found' };
     });
   }

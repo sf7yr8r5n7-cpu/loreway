@@ -20,8 +20,8 @@ function lwRemote(u){return /^https?:\/\//i.test(u||'')&&!(location.origin!=='nu
 function lwBaseTiles(map,make){let layer=null,mk=make||(()=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}));
  const sync=()=>{const on=lwOnline();if(on&&!layer){layer=mk();layer.addTo(map);layer.bringToBack&&layer.bringToBack()}else if(!on&&layer){map.removeLayer(layer);layer=null}map.getContainer().classList.toggle('lwNoTiles',!on)};
  addEventListener('lw-online-change',sync);sync();return{sync,setMake(f){mk=f;if(layer){map.removeLayer(layer);layer=null}sync()}}}
-// Calmer, smoother map handling for every map (owner request): animated zoom in half steps, less sensitive
-// scroll/trackpad, pinch that settles on quarter levels, and drag "flings" that slow down instead of crossing the country.
+// Calmer, smoother map handling for every map (owner request, #11; tuned in #17): animated zoom in three-quarter steps, scroll/trackpad
+// about three-quarters of a level per notch, pinch that settles on quarter levels, and drag "flings" that slow down instead of crossing the country.
 function lwReduced(){return !!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}
 // Every map registers itself (tests use window.lwMaps). With reduced motion, programmatic moves (fit to a route, jump to a place,
 // keyboard and popup pans) happen instantly too: setView/panBy are forced to animate:false and flyTo becomes a plain jump.
@@ -29,8 +29,8 @@ if(window.L&&L.Map&&!L.Map.__lw){L.Map.addInitHook(function(){(window.lwMaps=win
  const sv=m.setView,pb=m.panBy;m.setView=function(c,z,o){return sv.call(this,c,z,still(o))};m.panBy=function(off,o){return pb.call(this,off,still(o))};
  m.flyTo=function(c,z,o){return this.setView(c,z,o)};m.flyToBounds=function(b,o){return this.fitBounds(b,o)}});L.Map.__lw=true}
 function lwMapFeel(extra){const move=!lwReduced(); // no animation if the device asks for reduced motion
- return Object.assign({zoomAnimation:move,fadeAnimation:move,markerZoomAnimation:move,zoomSnap:0.25,zoomDelta:0.5,
- wheelPxPerZoomLevel:150,wheelDebounceTime:80,inertia:move,inertiaDeceleration:3400,inertiaMaxSpeed:1200,easeLinearity:0.2,
+ return Object.assign({zoomAnimation:move,fadeAnimation:move,markerZoomAnimation:move,zoomSnap:0.25,zoomDelta:0.75,
+ wheelPxPerZoomLevel:110,wheelDebounceTime:60,inertia:move,inertiaDeceleration:3400,inertiaMaxSpeed:1200,easeLinearity:0.2,
  bounceAtZoomLimits:false,worldCopyJump:false,maxBounds:[[-85,-210],[85,210]],maxBoundsViscosity:0.9,minZoom:2},extra||{})}
 // ---- GPS and playback sessions (M01d) ----
 // One narration at a time: a player claims the speaker before it starts, and every other player's stop function runs.

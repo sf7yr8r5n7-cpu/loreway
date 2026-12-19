@@ -77,3 +77,8 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - `begin()` renders before playback. Without geolocation, Follow shows `nogps` and GPS trips fall back to a labelled simulated drive.
   - Cache `loreway-pack-32`. 5 new tests.
 - M01d review round 2 (Mike at `7da105c`): in round 1, adding a comment to the `window.stopRoute` line had commented out `window.stopRouteVoice`, so switching Online mode off during internet-voice road-trip narration left `playingNow` stuck. The export is now on its own line again. New test: road trip GPS and Follow, mid-sentence and between sentences, followed by a local-voice control. Every inline comment added in this PR was re-checked for code after it on the same line. Cache `loreway-pack-33`.
+
+## Map zoom tuning (issue #17, branch feature/map-zoom-tune)
+- Owner feedback: the zoom from #11 is a little too slow. `lwMapFeel()` now uses `zoomDelta 0.75` (was 0.5), `wheelPxPerZoomLevel 110` (was 150) and `wheelDebounceTime 60` (was 80). Snap stays 0.25; animation, inertia, bounds and reduced motion are unchanged. All five maps share it.
+- Measured with a standard 100 px wheel notch: before 0.50 levels in and out, + button 0.50; after 0.75 in, −0.75 out, + button 0.75 on the US guide, travel modes and road trip maps, and 0.75 on the + button of the California road and trail maps. The flick, 44 px buttons, reduced motion and Online-off tests are unchanged and passing. Map tests now expect 0.6–1.0 per notch in both directions and a 0.75 button.
+- Cache `loreway-pack-36` (PR #16 uses 35; integrate after #16 merges).
