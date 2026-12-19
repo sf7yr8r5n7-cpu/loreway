@@ -2,6 +2,9 @@
 
 Newest first. Format: **date — decision** (decided by) — reason / link.
 
+- **2026-12-18 — Google Drive added as a backup and owner-readable log** (daily dated reports, build/test notes, latest approved zip + previous stable zip). GitHub stays the source of truth. (Owner; Mike set up the folder)
+- **2026-12-18 — Merge PR #9 (CI) and PR #8 (M01b).** (Owner authorized by voice; architect approved)
+
 - **2026-12-18 — Merge PR #1 (M01a baseline) and PR #6 (notes workspace).** (Owner authorized by voice; architect approved on GitHub)
 
 - **2026-12-18 — Shared workspace lives on GitHub: issues for actionable work, `notes/` for decisions and handoffs. Google Drive may be added later if genuinely useful.** (Mike, owner present) — already available to both agents; keeps communication async.
