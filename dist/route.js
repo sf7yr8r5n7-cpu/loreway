@@ -1,0 +1,111 @@
+// Loreway road trip planner: pick two cities, get the place stories along the way, in driving order.
+(function(){
+const $=id=>document.getElementById(id);
+// Major cities (lat, lon). Lower 48 only.
+const C={
+sea:['Seattle, WA',47.61,-122.33],pdx:['Portland, OR',45.52,-122.68],spo:['Spokane, WA',47.66,-117.43],boi:['Boise, ID',43.62,-116.2],
+mso:['Missoula, MT',46.87,-113.99],btm:['Butte, MT',46.0,-112.53],bil:['Billings, MT',45.78,-108.5],
+med:['Medford, OR',42.33,-122.87],rdd:['Redding, CA',40.59,-122.39],sac:['Sacramento, CA',38.58,-121.49],sfo:['San Francisco, CA',37.77,-122.42],
+fat:['Fresno, CA',36.74,-119.79],bfl:['Bakersfield, CA',35.37,-119.02],lax:['Los Angeles, CA',34.05,-118.24],san:['San Diego, CA',32.72,-117.16],
+bar:['Barstow, CA',34.9,-117.02],rno:['Reno, NV',39.53,-119.81],eko:['Elko, NV',40.83,-115.76],las:['Las Vegas, NV',36.17,-115.14],
+slc:['Salt Lake City, UT',40.76,-111.89],gjt:['Grand Junction, CO',39.06,-108.55],den:['Denver, CO',39.74,-104.99],
+rks:['Rock Springs, WY',41.59,-109.2],cys:['Cheyenne, WY',41.14,-104.82],cpr:['Casper, WY',42.87,-106.31],rap:['Rapid City, SD',44.08,-103.23],
+phx:['Phoenix, AZ',33.45,-112.07],tus:['Tucson, AZ',32.22,-110.97],flg:['Flagstaff, AZ',35.2,-111.65],abq:['Albuquerque, NM',35.08,-106.65],
+saf:['Santa Fe, NM',35.69,-105.94],elp:['El Paso, TX',31.76,-106.49],vhn:['Van Horn, TX',31.04,-104.83],maf:['Midland, TX',32.0,-102.08],
+ama:['Amarillo, TX',35.22,-101.83],dfw:['Dallas, TX',32.78,-96.8],aus:['Austin, TX',30.27,-97.74],sat:['San Antonio, TX',29.42,-98.49],
+hou:['Houston, TX',29.76,-95.37],crp:['Corpus Christi, TX',27.8,-97.4],okc:['Oklahoma City, OK',35.47,-97.52],tul:['Tulsa, OK',36.15,-95.99],
+ict:['Wichita, KS',37.69,-97.34],mci:['Kansas City, MO',39.1,-94.58],oma:['Omaha, NE',41.26,-95.94],fsd:['Sioux Falls, SD',43.55,-96.73],
+bis:['Bismarck, ND',46.81,-100.78],far:['Fargo, ND',46.88,-96.79],msp:['Minneapolis, MN',44.98,-93.27],dlh:['Duluth, MN',46.79,-92.1],
+dsm:['Des Moines, IA',41.59,-93.62],msn:['Madison, WI',43.07,-89.4],mke:['Milwaukee, WI',43.04,-87.91],grb:['Green Bay, WI',44.51,-88.01],
+mqt:['Marquette, MI',46.54,-87.4],chi:['Chicago, IL',41.88,-87.63],stl:['St. Louis, MO',38.63,-90.2],ind:['Indianapolis, IN',39.77,-86.16],
+sdf:['Louisville, KY',38.25,-85.76],cvg:['Cincinnati, OH',39.1,-84.51],cmh:['Columbus, OH',39.96,-83.0],cle:['Cleveland, OH',41.5,-81.69],
+dtw:['Detroit, MI',42.33,-83.05],lit:['Little Rock, AR',34.75,-92.29],mem:['Memphis, TN',35.15,-90.05],shv:['Shreveport, LA',32.53,-93.75],
+jan:['Jackson, MS',32.3,-90.18],btr:['Baton Rouge, LA',30.45,-91.15],msy:['New Orleans, LA',29.95,-90.07],mob:['Mobile, AL',30.69,-88.04],
+bhm:['Birmingham, AL',33.52,-86.8],bna:['Nashville, TN',36.16,-86.78],cha:['Chattanooga, TN',35.05,-85.31],tys:['Knoxville, TN',35.96,-83.92],
+atl:['Atlanta, GA',33.75,-84.39],sav:['Savannah, GA',32.08,-81.09],jax:['Jacksonville, FL',30.33,-81.66],tlh:['Tallahassee, FL',30.44,-84.28],
+mco:['Orlando, FL',28.54,-81.38],tpa:['Tampa, FL',27.95,-82.46],mia:['Miami, FL',25.76,-80.19],cae:['Columbia, SC',34.0,-81.03],
+chs:['Charleston, SC',32.78,-79.93],clt:['Charlotte, NC',35.23,-80.84],avl:['Asheville, NC',35.6,-82.55],rdu:['Raleigh, NC',35.78,-78.64],
+roa:['Roanoke, VA',37.27,-79.94],crw:['Charleston, WV',38.35,-81.63],ric:['Richmond, VA',37.54,-77.44],orf:['Norfolk, VA',36.85,-76.29],
+dca:['Washington, DC',38.91,-77.04],bwi:['Baltimore, MD',39.29,-76.61],pit:['Pittsburgh, PA',40.44,-80.0],mdt:['Harrisburg, PA',40.27,-76.88],
+phl:['Philadelphia, PA',39.95,-75.17],nyc:['New York, NY',40.71,-74.01],hfd:['Hartford, CT',41.76,-72.67],bos:['Boston, MA',42.36,-71.06],
+alb:['Albany, NY',42.65,-73.75],syr:['Syracuse, NY',43.05,-76.15],buf:['Buffalo, NY',42.89,-78.88],btv:['Burlington, VT',44.48,-73.21],
+pwm:['Portland, ME',43.66,-70.26],bgr:['Bangor, ME',44.8,-68.77]};
+// Main highways between them (roughly following the interstates).
+const E=`san-lax lax-bfl bfl-fat fat-sac sac-sfo lax-sfo sac-rdd rdd-med med-pdx pdx-sea
+lax-phx phx-tus tus-elp elp-vhn vhn-sat sat-hou hou-btr btr-msy msy-mob mob-tlh tlh-jax
+lax-bar bar-las las-slc slc-btm bar-flg las-flg flg-abq abq-ama ama-okc okc-lit lit-mem mem-bna bna-tys tys-avl avl-rdu avl-clt
+phx-flg abq-saf saf-den elp-abq den-cys cys-cpr cpr-bil
+slc-gjt gjt-den den-mci mci-stl stl-ind ind-cmh cmh-pit pit-mdt mdt-phl
+sac-rno rno-eko eko-slc slc-rks rks-cys cys-oma oma-dsm dsm-chi chi-cle cle-pit mdt-nyc phl-nyc
+sea-spo spo-mso mso-btm btm-bil bil-bis bis-far far-msp msp-msn msn-mke mke-chi bil-rap rap-fsd fsd-msp fsd-oma
+chi-dtw dtw-cle cle-buf buf-syr syr-alb alb-bos alb-nyc pdx-boi boi-slc dlh-msp msp-dsm dsm-mci mci-ict ict-okc okc-dfw dfw-aus aus-sat
+dfw-hou dfw-shv shv-jan jan-bhm bhm-atl atl-cae cae-clt dfw-maf maf-vhn mem-jan jan-msy mem-stl stl-chi chi-ind ind-sdf sdf-bna bna-bhm bhm-mob
+bna-cha cha-atl tys-cha atl-sav sav-jax jax-mco mco-mia mco-tpa atl-tpa sdf-cvg cvg-cmh cvg-ind cmh-cle crw-ric cmh-crw tys-roa roa-mdt
+clt-ric rdu-ric ric-dca dca-bwi bwi-phl ric-orf pit-dca nyc-hfd hfd-bos bos-pwm pwm-bgr alb-btv rdu-sav cae-chs chs-sav
+mke-grb grb-mqt mqt-dlh sat-crp hou-crp okc-tul tul-mci`.split(/\s+/).filter(Boolean).map(e=>e.split('-'));
+const R=Math.PI/180;
+function mi(a,b,c,d){let x=(c-a)*R,y=(d-b)*R,t=Math.sin(x/2)**2+Math.cos(a*R)*Math.cos(c*R)*Math.sin(y/2)**2;return 3959*2*Math.atan2(Math.sqrt(t),Math.sqrt(1-t))}
+const G={};for(const [a,b] of E){if(!C[a]||!C[b])continue;const d=mi(C[a][1],C[a][2],C[b][1],C[b][2])*1.18;(G[a]=G[a]||[]).push([b,d]);(G[b]=G[b]||[]).push([a,d])}
+function path(s,t){const dist={[s]:0},prev={},q=new Set(Object.keys(C));while(q.size){let u=null;for(const k of q)if(dist[k]!==undefined&&(u===null||dist[k]<dist[u]))u=k;if(u===null)break;q.delete(u);if(u===t)break;for(const [v,w] of G[u]||[]){const nd=dist[u]+w;if(dist[v]===undefined||nd<dist[v]){dist[v]=nd;prev[v]=u}}}
+ if(dist[t]===undefined)return null;const p=[t];while(p[0]!==s)p.unshift(prev[p[0]]);return{p,miles:dist[t]}}
+// Distance from a point to the route line, and how far along the route it is.
+function locate(lat,lon,pts){let best=[1e9,0],run=0;const k=Math.cos(lat*R);
+ for(let i=0;i<pts.length-1;i++){const [a,b]=pts[i],[c,d]=pts[i+1];const ax=b*k*69,ay=a*69,bx=d*k*69,by=c*69,px=lon*k*69,py=lat*69;const dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy||1;let t=((px-ax)*dx+(py-ay)*dy)/L2;t=Math.max(0,Math.min(1,t));const qx=ax+t*dx,qy=ay+t*dy,dd=Math.hypot(px-qx,py-qy),seg=Math.sqrt(L2);if(dd<best[0])best=[dd,run+t*seg];run+=seg}
+ return best}
+const skip=new Set(['AK','HI','AS','GU','MP','PR','VI']);
+let trip=null,role=null,cur=0,ctl=null,map=null,simT=null,watchId=null,heard=new Set(),playingNow=false;
+function stops(from,to,width,via){let r=path(from,to);if(via&&via!==from&&via!==to){const r1=path(from,via),r2=path(via,to);r=r1&&r2?{p:r1.p.concat(r2.p.slice(1)),miles:r1.miles+r2.miles}:null}if(!r)return null;const pts=r.p.map(k=>[C[k][1],C[k][2]]);const list=[];
+ for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0]))continue;const [d,along]=locate(row[3],row[4],pts);if(d<=width)list.push({row,d,along})}
+ list.sort((a,b)=>a.along-b.along);return{...r,pts,list,from,to,width,via}}
+function cityOptions(){const keys=Object.keys(C).sort((a,b)=>C[a][0].localeCompare(C[b][0]));for(const id of ['rtFrom','rtTo','rtVia']){const s=$(id);s.replaceChildren();if(id==='rtVia'){const o=document.createElement('option');o.value='';o.textContent='Fastest way (no stopover)';s.append(o)}keys.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=C[k][0];s.append(o)})}$('rtFrom').value='lax';$('rtTo').value='nyc';$('rtVia').value=''}
+function storyOf(row){const lo=(window.LORE||{})[row[0]];return lo?lo.story:row[5]}
+function picsOf(row){const lo=(window.LORE||{})[row[0]];return (row[7]||[]).concat(lo&&lo.pics||[])}
+function plan(){stopAll();const f=$('rtFrom').value,t=$('rtTo').value,w=+$('rtWidth').value,v=$('rtVia').value;if(f===t){toastR('Pick two different cities.');return}
+ trip=stops(f,t,w,v);if(!trip){toastR('No route found between those cities.');return}
+ try{localStorage.setItem('lorewayRoute',JSON.stringify({f,t,w,v}))}catch{}history.replaceState(null,'','#route='+f+'-'+t+'-'+w+(v?'-'+v:''));
+ $('rtResult').hidden=false;$('rtResultWrap').hidden=false;$('rtPlayer').hidden=true;
+ $('rtSummary').textContent=C[f][0]+' to '+C[t][0]+(v&&C[v]?' through '+C[v][0]:'')+' · about '+Math.round(trip.miles/10)*10+' miles · '+trip.list.length+(trip.list.length===1?' story':' stories')+' along the way'+(trip.list.length?'':'. Try a wider detour.');
+ const ol=$('rtList');ol.replaceChildren();trip.list.forEach((s,i)=>{const li=document.createElement('li');const b=document.createElement('button');b.innerHTML='<b>'+(i+1)+'</b><span><strong></strong><small></small></span>';b.querySelector('strong').textContent=s.row[1];b.querySelector('small').textContent=s.row[2]+' · place #'+s.row[8]+' · '+(s.d<3?'on the route':Math.round(s.d)+' mi off the route');b.onclick=()=>{if(!role){chooseRole('Passenger')}begin(i,false)};li.append(b);ol.append(li)});
+ drawMap();$('rtStart').disabled=!role||!trip.list.length}
+function drawMap(){const el=$('rtMap');if(!window.L){el.hidden=true;return}if(!map){map=L.map(el,{zoomAnimation:false,fadeAnimation:false});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map);window.addRegister?.(map)}
+ map.eachLayer(l=>{if(!(l instanceof L.TileLayer))map.removeLayer(l)});const line=L.polyline(trip.pts,{color:'#126d80',weight:5}).addTo(map);
+ trip.list.forEach((s,i)=>L.marker([s.row[3],s.row[4]],{icon:L.divIcon({className:'numPin',html:'<b>'+(i+1)+'</b>',iconSize:[26,26]}),title:(i+1)+'. '+s.row[1]}).addTo(map).on('click',()=>{if(!role)chooseRole('Passenger');begin(i,false)}));
+ setTimeout(()=>{map.invalidateSize();map.fitBounds(line.getBounds(),{padding:[20,20]})},50)}
+function chooseRole(r){role=r;try{prefs.role=r;save()}catch{}document.querySelectorAll('[data-rtrole]').forEach(b=>{const on=b.dataset.rtrole===r;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))});$('rtStart').disabled=!trip||!trip.list.length;$('rtRoleHint').textContent=r==='Driver'?'Set up before you drive. Photos and text stay hidden; stories play out loud.':'Stories, photos and trivia on screen, read out loud.'}
+function toastR(s){if(typeof toast==='function')toast(s);else alert(s)}
+function begin(i,auto){stopAll();cur=i;$('rtResult').hidden=true;$('rtResultWrap').hidden=true;$('rtPlayer').hidden=false;document.body.classList.toggle('rtDriver',role==='Driver');
+ const mode=$('rtRun').value;if(auto&&mode==='gps')startGPS();else{$('rtStatus').textContent=auto?'Simulated drive · stories play in order':'Story preview'}render();if(auto&&mode!=='gps')play(true);window.scrollTo({top:0})}
+function render(){const s=trip.list[cur],row=s.row,lo=(window.LORE||{})[row[0]];
+ $('rtNo').textContent='STOP '+(cur+1)+' OF '+trip.list.length+' · PLACE #'+row[8];$('rtTitle').textContent=row[1];$('rtPlace').textContent=row[2]+(s.d<3?' · on the route':' · about '+Math.round(s.d)+' miles off the route');
+ $('rtText').textContent=storyOf(row);
+ const pics=picsOf(row),img=$('rtImg'),cap=$('rtCap');let k=0;const show=()=>{if(!pics.length){img.hidden=true;cap.textContent='';return}const [u,t,c]=pics[k];img.hidden=false;img.src=u;img.alt=t;cap.textContent=(k+1)+' / '+pics.length+' · '+t+' · '+c};img.onerror=()=>{img.hidden=true;cap.textContent='Photo unavailable offline'};img.onclick=()=>{if(pics.length){k=(k+1)%pics.length;show()}};show();
+ const q=$('rtQuiz');q.replaceChildren();if(lo&&lo.trivia)lo.trivia.forEach(([qq,opts,ans,why])=>{const box=document.createElement('div'),p=document.createElement('p'),fb=document.createElement('small');p.textContent=qq;p.className='qq';box.append(p);fb.hidden=true;opts.forEach((o,j)=>{const b=document.createElement('button');b.textContent=o;b.onclick=()=>{box.querySelectorAll('button').forEach((x,m)=>{x.disabled=true;if(m===ans)x.classList.add('right')});if(j!==ans)b.classList.add('wrong');fb.textContent=(j===ans?'Correct! ':'Not quite. ')+why;fb.hidden=false};box.append(b)});box.append(fb);q.append(box)});
+ const refs=$('rtRefs');refs.replaceChildren();((lo&&lo.refs)||[['National Park Service',row[6]]]).forEach(([t,u])=>{const a=document.createElement('a');a.textContent=t;a.href=u;a.target='_blank';a.rel='noopener';refs.append(a)});
+ $('rtProgress').style.width='0%';$('rtPlay').textContent='▶'}
+function play(chain){stopVoice();if(!('speechSynthesis' in window)||typeof speakSeq!=='function'){toastR('This browser can\'t read stories aloud. Try Safari or Chrome.');return}
+ const s=trip.list[cur],row=s.row,intro=(cur===0?'Your road trip begins. ':'')+'Stop '+(cur+1)+'. '+row[1]+', '+(s.d<3?'right along your route.':'about '+Math.round(s.d)+' miles off the route.')+'\n\n';
+ let v=null;try{v=selectVoice()}catch{}playingNow=true;$('rtPlay').textContent='❚❚';
+ ctl=speakSeq(intro+storyOf(row),{voice:v,rate:(Number(prefs&&prefs.speed)||1)*.95,onprogress:f=>{$('rtProgress').style.width=Math.min(100,f*100)+'%'},onend:()=>{playingNow=false;$('rtPlay').textContent='▶';heard.add(cur);
+  if(chain&&$('rtRun').value!=='gps'&&cur<trip.list.length-1){$('rtStatus').textContent='Next stop shortly';simT=setTimeout(()=>{cur++;render();play(true)},2500)}else if(chain&&cur>=trip.list.length-1){$('rtStatus').textContent='Road trip complete';toastR('You made it! Road trip complete.')}},onerror:()=>{playingNow=false;$('rtPlay').textContent='▶';toastR('The voice couldn\'t start. Try another voice in Guide settings.')}})}
+function stopVoice(){clearTimeout(simT);if(ctl){ctl.cancel();ctl=null}try{speechSynthesis.cancel()}catch{}playingNow=false;if($('rtPlay'))$('rtPlay').textContent='▶'}
+function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available here. Playing in order instead.');$('rtRun').value='sim';play(true);return}
+ $('rtStatus').textContent='Waiting for your location…';
+ watchId=navigator.geolocation.watchPosition(p=>{const {latitude:a,longitude:b}=p.coords;let best=null;trip.list.forEach((s,i)=>{if(heard.has(i))return;const d=mi(a,b,s.row[3],s.row[4]);if(!best||d<best.d)best={i,d}});
+  if(!best){$('rtStatus').textContent='All stories heard';return}
+  $('rtStatus').textContent='GPS on · next story in about '+Math.round(best.d)+' miles';
+  if(best.d<=Math.max(15,trip.list[best.i].d+5)&&!playingNow){cur=best.i;render();play(false)}},
+  ()=>{$('rtStatus').textContent='Couldn\'t get your location. Tap play to listen anyway.'},{enableHighAccuracy:false,maximumAge:30000,timeout:20000})}
+function stopAll(){stopVoice();if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}document.body.classList.remove('rtDriver')}
+window.stopRoute=stopAll;
+window.openRoute=()=>{cityOptions();let saved=null;const m=location.hash.match(/^#route=(\w+)-(\w+)-(\d+)(?:-(\w+))?/);if(m)saved={f:m[1],t:m[2],w:m[3],v:m[4]||''};else{try{saved=JSON.parse(localStorage.getItem('lorewayRoute')||'null')}catch{}}
+ if(saved&&C[saved.f]&&C[saved.t]){$('rtFrom').value=saved.f;$('rtTo').value=saved.t;$('rtWidth').value=String(saved.w);$('rtVia').value=C[saved.v]?saved.v:'';plan()}};
+window.routePlan=(f,t,w,v)=>{$('rtFrom').value=f;$('rtTo').value=t;$('rtVia').value=v||'';$('rtWidth').value=String(w||50);plan();return trip};
+function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{const a=$('rtFrom').value;$('rtFrom').value=$('rtTo').value;$('rtTo').value=a};
+ document.querySelectorAll('[data-rtrole]').forEach(b=>b.onclick=()=>chooseRole(b.dataset.rtrole));
+ $('rtStart').onclick=()=>{if(!role||!trip)return;heard.clear();begin(0,true)};
+ $('rtPlay').onclick=()=>{if(playingNow){stopVoice();$('rtStatus').textContent='Paused'}else play($('rtRun').value!=='gps'&&$('rtStatus').textContent.startsWith('Simulated'))};
+ $('rtPrev').onclick=()=>{if(cur>0){stopVoice();cur--;render()}};$('rtNext').onclick=()=>{if(cur<trip.list.length-1){stopVoice();cur++;render()}};
+ $('rtEnd').onclick=()=>{stopAll();$('rtPlayer').hidden=true;$('rtResult').hidden=false;$('rtResultWrap').hidden=false;drawMap()};
+ if(/^#route=/.test(location.hash))setTimeout(()=>{typeof go==='function'&&go('route')},0)}
+init();
+})();
