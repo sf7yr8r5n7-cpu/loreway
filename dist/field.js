@@ -73,7 +73,7 @@ async function savePack(){
  const reg=await navigator.serviceWorker.register('./sw.js');
  const ready=await Promise.race([navigator.serviceWorker.ready,new Promise((_,fail)=>setTimeout(()=>fail(Error('Offline storage could not start.')),12000))]);
  const urls=await (await fetch('pack.json')).json();
- const c=await caches.open('loreway-pack-21');let n=0;
+ const c=await caches.open('loreway-pack-22');let n=0;
  for(let j=0;j<urls.length;j+=5){await Promise.all(urls.slice(j,j+5).map(async u=>{const res=await fetch(u,{cache:'reload'});if(!res.ok||(!['./','index.html'].includes(u)&&res.headers.get('content-type')?.includes('text/html')))throw Error('Incomplete download. Reconnect and retry.');await c.put(u,res);n++;msg.textContent='Saving '+n+' / '+urls.length} ))}
  await c.put('pack-ok',new Response('ready'));msg.textContent='Saved on this device. Open the main Loreway link in airplane mode to test before departure. External sites require internet.';
  }catch(e){msg.textContent='Pack not confirmed. '+e.message}finally{b.disabled=false}

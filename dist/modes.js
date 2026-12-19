@@ -1,4 +1,4 @@
-// Loreway travel modes: Drive, Train, Hike & backpack, Bike, Ski. Plus the emergency sheet and online mode.
+// Loreway travel modes: Drive, Train, Hike & backpack, Bike. Plus online mode.
 (function(){
 const $=id=>document.getElementById(id);
 const R=Math.PI/180;
@@ -7,7 +7,7 @@ function P(s){return s.trim().split(';').map(x=>{const [n,a,b]=x.split('|');retu
 
 // ---------- Online mode ----------
 window.lwOnline=()=>navigator.onLine!==false&&!(window.prefs&&prefs.online===false);
-function pill(){const el=$('netPill');if(!el)return;const on=lwOnline();el.textContent=on?'Online':'Offline';el.classList.toggle('off',!on);el.title=on?'Online mode: live maps, trail and ski layers, weather, alerts and address search':'Offline: stories, saved photos and audio still work'}
+function pill(){const el=$('netPill');if(!el)return;const on=lwOnline();el.textContent=on?'Online':'Offline';el.classList.toggle('off',!on);el.title=on?'Online mode: live maps, trail, bike and rail layers, weather, alerts and address search':'Offline: stories, saved photos and audio still work'}
 addEventListener('online',pill);addEventListener('offline',pill);
 
 // ---------- Routes ----------
@@ -58,10 +58,9 @@ bike:{label:'Bike',tag:'Bike routes',color:'#1f84c7',width:25,roles:[['Riding','
  {id:'gapco',miles:335,name:'Great Allegheny Passage & C&O Canal',sub:'Pittsburgh to Washington, DC',info:'About 335 miles of car-free trail on an old railroad and a canal towpath.',width:20,stops:P('Pittsburgh, PA|40.44|-80.0;McKeesport, PA|40.35|-79.86;Connellsville, PA|40.02|-79.59;Ohiopyle, PA|39.87|-79.49;Confluence, PA|39.81|-79.36;Meyersdale, PA|39.81|-79.03;Cumberland, MD|39.65|-78.76;Paw Paw, WV|39.54|-78.46;Hancock, MD|39.7|-78.18;Williamsport, MD|39.6|-77.82;Harpers Ferry, WV|39.32|-77.73;Great Falls, MD|39.0|-77.25;Georgetown, DC|38.9|-77.06')},
  {id:'katy',miles:240,name:'Katy Trail',sub:'Clinton to St. Charles, Missouri',info:'About 240 miles on an old railroad along the Missouri River, part of the Lewis and Clark route.',width:20,stops:P('Clinton, MO|38.37|-93.78;Sedalia, MO|38.7|-93.23;Boonville, MO|38.97|-92.74;Rocheport, MO|38.98|-92.56;North Jefferson, MO|38.59|-92.17;Hermann, MO|38.7|-91.44;Augusta, MO|38.57|-90.88;St. Charles, MO|38.78|-90.48')},
  {id:'natchezb',miles:444,name:'Natchez Trace by bike',sub:'Natchez to Nashville',info:'444 miles of parkway with no commercial traffic, a favorite with cyclists.',stops:P('Natchez, MS|31.56|-91.39;Port Gibson, MS|31.96|-90.98;Ridgeland, MS|32.43|-90.13;Kosciusko, MS|33.06|-89.59;Tupelo, MS|34.26|-88.7;Colbert Ferry, AL|34.83|-87.94;Collinwood, TN|35.17|-87.74;Leiper\'s Fork, TN|35.86|-87.0;Nashville, TN|36.0|-86.93')}
- ]},
-ski:{label:'Ski',tag:'Every resort & run',color:'#2c6fd6',verb:'ski day',intro:'Pick a resort to see every run and lift on the map, today\'s snow and weather, and the stories nearby.'}
+ ]}
 };
-const RESORTS=P(`Alyeska, AK|60.97|-149.098;Arapahoe Basin, CO|39.6425|-105.8719;Aspen Snowmass, CO|39.209|-106.95;Bear Mountain (Big Bear), CA|34.2264|-116.8603;Big Sky, MT|45.2862|-111.4012;Boyne Mountain, MI|45.165|-84.933;Breckenridge, CO|39.4806|-106.0667;Bretton Woods, NH|44.258|-71.441;Brighton, UT|40.598|-111.583;Copper Mountain, CO|39.5022|-106.1511;Crested Butte, CO|38.8991|-106.9658;Crystal Mountain, WA|46.9282|-121.5045;Deer Valley, UT|40.6374|-111.4783;Heavenly, CA|38.9353|-119.94;Jackson Hole, WY|43.5875|-110.8279;Jay Peak, VT|44.9379|-72.5045;Keystone, CO|39.6045|-105.9437;Killington, VT|43.6045|-72.8201;Kirkwood, CA|38.6848|-120.0652;Loon Mountain, NH|44.0364|-71.6216;Loveland, CO|39.68|-105.898;Lutsen Mountains, MN|47.663|-90.715;Mammoth Mountain, CA|37.6308|-119.0326;Mt. Bachelor, OR|43.9792|-121.6886;Mt. Hood Meadows, OR|45.3311|-121.665;Northstar, CA|39.2746|-120.121;Okemo, VT|43.4017|-72.717;Palisades Tahoe, CA|39.197|-120.2357;Park City, UT|40.6514|-111.508;Snowbasin, UT|41.216|-111.857;Snowbird & Alta, UT|40.583|-111.65;Snowshoe, WV|38.41|-79.994;Solitude, UT|40.6199|-111.5919;Steamboat, CO|40.457|-106.8045;Stevens Pass, WA|47.7448|-121.089;Stowe, VT|44.5303|-72.7814;Stratton, VT|43.1134|-72.9081;Sugarbush, VT|44.1358|-72.9014;Sugarloaf, ME|45.0314|-70.3131;Sun Valley, ID|43.6971|-114.3517;Sunday River, ME|44.4734|-70.8567;Taos Ski Valley, NM|36.596|-105.4545;Telluride, CO|37.9375|-107.8123;Timberline Lodge, OR|45.3307|-121.711;Vail, CO|39.6061|-106.355;Whiteface, NY|44.3659|-73.9026;Whitefish Mountain, MT|48.4846|-114.3533;Winter Park, CO|39.8868|-105.7625`);
+
 window.LW_MODES=M;
 
 function routeMiles(s){let m=0;for(let i=1;i<s.length;i++)m+=mi(s[i-1][1],s[i-1][2],s[i][1],s[i][2]);return m}
@@ -74,26 +73,23 @@ const ICON={drive:'<svg viewBox="0 0 24 24"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5
  train:'<svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="13" rx="3"/><path d="M6 10h12M9 20l-2 2M15 20l2 2M8 16l-1.5 3h11L16 16"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/></svg>',
  hike:'<svg viewBox="0 0 24 24"><path d="M3 20l6-10 4 6 2-3 6 7z"/><circle cx="16.5" cy="5.5" r="2"/></svg>',
  bike:'<svg viewBox="0 0 24 24"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h6l2 7M10 9l3 7h-1M14 6h3"/></svg>',
- ski:'<svg viewBox="0 0 24 24"><circle cx="15" cy="4.5" r="2"/><path d="M4 18l16 4M8 9l5-2 2 4-3 3 2 4M7 13l4-1"/></svg>',
  near:'<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>'};
 window.LW_ICON=ICON;
-const MODEIMG={"drive": "sierra.webp", "train": "photos/d57a883fd4316f.webp", "hike": "hike-cover.webp", "bike": "photos/23-2.webp", "ski": "ski-cover.webp", "near": "photos/23-8.webp"};
+const MODEIMG={"drive": "sierra.webp", "train": "photos/d57a883fd4316f.webp", "hike": "hike-cover.webp", "bike": "photos/23-2.webp", "near": "photos/23-8.webp"};
 function tabs(){const t=$('modeTabs');t.replaceChildren();for(const k of Object.keys(M)){const b=document.createElement('button');b.className='modeTab'+(k===cur?' on':'');b.style.setProperty('--c',M[k].color);b.innerHTML='<i></i><span></span>';b.querySelector('span').textContent=M[k].label;b.onclick=()=>openMode(k);t.append(b)}}
 function overlayFor(mode){if(!lwOnline())return null;
  if(mode==='hike')return L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png',{attribution:'Trails © waymarkedtrails.org, OpenStreetMap',opacity:.85});
  if(mode==='bike')return L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png',{attribution:'Bike routes © waymarkedtrails.org, OpenStreetMap',opacity:.85});
- if(mode==='train')return L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png',{subdomains:'abc',attribution:'Rail © OpenRailwayMap',opacity:.7});
- if(mode==='ski')return L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{attribution:'Runs © OpenSnowMap.org, OpenStreetMap',maxZoom:18});return null}
+ if(mode==='train')return L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png',{subdomains:'abc',attribution:'Rail © OpenRailwayMap',opacity:.7});return null}
 window.lwOverlay=overlayFor;
-function baseFor(mode){return (mode==='hike'||mode==='ski')&&lwOnline()?L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:17,attribution:'© OpenTopoMap (CC-BY-SA), OpenStreetMap'}):L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'})}
+function baseFor(mode){return mode==='hike'&&lwOnline()?L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:17,attribution:'© OpenTopoMap (CC-BY-SA), OpenStreetMap'}):L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'})}
 window.lwBase=baseFor;
 function ensureMap(){if(!window.L)return false;if(!mmap){mmap=L.map('modeMap',{zoomAnimation:false,fadeAnimation:false,scrollWheelZoom:true});mlayer=L.featureGroup().addTo(mmap)}
  if(mbase)mmap.removeLayer(mbase);mbase=baseFor(cur).addTo(mmap);mbase.bringToBack();if(mover)mmap.removeLayer(mover);mover=overlayFor(cur);if(mover)mover.addTo(mmap);setTimeout(()=>mmap.invalidateSize(),60);return true}
 function openMode(k){cur=k;if(typeof go==='function'&&!document.body.dataset.inModes)go('modes');history.replaceState(null,'','#mode='+k);tabs();const m=M[k];
- document.documentElement.style.setProperty('--modeC',m.color);$('modeTitle').textContent=m.label;$('modeIntro').textContent=m.intro;$('modeLayerNote').textContent=lwOnline()?{hike:'Topo map with every marked hiking trail',bike:'Marked bike routes shown in color',train:'Railway lines shown in orange',ski:'Every run and lift, colored by difficulty',drive:''}[k]:'Offline: live trail, rail and ski layers return when you\'re online.';
- const list=$('modeList');list.replaceChildren();ensureMap();mlayer&&mlayer.clearLayers();$('skiPanel').hidden=k!=='ski';$('modeDriveTools').hidden=k!=='drive';
- if(k==='ski'){skiList();return}
- const bounds=[];
+ document.documentElement.style.setProperty('--modeC',m.color);$('modeTitle').textContent=m.label;$('modeIntro').textContent=m.intro;$('modeLayerNote').textContent=lwOnline()?{hike:'Topo map with every marked hiking trail',bike:'Marked bike routes shown in color',train:'Railway lines shown in orange',drive:''}[k]:'Offline: live trail, bike and rail layers return when you\'re online.';
+ const list=$('modeList');list.replaceChildren();ensureMap();mlayer&&mlayer.clearLayers();$('modeDriveTools').hidden=k!=='drive';
+  const bounds=[];
  m.routes.forEach(r=>{const w=r.width||m.width,miles=r.miles||routeMiles(r.stops)*1.15,n=storyCount(r,w);
   const card=document.createElement('button');card.className='routeCard';card.style.setProperty('--c',m.color);
   const pl=window.routePlacesFor?window.routePlacesFor(r.stops,w):[];const pick=pl.find(x=>/National Park\b/.test(x[1])&&x[7]&&x[7].length)||pl.find(x=>x[7]&&x[7].length);const bg=(pick&&lwOnline()?'url("'+pick[7][0][0]+'"),':'')+'url('+MODEIMG[k]+')';
@@ -106,47 +102,9 @@ function startRoute(k,r){const m=M[k];const lines=r.lines===0&&window.LINES?wind
  history.replaceState(null,'','#trip='+k+'-'+r.id);
  window.routeCustom&&window.routeCustom({mode:k,id:r.id,name:r.name,sub:r.sub,info:r.info,color:m.color,width:r.width||m.width,stops:r.stops,lines,roles:m.roles,miles:r.miles||Math.round(routeMiles(r.stops)*1.15),verb:m.verb,guide:r.guide,backLabel:m.label})}
 
-// ---------- Ski ----------
-let skiSel=null;
-function skiList(){const box=$('skiList');const q=($('skiQ').value||'').toLowerCase();box.replaceChildren();const shown=RESORTS.filter(r=>r[0].toLowerCase().includes(q));
- if(mlayer)RESORTS.forEach(r=>{L.marker([r[1],r[2]],{icon:L.divIcon({className:'skiPin',html:'<b>❄</b>',iconSize:[24,24]}),title:r[0]}).addTo(mlayer).bindTooltip(r[0]).on('click',()=>pickResort(r))});
- shown.forEach(r=>{const b=document.createElement('button');b.className='skiRow';b.innerHTML='<span>❄</span><strong></strong><small></small>';b.querySelector('strong').textContent=r[0].replace(/, [A-Z]{2}$/,'');b.querySelector('small').textContent=r[0].slice(-2);b.onclick=()=>pickResort(r);box.append(b)});
- if(!shown.length)box.textContent='No resort by that name yet.';
- if(mmap&&!skiSel)setTimeout(()=>mmap.setView([41,-104],innerWidth<600?3:4),80)}
+// ---------- Weather ----------
 function wcode(c){return c===0?'Clear':c<=3?'Partly cloudy':c<=48?'Fog':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':c<=86?'Snow showers':'Thunderstorms'}
-function weather(lat,lon,el){el.textContent=lwOnline()?'Loading weather…':'Weather needs Online mode.';if(!lwOnline())return;
- fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,weather_code,wind_speed_10m,snow_depth&daily=snowfall_sum,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=3').then(r=>r.json()).then(j=>{const c=j.current||{},u=j.current_units||{},d=j.daily||{};let depth=c.snow_depth;if(depth!=null){depth=u.snow_depth==='ft'?depth*12:u.snow_depth==='m'?depth*39.37:depth}
-  el.innerHTML='';const row=(a,b)=>{const s=document.createElement('span');s.innerHTML='<small></small><b></b>';s.querySelector('small').textContent=a;s.querySelector('b').textContent=b;el.append(s)};
-  row('Now',Math.round(c.temperature_2m)+'°F · '+wcode(c.weather_code));row('Wind',Math.round(c.wind_speed_10m)+' mph');if(depth!=null)row('Snow on ground',Math.round(depth)+'"');
-  if(d.snowfall_sum)row('Snow next 3 days',d.snowfall_sum.reduce((a,b)=>a+(b||0),0).toFixed(1)+'"');if(d.temperature_2m_max)row('Today',Math.round(d.temperature_2m_max[0])+'° / '+Math.round(d.temperature_2m_min[0])+'°');
-  const s=document.createElement('small');s.className='wsrc';s.textContent='Model estimate from Open-Meteo, not the resort\'s official snow report.';el.append(s)}).catch(()=>{el.textContent='Weather is unavailable right now.'})}
-window.lwWeather=weather;
-function pickResort(r){skiSel=r;const [name,lat,lon]=r;const card=$('skiCard');card.hidden=false;$('skiName').textContent=name;
- if(mmap)mmap.setView([lat,lon],lwOnline()?14:11);
- weather(lat,lon,$('skiWx'));
- const q=encodeURIComponent(name.replace(/,.*/,'')+' ski resort');
- $('skiMapLink').href='https://www.google.com/search?q='+q+'+official+trail+map';$('skiStatus').href='https://www.google.com/search?q='+q+'+lift+status+today';$('skiDir').href='https://www.google.com/maps/dir/?api=1&destination='+lat+','+lon;
- $('skiGuide').hidden=!/Mammoth/.test(name);
- const near=(window.PLACES||[]).map(row=>({row,d:mi(lat,lon,row[3],row[4])})).filter(x=>x.d<=70).sort((a,b)=>a.d-b.d).slice(0,6);
- const ul=$('skiNear');ul.replaceChildren();if(!near.length){ul.innerHTML='<li class="note">No Loreway stories within 70 miles yet.</li>'}
- near.forEach(x=>{const li=document.createElement('li'),b=document.createElement('button');b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=x.row[1];b.querySelector('small').textContent='About '+Math.round(x.d)+' miles away · place #'+x.row[8];b.onclick=()=>{location.search='?place='+x.row[8]};li.append(b);ul.append(li)});
- card.scrollIntoView({behavior:'smooth',block:'start'})}
 
-// ---------- Emergency ----------
-let sosPos=null;
-function sosOpen(){const s=$('sos');s.hidden=false;document.body.classList.add('sosOpen');$('sosLoc').textContent='Finding your location…';$('sosAlerts').replaceChildren();
- if(!navigator.geolocation){$('sosLoc').textContent='Location isn\'t available on this device. Describe landmarks, road names or trail markers to the dispatcher.';return}
- navigator.geolocation.getCurrentPosition(p=>{const {latitude:a,longitude:b,accuracy:acc}=p.coords;sosPos=[a,b];
-  const dms=(v,pos,neg)=>{const s=v<0?neg:pos;let t=Math.round(Math.abs(v)*36000)/10;const d=Math.floor(t/3600);t-=d*3600;const m=Math.floor(t/60);const sec=(t-m*60).toFixed(1);return d+'° '+m+'\' '+sec+'" '+s};
-  $('sosLoc').innerHTML='';const big=document.createElement('strong');big.textContent=a.toFixed(5)+', '+b.toFixed(5);const sm=document.createElement('small');sm.textContent=dms(a,'N','S')+'  '+dms(b,'E','W')+' · accurate to about '+Math.round(acc*3.281)+' ft';$('sosLoc').append(big,sm);
-  let best=null;for(const row of (window.PLACES||[])){const d=mi(a,b,row[3],row[4]);if(!best||d<best.d)best={row,d}}
-  if(best&&best.d<60){const p2=document.createElement('small');p2.textContent='Nearest landmark: '+best.row[1]+', about '+Math.round(best.d)+' miles away.';$('sosLoc').append(p2);$('sosPark').hidden=false;$('sosPark').href=best.row[6];$('sosPark').textContent=best.row[1]+' · park contacts ↗'}else $('sosPark').hidden=true;
-  const g=(q)=>'https://www.google.com/maps/search/'+encodeURIComponent(q)+'/@'+a+','+b+',11z';$('sosHosp').href=g('hospital');$('sosSheriff').href=g('sheriff');$('sosRanger').href=g('ranger station');$('sosUrgent').href=g('urgent care');
-  if(lwOnline())fetch('https://api.weather.gov/alerts/active?point='+a.toFixed(4)+','+b.toFixed(4)).then(r=>r.json()).then(j=>{const f=(j.features||[]).slice(0,4);const box=$('sosAlerts');box.replaceChildren();
-   if(!f.length){box.innerHTML='<p class="note">No active National Weather Service alerts for this spot.</p>';return}
-   f.forEach(x=>{const d=document.createElement('div');d.className='sosAlert';const h=document.createElement('strong');h.textContent=x.properties.event;const t=document.createElement('small');t.textContent=x.properties.headline||'';d.append(h,t);box.append(d)})}).catch(()=>{})},
-  err=>{$('sosLoc').textContent=err.code===1?'Location is turned off for Loreway. Tell the dispatcher your road, trail, mile marker or nearest landmark.':'Couldn\'t get a location fix. Tell the dispatcher your road, trail, mile marker or nearest landmark.'},{enableHighAccuracy:true,timeout:15000,maximumAge:30000})}
-function sosClose(){$('sos').hidden=true;document.body.classList.remove('sosOpen')}
 
 // ---------- Hooks ----------
 window.openModes=()=>{document.body.dataset.inModes='1';const m=(location.hash.match(/^#mode=(\w+)/)||[])[1];openMode(M[m]?m:cur);delete document.body.dataset.inModes};
@@ -155,11 +113,6 @@ window.lwTrip=(k,id)=>{const r=M[k]&&M[k].routes&&M[k].routes.find(x=>x.id===id)
 function init(){pill();document.querySelectorAll('[data-ic]').forEach(e=>e.innerHTML=ICON[e.dataset.ic]||'');document.querySelectorAll('.carousel [data-trip]').forEach(b=>{const k=b.dataset.trip.split('-')[0];const i=document.createElement('span');i.className='cPic';i.style.backgroundImage='url('+MODEIMG[k]+')';b.prepend(i)});
  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{const k=b.dataset.mode;if(k==='near'){$('homeNear').click();return}window.lwOpenMode(k)});
  document.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>{const [k,id]=b.dataset.trip.split('-');if(k==='drive'&&id==='lanyc'){go('route');setTimeout(()=>window.routePlan&&window.routePlan('lax','nyc',50,''),50);return}window.lwTrip(k,id)});
- $('skiQ').oninput=()=>{mlayer&&mlayer.clearLayers();skiList()};
- $('sosBtn').onclick=sosOpen;$('sosClose').onclick=sosClose;$('sos').onclick=e=>{if(e.target.id==='sos')sosClose()};
- $('sosCopy').onclick=()=>{if(!sosPos)return;const t=sosPos[0].toFixed(5)+', '+sosPos[1].toFixed(5);navigator.clipboard?.writeText(t).then(()=>{$('sosCopy').textContent='Copied'},()=>prompt('Your coordinates',t))};
- $('sosText').onclick=()=>{if(!sosPos)return;location.href='sms:?&body='+encodeURIComponent('I need help. My location: https://maps.google.com/?q='+sosPos[0].toFixed(5)+','+sosPos[1].toFixed(5))};
- $('skiGuide').onclick=()=>go('ski');
  $('modePlan').onclick=()=>go('route');$('modeFollow').onclick=()=>{go('route');setTimeout(()=>$('rtFollow')&&$('rtFollow').click(),80)};
  const ot=$('onlineToggle');if(ot){ot.checked=!(window.prefs&&prefs.online===false);ot.onchange=()=>{try{prefs.online=ot.checked;save()}catch{}pill()}}
  const h=location.hash;let m;if((m=h.match(/^#trip=(\w+)-(\w+)/)))setTimeout(()=>window.lwTrip(m[1],m[2]),50);else if(/^#mode=/.test(h))setTimeout(()=>go('modes'),0)}
