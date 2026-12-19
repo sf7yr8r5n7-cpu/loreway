@@ -225,7 +225,8 @@ function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available
   denied:()=>{if(my!==rtEpoch)return;gw=null;rtDenied(', or tap ▶ to hear the stops in order.')}})}
 function stopAll(){rtEpoch++;stopVoice();if(gw){gw.stop();gw=null}held=false;resumeAt=null;document.body.classList.remove('rtDriver')}
 if(window.lwStops)lwStops.route=()=>{if(playingNow)stopVoice()};
-window.stopRoute=()=>{cancelHere();stopAll()}; // leaving the plannerwindow.stopRouteVoice=()=>stopVoice();
+window.stopRoute=()=>{cancelHere();stopAll()}; // leaving the planner
+window.stopRouteVoice=()=>stopVoice(); // used when Online mode switches off during narration that needs the internet
 window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}resetView();uncustom();cityOptions();linkMsg('');let saved=null;
  if(/^#route=/.test(location.hash)){const r=parseRoute(location.hash.slice(7));if(r.error){resetPlanner();linkMsg('This trip link isn’t valid, so it wasn’t opened. Choose a start and destination below.');history.replaceState(null,'',location.pathname+location.search)}
   else{saved=r;history.replaceState(null,'','#route='+[r.A.needHere?'here':tok(r.A,true),tok(r.B,true),r.w,r.v].join('~'))}} // rewritten at once, so an old exact position never stays in the address bar

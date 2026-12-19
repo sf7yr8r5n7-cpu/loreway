@@ -599,11 +599,11 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   // playStub: speech and recorded audio both simulated. Records each spoken text, counts overlaps (anything starting while
   // something else is audible), and can make every utterance fail. dur = how long one sentence "speaks", in ms.
   const playStub = (voices, { fail = false, dur = 300 } = {}) => `(() => { const V = ${JSON.stringify(voices)}; const S = window.speechSynthesis; if (!S) return;
-    window.__spk = []; window.__cancel = 0; window.__cur = null; window.__overlap = 0; window.__aud = new Set(); window.__plays = 0; S.getVoices = () => V;
+    window.__spk = []; window.__spkV = []; window.__cancel = 0; window.__cur = null; window.__overlap = 0; window.__aud = new Set(); window.__plays = 0; S.getVoices = () => V;
     const busy = me => !!window.__cur || [...window.__aud].some(a => a !== me);
     window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; this.voice = null; this.lang = ''; this.rate = 1; this.pitch = 1; } };
     Object.defineProperty(S, 'speaking', { get: () => !!window.__cur, configurable: true }); Object.defineProperty(S, 'pending', { get: () => false, configurable: true }); Object.defineProperty(S, 'paused', { get: () => false, configurable: true });
-    S.speak = u => { window.__spk.push(u.text); if (busy(null)) window.__overlap++;
+    S.speak = u => { window.__spk.push(u.text); window.__spkV.push(u.voice ? u.voice.voiceURI : null); if (busy(null)) window.__overlap++;
       if (${fail}) { setTimeout(() => u.onerror && u.onerror({ error: 'synthesis-failed', utterance: u }), 10); return; }
       window.__cur = u; setTimeout(() => u.onstart && u.onstart(), 10); setTimeout(() => { if (window.__cur === u) { window.__cur = null; u.onend && u.onend(); } }, ${dur}); };
     S.cancel = () => { window.__cancel++; window.__cur = null; }; S.pause = () => {}; S.resume = () => {};
@@ -891,6 +891,34 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     await ctx.close();
     const ok = !errors.length && !/live/i.test(f.mode) && /unavailable/i.test(f.mode) && /isn.t available/i.test(f.status) && /simulat/i.test(g.mode) && g.btn === '❚❚' && g.spk > 0 && /isn.t available/i.test(g.status);
     return { ok, detail: `Follow: label "${f.mode}", status "${f.status.slice(0, 50)}"; GPS trip: label "${g.mode}", play button "${g.btn}", ${g.spk} spoken, status "${g.status.slice(0, 50)}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+
+  // ---- M01d review round 2 (Mike, PR #15 at 7da105c) ----
+  await test('M01d · road trip and Follow: switching Online mode off stops internet-voice narration cleanly (mid-sentence and between sentences), and a local voice carries on', async () => {
+    const out = [];
+    const cases = [
+      ['road trip GPS, mid-sentence', 'trip', false], ['road trip GPS, between sentences', 'trip', true],
+      ['Follow my drive, mid-sentence', 'follow', false], ['Follow my drive, between sentences', 'follow', true]];
+    for (const [label, kind, gap] of cases) {
+      const { ctx, page, errors } = await openPlay({ voices: [...NET, ...LOCAL] });
+      await page.evaluate(() => { prefs.voice = 'net-v'; });
+      let here, next;
+      if (kind === 'trip') { const s = await routeTrip(page); here = s[0]; next = s[1]; }
+      else { await followDrive(page); [here, next] = await page.evaluate(() => { const ca = window.PLACES.filter(r => r[2] === 'CA'); const a = ca[0]; const R = Math.PI / 180, mi = (x, y) => 3959 * Math.acos(Math.min(1, Math.sin(x[3] * R) * Math.sin(y[3] * R) + Math.cos(x[3] * R) * Math.cos(y[3] * R) * Math.cos((x[4] - y[4]) * R)));
+        const b = ca.find(r => mi(a, r) > 60); return [{ lat: a[3], lon: a[4] }, { lat: b[3], lon: b[4] }]; }); }
+      await page.evaluate(q => window.__geo.fix(q.lat, q.lon), here);
+      if (gap) await page.waitForFunction(() => window.__spk.length >= 2 && !window.__cur, null, { timeout: 8000, polling: 10 });
+      else await page.waitForFunction(() => !!window.__cur, null, { timeout: 8000, polling: 10 });
+      const started = await page.evaluate(() => ({ n: window.__spk.length, v: window.__spkV[0] }));
+      await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(1200);
+      const off = await page.evaluate(() => ({ n: window.__spk.length, on: !!window.__cur, btn: document.getElementById('rtPlay').textContent, toast: document.getElementById('toast').textContent }));
+      await page.evaluate(q => window.__geo.fix(q.lat, q.lon), next); await page.waitForTimeout(400);
+      const after = await page.evaluate(n => ({ n: window.__spk.length, v: window.__spkV.slice(n), btn: document.getElementById('rtPlay').textContent }), off.n);
+      const ok = started.n >= 1 && started.v === 'net-v' && off.n === started.n && !off.on && off.btn === '▶' && /Narration stopped/.test(off.toast) && after.n > off.n && after.v.every(v => v === 'local-v') && after.btn === '❚❚' && !errors.length;
+      if (!ok) out.push(`${label}: started ${started.n} with ${started.v}; after switching off: ${off.n - started.n} more spoken, button "${off.btn}", message "${off.toast.slice(0, 30)}"; next stop: ${after.n - off.n} spoken with ${[...new Set(after.v)].join(',') || 'nothing'}, button "${after.btn}"${errors.length ? '; error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || 'road trip GPS and Follow, mid-sentence and between sentences: no more internet-voice speech, button back to ▶, "Narration stopped" shown; the next stop then plays with the local voice' };
   });
 
   // ---- Map feel (owner request: smoother, less sensitive, like Apple Maps) ----
