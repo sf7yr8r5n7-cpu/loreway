@@ -45,8 +45,8 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   const browser = await chromium.launch(exe ? { executablePath: exe } : {});
   const external = new Set();
 
-  async function open(url, { width = 390, height = 844, geo = null, storage = null, init = null, log = null } = {}) {
-    const ctx = await browser.newContext({ viewport: { width, height }, ...(geo ? { geolocation: geo, permissions: ['geolocation'] } : {}) });
+  async function open(url, { width = 390, height = 844, geo = null, storage = null, init = null, log = null, motion = null } = {}) {
+    const ctx = await browser.newContext({ viewport: { width, height }, ...(motion ? { reducedMotion: motion } : {}), ...(geo ? { geolocation: geo, permissions: ['geolocation'] } : {}) });
     if (init) await ctx.addInitScript(init);
     const page = await ctx.newPage();
     const errors = [];
@@ -423,6 +423,55 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
         detail: `one notch = ${levels.toFixed(2)} zoom levels; + button = ${button.toFixed(2)}; 160 px flick moved the map ${Math.round(moved)} px in total; zoom buttons ${z0 ? 'present' : 'missing'}` };
     });
   }
+
+  // Review of 0d08912: the other two maps, 44 px targets, reduced motion for programmatic moves, bounds, Online mode off.
+  const mapOf = (page, sel) => page.evaluate(sel => { const m = (window.lwMaps || []).find(m => m.getContainer() === document.querySelector(sel)); return m ? { z: m.getZoom(), min: m.getMinZoom(), max: m.getMaxZoom(), delta: m.options.zoomDelta, wheel: m.options.wheelPxPerZoomLevel, anim: m.options.zoomAnimation, inertia: m.options.inertia } : null; }, sel);
+  const openRoad = async page => { await page.evaluate(() => { go('chapters'); const d = document.getElementById('roadPanel'); d.open = true; d.dispatchEvent(new Event('toggle')); }); await page.waitForTimeout(900); };
+  const openTrail = async page => { await page.evaluate(() => { go('trails'); trailRender(); }); await page.waitForTimeout(900); };
+  for (const [label, opener, sel] of [['California road map', openRoad, '#roadMap'], ['John Muir Trail map', openTrail, '#terrain']]) {
+    await test(`maps · ${label}: same calm settings, half-step + button, route in view`, async () => {
+      const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+      await opener(page); await page.evaluate(sel => document.querySelector(sel).scrollIntoView({ block: 'center' }), sel); await page.waitForTimeout(300);
+      const a = await mapOf(page, sel);
+      const inView = await page.evaluate(sel => { const m = window.lwMaps.find(m => m.getContainer() === document.querySelector(sel)); let b = null; m.eachLayer(l => { if (l.getBounds && !(l instanceof L.ImageOverlay)) { const lb = l.getBounds(); if (lb.isValid()) b = b ? b.extend(lb) : L.latLngBounds(lb.getSouthWest(), lb.getNorthEast()); } else if (l.getLatLng) { b = b ? b.extend(l.getLatLng()) : L.latLngBounds(l.getLatLng(), l.getLatLng()); } }); return !!b && m.getBounds().pad(0.05).contains(b.getCenter()); }, sel);
+      await page.click(sel + ' .leaflet-control-zoom-in'); await page.waitForTimeout(700); const b = await mapOf(page, sel);
+      const size = await page.evaluate(sel => { const r = document.querySelector(sel + ' .leaflet-control-zoom-in').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }, sel);
+      await ctx.close();
+      return { ok: !errors.length && a && a.delta === 0.5 && a.wheel === 150 && Math.abs(b.z - a.z - 0.5) < 0.01 && size[0] >= 44 && size[1] >= 44 && inView && a.z >= a.min && a.z <= a.max,
+        detail: a ? `zoom ${a.z} (allowed ${a.min}–${a.max}); + button = ${(b.z - a.z).toFixed(2)}; button ${size.join('×')} px; route/places in view: ${inView}` : 'map not found' };
+    });
+  }
+  await test('maps · zoom buttons are at least 44 px on every map', async () => {
+    const out = [];
+    for (const [suffix, sel, opener] of [['?place=1', '#usMap'], ['#mode=train', '#modeMap'], ['#route=lax-nyc-50', '#rtMap']]) {
+      const { ctx, page } = await open(APP + suffix); await page.waitForTimeout(400);
+      const r = await page.evaluate(sel => [...document.querySelectorAll(sel + ' .leaflet-control-zoom a')].map(a => { const b = a.getBoundingClientRect(); return Math.min(b.width, b.height); }), sel);
+      if (r.length !== 2 || r.some(x => x < 44)) out.push(sel + ' ' + r.join('/')); await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(', ') || 'US guide, travel modes and road trip: + and − are 44 × 44 px or larger' };
+  });
+  await test('maps · with "reduce motion" on, zooms and programmatic moves (fit, jump, pan) happen instantly', async () => {
+    const run = async motion => { const { ctx, page } = await open(APP + '?place=1', { motion }); await page.waitForTimeout(500);
+      const r = await page.evaluate(() => { const m = window.lwMaps.find(m => m.getContainer() === document.getElementById('usMap')); const c0 = m.getCenter(), p0 = m.latLngToContainerPoint(c0);
+        m.panBy([200, 0]); const moved = Math.round(p0.x - m.latLngToContainerPoint(c0).x);
+        m.setView([40.7, -74.0], m.getZoom()); const jumped = m.getCenter().distanceTo(L.latLng(40.7, -74.0)) < 2000;
+        return { moved, jumped, anim: m.options.zoomAnimation, inertia: m.options.inertia }; });
+      await ctx.close(); return r; };
+    const calm = await run('reduce'), normal = await run('no-preference');
+    return { ok: calm.moved === 200 && calm.jumped && calm.anim === false && calm.inertia === false && normal.anim === true && normal.moved < 200,
+      detail: `reduce motion: pan applied at once ${calm.moved}/200 px, jump immediate ${calm.jumped}, zoom animation ${calm.anim}, inertia ${calm.inertia}; normal: first frame ${normal.moved}/200 px (animated)` };
+  });
+  await test('maps · with Online mode off, the California road map and trail map make no outside requests while used', async () => {
+    const log = [];
+    const { ctx, page, errors } = await open(APP, { log, storage: { lorewayV2Prefs: JSON.stringify({ role: 'Passenger', voice: 'auto', speed: '1', depth: 'full', online: false }) } });
+    for (const [opener, sel] of [[openRoad, '#roadMap'], [openTrail, '#terrain']]) {
+      await opener(page); await page.evaluate(sel => document.querySelector(sel).scrollIntoView({ block: 'center' }), sel); await page.waitForTimeout(200);
+      await page.click(sel + ' .leaflet-control-zoom-in'); await page.waitForTimeout(500);
+      const bx = await page.locator(sel).boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.mouse.move(bx.x + bx.width / 2 - 120, bx.y + bx.height / 2, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(400);
+    }
+    const hosts = thirdParty(log); await ctx.close();
+    return { ok: !errors.length && !hosts.length, detail: `outside hosts: ${hosts.join(', ') || 'none'}` };
+  });
 
   // ---- Responsive overflow at PLAN.md widths ----
   // Baseline finding (M01e owns the fix): on phones the road trip stop list
