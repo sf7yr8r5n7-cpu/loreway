@@ -53,7 +53,7 @@ function locate(lat,lon,pts){let best=[1e9,0],run=0;const k=Math.cos(lat*R);
  for(let i=0;i<pts.length-1;i++){const [a,b]=pts[i],[c,d]=pts[i+1];const ax=b*k*69,ay=a*69,bx=d*k*69,by=c*69,px=lon*k*69,py=lat*69;const dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy||1;let t=((px-ax)*dx+(py-ay)*dy)/L2;t=Math.max(0,Math.min(1,t));const qx=ax+t*dx,qy=ay+t*dy,dd=Math.hypot(px-qx,py-qy),seg=Math.sqrt(L2);if(dd<best[0])best=[dd,run+t*seg];run+=seg}
  return best}
 const skip=new Set(['AK','HI','AS','GU','MP','PR','VI']);
-let trip=null,role=null,cur=0,ctl=null,map=null,simT=null,watchId=null,heard=new Set(),playingNow=false;
+const followSeen=new Set();let trip=null,role=null,cur=0,ctl=null,map=null,simT=null,watchId=null,heard=new Set(),playingNow=false;
 function stops(from,to,width,via){let r=path(from,to);if(via&&via!==from&&via!==to){const r1=path(from,via),r2=path(via,to);r=r1&&r2?{p:r1.p.concat(r2.p.slice(1)),miles:r1.miles+r2.miles}:null}if(!r)return null;const pts=r.p.map(k=>[C[k][1],C[k][2]]);const list=[];
  for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0]))continue;const [d,along]=locate(row[3],row[4],pts);if(d<=width)list.push({row,d,along})}
  list.sort((a,b)=>a.along-b.along);return{...r,pts,list,from,to,width,via}}
@@ -66,24 +66,40 @@ function plan(){stopAll();const f=$('rtFrom').value,t=$('rtTo').value,w=+$('rtWi
  $('rtResult').hidden=false;$('rtResultWrap').hidden=false;$('rtPlayer').hidden=true;
  $('rtSummary').textContent=C[f][0]+' to '+C[t][0]+(v&&C[v]?' through '+C[v][0]:'')+' · about '+Math.round(trip.miles/10)*10+' miles · '+trip.list.length+(trip.list.length===1?' story':' stories')+' along the way'+(trip.list.length?'':'. Try a wider detour.');
  const ol=$('rtList');ol.replaceChildren();trip.list.forEach((s,i)=>{const li=document.createElement('li');const b=document.createElement('button');b.innerHTML='<b>'+(i+1)+'</b><span><strong></strong><small></small></span>';b.querySelector('strong').textContent=s.row[1];b.querySelector('small').textContent=s.row[2]+' · place #'+s.row[8]+' · '+(s.d<3?'on the route':Math.round(s.d)+' mi off the route');b.onclick=()=>{if(!role){chooseRole('Passenger')}begin(i,false)};li.append(b);ol.append(li)});
- drawMap();$('rtStart').disabled=!role||!trip.list.length}
+ drawMap();mapsLinks();$('rtStart').disabled=!role||!trip.list.length}
 function drawMap(){const el=$('rtMap');if(!window.L){el.hidden=true;return}if(!map){map=L.map(el,{zoomAnimation:false,fadeAnimation:false});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map);window.addRegister?.(map)}
  map.eachLayer(l=>{if(!(l instanceof L.TileLayer))map.removeLayer(l)});const line=L.polyline(trip.pts,{color:'#126d80',weight:5}).addTo(map);
  trip.list.forEach((s,i)=>L.marker([s.row[3],s.row[4]],{icon:L.divIcon({className:'numPin',html:'<b>'+(i+1)+'</b>',iconSize:[26,26]}),title:(i+1)+'. '+s.row[1]}).addTo(map).on('click',()=>{if(!role)chooseRole('Passenger');begin(i,false)}));
  setTimeout(()=>{map.invalidateSize();map.fitBounds(line.getBounds(),{padding:[20,20]})},50)}
 function chooseRole(r){role=r;try{prefs.role=r;save()}catch{}document.querySelectorAll('[data-rtrole]').forEach(b=>{const on=b.dataset.rtrole===r;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))});$('rtStart').disabled=!trip||!trip.list.length;$('rtRoleHint').textContent=r==='Driver'?'Set up before you drive. Photos and text stay hidden; stories play out loud.':'Stories, photos and trivia on screen, read out loud.'}
+function ll(k){return C[k][1]+','+C[k][2]}
+function mapsLinks(){if(!trip||trip.follow)return;const v=trip.via&&C[trip.via]?trip.via:'';
+ $('rtGoogle').href='https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+encodeURIComponent(C[trip.from][0])+'&destination='+encodeURIComponent(C[trip.to][0])+(v?'&waypoints='+encodeURIComponent(C[v][0]):'');
+ $('rtApple').href='https://maps.apple.com/?dirflg=d&saddr='+encodeURIComponent(C[trip.from][0])+'&daddr='+encodeURIComponent(v?C[v][0]:C[trip.to][0]);
+ $('rtAppleNote').hidden=!v;if(v)$('rtAppleNote').textContent='Apple Maps opens the drive to '+C[v][0]+' first; start a new route from there to '+C[trip.to][0]+'.'}
+function stopLinks(row){const q=row[3]+','+row[4];$('rtGoogleStop').href='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+q;$('rtAppleStop').href='https://maps.apple.com/?dirflg=d&daddr='+q+'&q='+encodeURIComponent(row[1])}
+function startFollow(){stopAll();if(!role)chooseRole('Driver');trip={list:[],pts:[],miles:0,follow:true};heard.clear();followSeen.clear();cur=0;
+ $('rtResult').hidden=true;$('rtResultWrap').hidden=true;$('rtPlayer').hidden=false;document.body.classList.toggle('rtDriver',role==='Driver');
+ $('rtNo').textContent='FOLLOWING YOUR DRIVE';$('rtTitle').textContent='Drive any route';$('rtPlace').textContent='Stories play as you get close to them.';$('rtText').textContent='Navigate with Apple Maps or Google Maps as usual. Keep Loreway open on screen, and the nearest story plays when you get within about 15 miles of it, on whatever road you take.';
+ $('rtImg').hidden=true;$('rtCap').textContent='';$('rtQuiz').replaceChildren();$('rtRefs').replaceChildren();$('rtStopNav').hidden=true;
+ if(!navigator.geolocation){$('rtStatus').textContent='Location isn\'t available in this browser.';return}
+ $('rtStatus').textContent='Waiting for your location…';
+ watchId=navigator.geolocation.watchPosition(p=>{const {latitude:a,longitude:b}=p.coords;let best=null;for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0])||followSeen.has(row[0]))continue;const d=mi(a,b,row[3],row[4]);if(!best||d<best.d)best={row,d}}
+  if(!best)return;$('rtStatus').textContent='Following your drive · nearest story, '+best.row[1]+', is about '+Math.round(best.d)+' miles away';
+  if(best.d<=15&&!playingNow){followSeen.add(best.row[0]);trip.list.push({row:best.row,d:best.d,along:0});cur=trip.list.length-1;render();play(false)}},
+  ()=>{$('rtStatus').textContent='Couldn\'t get your location. Check that location is allowed for this page.'},{enableHighAccuracy:false,maximumAge:30000,timeout:20000})}
 function toastR(s){if(typeof toast==='function')toast(s);else alert(s)}
 function begin(i,auto){stopAll();cur=i;$('rtResult').hidden=true;$('rtResultWrap').hidden=true;$('rtPlayer').hidden=false;document.body.classList.toggle('rtDriver',role==='Driver');
  const mode=$('rtRun').value;if(auto&&mode==='gps')startGPS();else{$('rtStatus').textContent=auto?'Simulated drive · stories play in order':'Story preview'}render();if(auto&&mode!=='gps')play(true);window.scrollTo({top:0})}
 function render(){const s=trip.list[cur],row=s.row,lo=(window.LORE||{})[row[0]];
- $('rtNo').textContent='STOP '+(cur+1)+' OF '+trip.list.length+' · PLACE #'+row[8];$('rtTitle').textContent=row[1];$('rtPlace').textContent=row[2]+(s.d<3?' · on the route':' · about '+Math.round(s.d)+' miles off the route');
+ $('rtNo').textContent='STOP '+(cur+1)+' OF '+trip.list.length+' · PLACE #'+row[8];$('rtTitle').textContent=row[1];$('rtPlace').textContent=row[2]+(trip.follow?' · about '+Math.round(s.d)+' miles from you':s.d<3?' · on the route':' · about '+Math.round(s.d)+' miles off the route');$('rtStopNav').hidden=false;stopLinks(row);
  $('rtText').textContent=storyOf(row);
  const pics=picsOf(row),img=$('rtImg'),cap=$('rtCap');let k=0;const show=()=>{if(!pics.length){img.hidden=true;cap.textContent='';return}const [u,t,c]=pics[k];img.hidden=false;img.src=u;img.alt=t;cap.textContent=(k+1)+' / '+pics.length+' · '+t+' · '+c};img.onerror=()=>{img.hidden=true;cap.textContent='Photo unavailable offline'};img.onclick=()=>{if(pics.length){k=(k+1)%pics.length;show()}};show();
  const q=$('rtQuiz');q.replaceChildren();if(lo&&lo.trivia)lo.trivia.forEach(([qq,opts,ans,why])=>{const box=document.createElement('div'),p=document.createElement('p'),fb=document.createElement('small');p.textContent=qq;p.className='qq';box.append(p);fb.hidden=true;opts.forEach((o,j)=>{const b=document.createElement('button');b.textContent=o;b.onclick=()=>{box.querySelectorAll('button').forEach((x,m)=>{x.disabled=true;if(m===ans)x.classList.add('right')});if(j!==ans)b.classList.add('wrong');fb.textContent=(j===ans?'Correct! ':'Not quite. ')+why;fb.hidden=false};box.append(b)});box.append(fb);q.append(box)});
  const refs=$('rtRefs');refs.replaceChildren();((lo&&lo.refs)||[['National Park Service',row[6]]]).forEach(([t,u])=>{const a=document.createElement('a');a.textContent=t;a.href=u;a.target='_blank';a.rel='noopener';refs.append(a)});
  $('rtProgress').style.width='0%';$('rtPlay').textContent='▶'}
 function play(chain){stopVoice();if(!('speechSynthesis' in window)||typeof speakSeq!=='function'){toastR('This browser can\'t read stories aloud. Try Safari or Chrome.');return}
- const s=trip.list[cur],row=s.row,intro=(cur===0?'Your road trip begins. ':'')+'Stop '+(cur+1)+'. '+row[1]+', '+(s.d<3?'right along your route.':'about '+Math.round(s.d)+' miles off the route.')+'\n\n';
+ const s=trip.list[cur],row=s.row,intro=trip.follow?row[1]+', about '+Math.round(s.d)+' miles from you.\n\n':(cur===0?'Your road trip begins. ':'')+'Stop '+(cur+1)+'. '+row[1]+', '+(s.d<3?'right along your route.':'about '+Math.round(s.d)+' miles off the route.')+'\n\n';
  let v=null;try{v=selectVoice()}catch{}playingNow=true;$('rtPlay').textContent='❚❚';
  ctl=speakSeq(intro+storyOf(row),{voice:v,rate:(Number(prefs&&prefs.speed)||1)*.95,onprogress:f=>{$('rtProgress').style.width=Math.min(100,f*100)+'%'},onend:()=>{playingNow=false;$('rtPlay').textContent='▶';heard.add(cur);
   if(chain&&$('rtRun').value!=='gps'&&cur<trip.list.length-1){$('rtStatus').textContent='Next stop shortly';simT=setTimeout(()=>{cur++;render();play(true)},2500)}else if(chain&&cur>=trip.list.length-1){$('rtStatus').textContent='Road trip complete';toastR('You made it! Road trip complete.')}},onerror:()=>{playingNow=false;$('rtPlay').textContent='▶';toastR('The voice couldn\'t start. Try another voice in Guide settings.')}})}
@@ -102,10 +118,10 @@ window.openRoute=()=>{cityOptions();let saved=null;const m=location.hash.match(/
 window.routePlan=(f,t,w,v)=>{$('rtFrom').value=f;$('rtTo').value=t;$('rtVia').value=v||'';$('rtWidth').value=String(w||50);plan();return trip};
 function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{const a=$('rtFrom').value;$('rtFrom').value=$('rtTo').value;$('rtTo').value=a};
  document.querySelectorAll('[data-rtrole]').forEach(b=>b.onclick=()=>chooseRole(b.dataset.rtrole));
- $('rtStart').onclick=()=>{if(!role||!trip)return;heard.clear();begin(0,true)};
- $('rtPlay').onclick=()=>{if(playingNow){stopVoice();$('rtStatus').textContent='Paused'}else play($('rtRun').value!=='gps'&&$('rtStatus').textContent.startsWith('Simulated'))};
- $('rtPrev').onclick=()=>{if(cur>0){stopVoice();cur--;render()}};$('rtNext').onclick=()=>{if(cur<trip.list.length-1){stopVoice();cur++;render()}};
- $('rtEnd').onclick=()=>{stopAll();$('rtPlayer').hidden=true;$('rtResult').hidden=false;$('rtResultWrap').hidden=false;drawMap()};
+ $('rtFollow').onclick=startFollow;$('rtStart').onclick=()=>{if(!role||!trip)return;heard.clear();begin(0,true)};
+ $('rtPlay').onclick=()=>{if(!trip||!trip.list.length){toastR('No story yet. Keep driving!');return}if(playingNow){stopVoice();$('rtStatus').textContent='Paused'}else play($('rtRun').value!=='gps'&&$('rtStatus').textContent.startsWith('Simulated'))};
+ $('rtPrev').onclick=()=>{if(trip.list.length&&cur>0){stopVoice();cur--;render()}};$('rtNext').onclick=()=>{if(trip.list.length&&cur<trip.list.length-1){stopVoice();cur++;render()}};
+ $('rtEnd').onclick=()=>{const wasFollow=trip&&trip.follow;stopAll();$('rtPlayer').hidden=true;$('rtResultWrap').hidden=false;if(wasFollow){trip=null;$('rtResult').hidden=true}else{$('rtResult').hidden=false;drawMap()}};
  if(/^#route=/.test(location.hash))setTimeout(()=>{typeof go==='function'&&go('route')},0)}
 init();
 })();

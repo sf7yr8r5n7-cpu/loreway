@@ -38,3 +38,5 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
 - Explore > "Plan a road trip": pick From, To, an optional stopover city and a detour width (25/50/100 miles). It finds a route over a built-in network of ~100 cities and interstate links (no internet needed), then lines up every place story within that distance, in driving order.
 - Driver (audio only, big controls, no photos/text) or Passenger (story, photos, trivia, sources). Play in order (simulated drive) or by GPS (a story plays when you get within about 15 miles).
 - Links like Open Loreway.html#route=lax-nyc-50-abq open a saved route. Alaska, Hawaii and the territories are not on the road network.
+- "Open in Google Maps / Apple Maps" buttons hand the planned route to the maps app (Apple Maps takes one stop, so a stopover opens as the first leg). Each stop has "Directions here" links.
+- "Follow my drive" ignores the planned route: it watches GPS and plays the nearest story within ~15 miles, so it follows whatever road Apple/Google Maps sends you on. A web page cannot read the route inside those apps directly.
