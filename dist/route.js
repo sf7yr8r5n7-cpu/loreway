@@ -53,7 +53,7 @@ function locate(lat,lon,pts){let best=[1e9,0],run=0;const k=Math.cos(lat*R);
  for(let i=0;i<pts.length-1;i++){const [a,b]=pts[i],[c,d]=pts[i+1];const ax=b*k*69,ay=a*69,bx=d*k*69,by=c*69,px=lon*k*69,py=lat*69;const dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy||1;let t=((px-ax)*dx+(py-ay)*dy)/L2;t=Math.max(0,Math.min(1,t));const qx=ax+t*dx,qy=ay+t*dy,dd=Math.hypot(px-qx,py-qy),seg=Math.sqrt(L2);if(dd<best[0])best=[dd,run+t*seg];run+=seg}
  return best}
 const skip=new Set(['AK','HI','AS','GU','MP','PR','VI']);
-const followSeen=new Set();let trip=null,role=null,cur=0,ctl=null,map=null,simT=null,watchId=null,heard=new Set(),playingNow=false;
+const followSeen=new Set();let ovl=null,trip=null,role=null,cur=0,ctl=null,map=null,simT=null,watchId=null,heard=new Set(),playingNow=false;
 function nearest(lat,lon,n){return Object.keys(C).map(k=>[k,mi(lat,lon,C[k][1],C[k][2])]).sort((a,b)=>a[1]-b[1]).slice(0,n)}
 function nodeFor(e,id,X){if(e.key&&C[e.key])return e.key;const near=nearest(e.lat,e.lon,3);if(near[0][1]>350)return null;X.pos[id]=[e.lat,e.lon];X.adj[id]=near.map(([k,d])=>[k,d*1.25]);near.forEach(([k,d])=>(X.adj[k]=X.adj[k]||[]).push([id,d*1.25]));return id}
 function cityEnd(k){return C[k]?{key:k,name:C[k][0],lat:C[k][1],lon:C[k][2]}:null}
@@ -67,7 +67,7 @@ function storyOf(row){const lo=(window.LORE||{})[row[0]];return lo?lo.story:row[
 function picsOf(row){const lo=(window.LORE||{})[row[0]];return (row[7]||[]).concat(lo&&lo.pics||[])}
 function tok(e){return e.key||('@'+(+e.lat).toFixed(4)+','+(+e.lon).toFixed(4)+','+encodeURIComponent(e.name.replace(/~/g,' ')))}
 function untok(t){if(C[t])return cityEnd(t);const m=/^@(-?[\d.]+),(-?[\d.]+),(.*)$/.exec(t||'');return m?{lat:+m[1],lon:+m[2],name:decodeURIComponent(m[3])||'Pinned spot'}:null}
-function plan(){stopAll();for(const w of ['from','to'])if(!ends[w])pickTyped(w);const A=ends.from,B=ends.to,w=+$('rtWidth').value,v=$('rtVia').value;
+function plan(){stopAll();uncustom();for(const w of ['from','to'])if(!ends[w])pickTyped(w);const A=ends.from,B=ends.to,w=+$('rtWidth').value,v=$('rtVia').value;
  if(!A){toastR('Type a starting point, or tap Use my location.');$('rtFromQ').focus();return}if(!B){toastR('Type where you\'re headed.');$('rtToQ').focus();return}
  if(mi(A.lat,A.lon,B.lat,B.lon)<5){toastR('Your start and destination are the same place.');return}
  const r=stops(A,B,w,v);if(!r||r.far){toastR(r&&r.far?'Road trips cover the lower 48 states. Pick a start and destination there.':'No route found between those places.');return}trip=r;
@@ -77,13 +77,14 @@ function plan(){stopAll();for(const w of ['from','to'])if(!ends[w])pickTyped(w);
  const ol=$('rtList');ol.replaceChildren();trip.list.forEach((s,i)=>{const li=document.createElement('li');const b=document.createElement('button');b.innerHTML='<b>'+(i+1)+'</b><span><strong></strong><small></small></span>';b.querySelector('strong').textContent=s.row[1];b.querySelector('small').textContent=s.row[2]+' · place #'+s.row[8]+' · '+(s.d<3?'on the route':Math.round(s.d)+' mi off the route');b.onclick=()=>{if(!role){chooseRole('Passenger')}begin(i,false)};li.append(b);ol.append(li)});
  drawMap();mapsLinks();$('rtStart').disabled=!role||!trip.list.length}
 function drawMap(){const el=$('rtMap');if(!window.L){el.hidden=true;return}if(!map){map=L.map(el,{zoomAnimation:false,fadeAnimation:false});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map)}
- map.eachLayer(l=>{if(!(l instanceof L.TileLayer))map.removeLayer(l)});const line=L.polyline(trip.pts,{color:'#126d80',weight:5}).addTo(map);
+ map.eachLayer(l=>{if(!(l instanceof L.TileLayer))map.removeLayer(l)});if(ovl){map.removeLayer(ovl);ovl=null}const mode=trip.custom&&trip.custom.mode;if(mode&&window.lwOverlay){ovl=window.lwOverlay(mode);if(ovl)ovl.addTo(map)}
+ const col=(trip.custom&&trip.custom.color)||'#126d80';let line=L.polyline(trip.pts,{color:col,weight:5,opacity:trip.custom&&trip.custom.lines?0:.9}).addTo(map);if(trip.custom&&trip.custom.lines){L.polyline(trip.custom.lines,{color:'#d9a21b',weight:4}).addTo(map)}
  trip.list.forEach((s,i)=>L.marker([s.row[3],s.row[4]],{icon:L.divIcon({className:'numPin',html:'<b>'+(i+1)+'</b>',iconSize:[26,26]}),title:(i+1)+'. '+s.row[1]}).addTo(map).on('click',()=>{if(!role)chooseRole('Passenger');begin(i,false)}));
  setTimeout(()=>{map.invalidateSize();map.fitBounds(line.getBounds(),{padding:[20,20]})},50)}
-function chooseRole(r){role=r;try{prefs.role=r;save()}catch{}document.querySelectorAll('[data-rtrole]').forEach(b=>{const on=b.dataset.rtrole===r;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))});$('rtStart').disabled=!trip||!trip.list.length;$('rtRoleHint').textContent=r==='Driver'?'Set up before you drive. Photos and text stay hidden; stories play out loud.':'Stories, photos and trivia on screen, read out loud.'}
+function chooseRole(r){role=r;try{prefs.role=r;save()}catch{}document.querySelectorAll('[data-rtrole]').forEach(b=>{const on=b.dataset.rtrole===r;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))});$('rtStart').disabled=!trip||!trip.list.length;$('rtRoleHint').textContent=r==='Driver'?(trip&&trip.custom&&trip.custom.mode!=='drive'?'Big buttons only. Photos and text stay hidden; stories play out loud.':'Set up before you drive. Photos and text stay hidden; stories play out loud.'):'Stories, photos and trivia on screen, read out loud.'}
 function ll(k){return C[k][1]+','+C[k][2]}
 function mq(e){return e.key?encodeURIComponent(C[e.key][0]):(+e.lat).toFixed(5)+','+(+e.lon).toFixed(5)}
-function mapsLinks(){if(!trip||trip.follow)return;const v=trip.via&&C[trip.via]?trip.via:'',A=trip.A,B=trip.B;
+function mapsLinks(){if(!trip||trip.follow)return;const md=trip.custom?trip.custom.mode:'drive';document.querySelector('#rtResult .rtMapsBtns').hidden=!(md==='drive'||md==='bike');$('rtApple').hidden=md==='bike';if(trip.custom){const st=trip.custom.stops,o=st[0],d=st[st.length-1],wp=st.slice(1,-1).filter((_,i,a)=>a.length<=8||i%Math.ceil(a.length/8)===0).slice(0,8).map(x=>x[1]+','+x[2]).join('|');$('rtGoogle').href='https://www.google.com/maps/dir/?api=1&travelmode='+(md==='bike'?'bicycling':'driving')+'&origin='+o[1]+','+o[2]+'&destination='+d[1]+','+d[2]+(wp?'&waypoints='+encodeURIComponent(wp):'');$('rtApple').href='https://maps.apple.com/?dirflg=d&saddr='+o[1]+','+o[2]+'&daddr='+d[1]+','+d[2];$('rtAppleNote').hidden=true;return}const v=trip.via&&C[trip.via]?trip.via:'',A=trip.A,B=trip.B;
  $('rtGoogle').href='https://www.google.com/maps/dir/?api=1&travelmode=driving'+(A.here?'':'&origin='+mq(A))+'&destination='+mq(B)+(v?'&waypoints='+encodeURIComponent(C[v][0]):'');
  $('rtApple').href='https://maps.apple.com/?dirflg=d'+(A.here?'':'&saddr='+mq(A))+'&daddr='+(v?encodeURIComponent(C[v][0]):mq(B));
  $('rtAppleNote').hidden=!v;if(v)$('rtAppleNote').textContent='Apple Maps opens the drive to '+C[v][0]+' first; start a new route from there to '+B.name+'.'}
@@ -125,6 +126,21 @@ function startFollow(){stopAll();if(!role)chooseRole('Driver');trip={list:[],pts
   if(!best)return;$('rtStatus').textContent='Following your drive · nearest story, '+best.row[1]+', is about '+Math.round(best.d)+' miles away';
   if(best.d<=15&&!playingNow){followSeen.add(best.row[0]);trip.list.push({row:best.row,d:best.d,along:0});cur=trip.list.length-1;render();play(false)}},
   ()=>{$('rtStatus').textContent='Couldn\'t get your location. Check that location is allowed for this page.'},{enableHighAccuracy:false,maximumAge:30000,timeout:20000})}
+const DEF_ROLES=[['Driver','Audio only · no screens'],['Passenger','Stories, photos and trivia']];
+function setRoles(roles){document.querySelectorAll('[data-rtrole]').forEach((b,i)=>{b.querySelector('strong').textContent=roles[i][0];b.querySelector('small').textContent=roles[i][1]})}
+function uncustom(){if(trip&&trip.custom)trip=null;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;setRoles(DEF_ROLES);$('rtRolesH').textContent='Who\'s riding?';$('rtStart').textContent='▶ Start road trip';$('rtEnd').textContent='End road trip'}
+window.routeCustom=o=>{stopAll();window.__rtSkipOpen=true;if(typeof go==='function')go('route');
+ const pts=o.stops.map(s=>[s[1],s[2]]);let miles=o.miles||0;
+ const list=[];for(const row of (window.PLACES||[])){const [d,along]=locate(row[3],row[4],pts);if(d<=o.width)list.push({row,d,along})}list.sort((a,b)=>a.along-b.along);
+ const f=o.stops[0],t=o.stops[o.stops.length-1];trip={pts,list,miles,A:{name:f[0],lat:f[1],lon:f[2]},B:{name:t[0],lat:t[1],lon:t[2]},width:o.width,via:'',custom:o};heard.clear();
+ $('rtResultWrap').hidden=true;$('rtPlayer').hidden=true;$('rtResult').hidden=false;$('rtCustomHead').hidden=false;$('rtCustomHead').style.setProperty('--c',o.color);
+ $('rtBack').textContent='‹ '+o.backLabel;$('rtBack').onclick=()=>{stopAll();window.lwOpenMode&&window.lwOpenMode(o.mode)};$('rtCEyebrow').textContent=o.backLabel.toUpperCase();$('rtCTitle').textContent=o.name;$('rtCInfo').textContent=o.sub+' · '+o.info;
+ $('rtGuide').hidden=!o.guide;$('rtGuide').onclick=()=>{stopAll();$('trailEntry')&&$('trailEntry').click()};
+ setRoles(o.roles);$('rtRolesH').textContent=o.mode==='train'?'How are you riding?':o.mode==='hike'?'How are you hiking?':o.mode==='bike'?'How are you riding?':'Who\'s riding?';$('rtStart').textContent='▶ Start '+o.verb;$('rtEnd').textContent='End '+o.verb;
+ $('rtSummary').textContent='About '+(Math.round(miles/10)*10).toLocaleString('en-US')+' miles · '+list.length+(list.length===1?' story':' stories')+' along the way'+(o.lines?' · gold line is the real trail':' · line follows the main stops');
+ const ol=$('rtList');ol.replaceChildren();list.forEach((s,i)=>{const li=document.createElement('li');const b=document.createElement('button');b.innerHTML='<b>'+(i+1)+'</b><span><strong></strong><small></small></span>';b.querySelector('strong').textContent=s.row[1];b.querySelector('small').textContent=s.row[2]+' · place #'+s.row[8]+' · '+(s.d<3?'on the route':Math.round(s.d)+' mi away');b.onclick=()=>{if(!role)chooseRole('Passenger');begin(i,false)};li.append(b);ol.append(li)});
+ if(o.mode!=='drive'&&role==='Driver')chooseRole('Driver');drawMap();mapsLinks();$('rtStart').disabled=!role||!list.length;window.scrollTo({top:0})};
+window.routeCountFor=(stops,w)=>{const pts=stops.map(s=>[s[1],s[2]]);let n=0;for(const row of (window.PLACES||[]))if(locate(row[3],row[4],pts)[0]<=w)n++;return n};
 function toastR(s){if(typeof toast==='function')toast(s);else alert(s)}
 function begin(i,auto){stopAll();cur=i;$('rtResult').hidden=true;$('rtResultWrap').hidden=true;$('rtPlayer').hidden=false;document.body.classList.toggle('rtDriver',role==='Driver');
  const mode=$('rtRun').value;if(auto&&mode==='gps')startGPS();else{$('rtStatus').textContent=auto?'Simulated drive · stories play in order':'Story preview'}render();if(auto&&mode!=='gps')play(true);window.scrollTo({top:0})}
@@ -150,7 +166,7 @@ function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available
   ()=>{$('rtStatus').textContent='Couldn\'t get your location. Tap play to listen anyway.'},{enableHighAccuracy:false,maximumAge:30000,timeout:20000})}
 function stopAll(){stopVoice();if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}document.body.classList.remove('rtDriver')}
 window.stopRoute=stopAll;
-window.openRoute=()=>{cityOptions();let saved=null;const h=decodeURIComponent(location.hash);const m=h.match(/^#route=(\w+)-(\w+)-(\d+)(?:-(\w+))?$/);
+window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}uncustom();cityOptions();let saved=null;const h=decodeURIComponent(location.hash);const m=h.match(/^#route=(\w+)-(\w+)-(\d+)(?:-(\w+))?$/);
  if(m)saved={A:cityEnd(m[1]),B:cityEnd(m[2]),w:m[3],v:m[4]||''};else if(/^#route=/.test(location.hash)){const p=location.hash.slice(7).split('~');saved={A:untok(p[0]),B:untok(p[1]),w:p[2]||50,v:p[3]||''}}
  else{try{const o=JSON.parse(localStorage.getItem('lorewayRoute')||'null');if(o)saved=o.A?o:{A:cityEnd(o.f),B:cityEnd(o.t),w:o.w,v:o.v}}catch{}}
  if(saved&&saved.A&&saved.B){choose('from',saved.A,true);choose('to',saved.B,true);$('rtWidth').value=String(saved.w||50);$('rtVia').value=C[saved.v]?saved.v:'';plan()}else autoHere()};
@@ -164,7 +180,7 @@ function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('
  $('rtFollow').onclick=startFollow;$('rtStart').onclick=()=>{if(!role||!trip)return;heard.clear();begin(0,true)};
  $('rtPlay').onclick=()=>{if(!trip||!trip.list.length){toastR('No story yet. Keep driving!');return}if(playingNow){stopVoice();$('rtStatus').textContent='Paused'}else play($('rtRun').value!=='gps'&&$('rtStatus').textContent.startsWith('Simulated'))};
  $('rtPrev').onclick=()=>{if(trip.list.length&&cur>0){stopVoice();cur--;render()}};$('rtNext').onclick=()=>{if(trip.list.length&&cur<trip.list.length-1){stopVoice();cur++;render()}};
- $('rtEnd').onclick=()=>{const wasFollow=trip&&trip.follow;stopAll();$('rtPlayer').hidden=true;$('rtResultWrap').hidden=false;if(wasFollow){trip=null;$('rtResult').hidden=true}else{$('rtResult').hidden=false;drawMap()}};
+ $('rtEnd').onclick=()=>{const wasFollow=trip&&trip.follow;stopAll();$('rtPlayer').hidden=true;$('rtResultWrap').hidden=!!(trip&&trip.custom);if(wasFollow){trip=null;$('rtResult').hidden=true}else{$('rtResult').hidden=false;drawMap()}};
  if(/^#route=/.test(location.hash))setTimeout(()=>{typeof go==='function'&&go('route')},0)}
 init();
 })();

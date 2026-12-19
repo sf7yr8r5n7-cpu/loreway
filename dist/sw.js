@@ -4,7 +4,7 @@ self.addEventListener('fetch',event=>{
  const req=event.request,u=new URL(req.url);
  if(req.method!=='GET'||u.origin!==location.origin)return;
  event.respondWith((async()=>{
- const c=await caches.open('loreway-pack-19');
+ const c=await caches.open('loreway-pack-20');
  const cached=await c.match(req,{ignoreSearch:true});
  if(!cached)return fetch(req);
  if(req.headers.has('range')){
