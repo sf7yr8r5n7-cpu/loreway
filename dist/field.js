@@ -66,28 +66,56 @@ function showRefs(){
  $('refList').innerHTML=bundle('Cover photography',trailLink(photos[19][0].url,photos[19][0].by)+trailLink(photos[33][0].url,photos[33][0].by)+trailLink('https://commons.wikimedia.org/wiki/File:Yosemite_National_Park%27s_Half_Dome_at_sunset_%28Unsplash%29.jpg','Half Dome · Pierre Le Vaillant · CC0')+trailLink('https://commons.wikimedia.org/wiki/File:Mammoth_Mtn_ski_area_%2816126219736%29.jpg','Mammoth · Murray Foubister · CC BY-SA 2.0 · resized'))+bundle('Trail maps, permits & safety',trailLink(yose+'contacts.htm'.replace('contacts.htm','wilderness_safety.htm'),'NPS · Yosemite wilderness safety')+trailLink(park+'articles/10essentials.htm','NPS · Ten Essentials')+trailLink(park+'yose/contacts.htm','Yosemite contacts')+trailLink(park+'seki/contacts.htm','Sequoia and Kings Canyon contacts')+trailLink(rec+'445859','Yosemite permits')+trailLink(rec+'445860','Whitney permits')+trailLink(yose+'climbingpermits.htm','Overnight climbing rules')+trailLink('https://www.openstreetmap.org/relation/1244828','OpenStreetMap · JMT, ODbL')+trailLink('https://services1.arcgis.com/4TXrdeWh0RyCqPgB/ArcGIS/rest/services/YOSE_Trails/FeatureServer/0','Yosemite trail inventory')+trailLink('https://github.com/tilezen/joerd/blob/master/docs/attribution.md','Terrain tile credits')+trailLink('leaflet-license.txt','Leaflet license'))+bundle('Trail history',paths.map(p=>trailLink(p[5],p[0]+' · '+p[3])).join(''))+bundle('Mammoth Mountain',$('ski').querySelector('.panel').innerHTML+trailLink('https://www.skiinghistory.org/lives/dave-mccoy','Skiing History · Dave McCoy'))+bundle('Field discoveries',badgeList.map(b=>trailLink(b[3],b[0])).join(''))+stories.map((s,i)=>bundle(s.place,trailLink(s.url,s.source)+(s.url2?trailLink(s.url2,s.source2):'')+(s.refs||[]).map(([label,url])=>trailLink(url,label)).join("")+(photos[mediaIndex(i)]||[]).map(f=>trailLink(f.url,f.label+' · '+f.by)).join(''))).join('')
 }
 function mediaIndex(i){return statewide?(i>=25?i+14:i===19?24:i>19?i-1:i):25+i}
-const LW_PACK='loreway-pack-34',isPack=n=>/^loreway-pack-\d+$/.test(n);
+const LW_PACK='loreway-pack-35',LW_VER=35,PACK_MB=85;
+// Offline pack (M01e). A save downloads every file from the network into a new, separate cache, checks it is complete and
+// from this build, and only then marks it complete and removes older packs. Until then the earlier complete pack keeps working.
+const packInfo=n=>{const m=/^loreway-pack-(\d+)(?:-(\d+))?$/.exec(n);return m?{name:n,ver:+m[1],at:+(m[2]||0)}:null};
+async function packs(){const out=[];for(const n of await caches.keys()){const p=packInfo(n);if(!p)continue;p.ok=!!(await (await caches.open(n)).match('pack-ok'));out.push(p)}return out.sort((a,b)=>b.ver-a.ver||b.at-a.at)}
+function swVersion(sw){return new Promise(res=>{if(!sw)return res(null);const ch=new MessageChannel(),t=setTimeout(()=>res(null),2000);ch.port1.onmessage=e=>{clearTimeout(t);res(e.data)};try{sw.postMessage('lw-version',[ch.port2])}catch(e){clearTimeout(t);res(null)}})}
+// Downloads pass through the worker in control, so that worker must be this build's (an older one would answer from the old pack).
+async function packWorker(){const reg=await navigator.serviceWorker.register('./sw.js');try{await reg.update()}catch(e){}
+ await Promise.race([navigator.serviceWorker.ready,new Promise((_,fail)=>setTimeout(()=>fail(Error('Offline storage could not start. Reload the page, then tap Save again.')),12000))]);
+ for(let k=0;k<20;k++){const c=navigator.serviceWorker.controller;if(!c||await swVersion(c)===LW_PACK)return;await new Promise(r=>setTimeout(r,500))}
+ throw Error('Loreway was updated in the background. Reload the page, then tap Save again.')}
+const getPack=async u=>{const res=await fetch(u,{cache:'reload',headers:{'x-loreway-pack':LW_PACK}});if(!res.ok)throw Error('DOWNLOAD');return res};
 async function savePack(){
  let b=$('downloadPack'),msg=$('cacheMsg');
  if(location.protocol==='file:'){msg.textContent='This copy opens from files on your device, so it already works without internet. Saving an offline pack is for the web version of Loreway.';return}
- b.disabled=true;
+ if(!window.caches||!navigator.serviceWorker){msg.textContent='Pack not confirmed. Offline storage unavailable in this browser.';return}
+ const before=await packs().catch(()=>[]),kept=()=>before.some(p=>p.ok)?' Your earlier saved pack still works offline.':'';
+ if(!navigator.onLine){msg.textContent='You’re offline, so the pack can’t be saved or updated now.'+kept();return}
+ b.disabled=true;let stage=null,stop=false; // stop: files still downloading after a failure are dropped, and can't overwrite the message
  try{
- if(!navigator.serviceWorker)throw Error('Offline storage unavailable in this browser.');
- const reg=await navigator.serviceWorker.register('./sw.js');
- const ready=await Promise.race([navigator.serviceWorker.ready,new Promise((_,fail)=>setTimeout(()=>fail(Error('Offline storage could not start.')),12000))]);
- const urls=await (await fetch('pack.json')).json();
- const c=await caches.open(LW_PACK);let n=0;
- for(let j=0;j<urls.length;j+=5){await Promise.all(urls.slice(j,j+5).map(async u=>{const res=await fetch(u,{cache:'reload'});if(!res.ok||(!['./','index.html'].includes(u)&&res.headers.get('content-type')?.includes('text/html')))throw Error('Incomplete download. Reconnect and retry.');await c.put(u,res);n++;msg.textContent='Saving '+n+' / '+urls.length} ))}
- await c.put('pack-ok',new Response('ready'));for(const k of await caches.keys())if(isPack(k)&&k!==LW_PACK)await caches.delete(k); // the new pack replaces any older one
- msg.textContent='Saved on this device. Open the main Loreway link in airplane mode to test before departure. External sites require internet.';
- }catch(e){msg.textContent='Pack not confirmed. '+(e&&e.name==='QuotaExceededError'?'Not enough free storage on this device for the pack (about 85 MB). Free up space, then tap Save again.':e.message)}finally{b.disabled=false}
+ if(before.some(p=>p.ok&&p.ver>LW_VER))throw Error('NEWER'); // an old open tab must not replace or delete a newer pack
+ await packWorker();
+ const urls=await (await getPack('pack.json')).json();
+ stage=LW_PACK+'-'+Date.now();const c=await caches.open(stage);let n=0;
+ for(let j=0;j<urls.length;j+=5){await Promise.all(urls.slice(j,j+5).map(async u=>{const res=await getPack(u);if(stop)return;
+  if(!['./','index.html'].includes(u)&&res.headers.get('content-type')?.includes('text/html'))throw Error('DOWNLOAD');
+  if(u==='field.js'&&!(await res.clone().text()).includes("'"+LW_PACK+"'"))throw Error('BUILD'); // the server has a different build than this page
+  if(stop)return;await c.put(u,res);n++;if(!stop)msg.textContent='Saving '+n+' / '+urls.length}))}
+ for(const u of urls)if(!(await c.match(u)))throw Error('DOWNLOAD');
+ await c.put('pack-ok',new Response(JSON.stringify({ver:LW_VER,files:urls.length,at:Date.now()})));
+ for(const p of await packs())if(p.name!==stage&&p.ver<=LW_VER)await caches.delete(p.name); // retire older and unfinished packs, never a newer one
+ stage=null;msg.textContent='Saved on this device. Open the main Loreway link in airplane mode to test before departure. External sites require internet.';
+ }catch(e){
+ stop=true;if(stage)try{await caches.delete(stage)}catch(x){} // the unfinished pack is removed; any earlier complete pack stays
+ const old=before.some(p=>p.ok),k=e&&e.message;
+ const why=e&&e.name==='QuotaExceededError'?'Not enough free storage on this device. The pack needs about '+PACK_MB+' MB'+(old?' more while updating, because your saved pack is kept until the new one is complete':'')+'. Free up space, then tap Save again.'
+  :k==='NEWER'?'A newer version of Loreway is saved on this device. Reload the page while online to use it.'
+  :k==='BUILD'?'Loreway has been updated since this page was opened. Reload the page, then tap Save again.'
+  :k==='DOWNLOAD'||e instanceof TypeError?'The download stopped before it finished. Check your connection, then tap Save again.':k;
+ msg.textContent='Pack not confirmed. '+why+(k==='NEWER'?'':kept());
+ }finally{b.disabled=false}
 }
 function initField(){
  $('downloadPack').onclick=savePack;
  $('roadPanel').ontoggle=roadMap;
  $('trailEntry').onclick=()=>{setupTour();$('selectedStory').textContent='High Sierra · Select Walking to open trails';$('backRole').onclick=()=>go('home')};
  $('refEntry').onclick=()=>{go('refs');showRefs()};
- if(window.caches)(async()=>{if(await (await caches.open(LW_PACK)).match('pack-ok')){$('cacheMsg').textContent='Pack saved in this browser. Test in airplane mode before departure. Refresh the pack online for updates.';return}
-  for(const k of await caches.keys())if(isPack(k)&&await (await caches.open(k)).match('pack-ok')){$('cacheMsg').textContent='A pack from an earlier version of Loreway is saved and still opens offline. Save the pack again while online to update it.';return}})().catch(()=>{});
+ if(window.caches)packs().then(list=>{const p=list.find(p=>p.ok);if(!p)return;
+  $('cacheMsg').textContent=p.ver===LW_VER?'Pack saved in this browser. Test in airplane mode before departure. Refresh the pack online for updates.'
+   :p.ver<LW_VER?'A pack from an earlier version of Loreway is saved and still opens offline. Save the pack again while online to update it (about '+PACK_MB+' MB more free space is needed while both are kept).'
+   :'A newer version of Loreway is saved on this device. Reload the page while online to use it.'}).catch(()=>{});
  shelf();
 }

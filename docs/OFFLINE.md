@@ -31,16 +31,27 @@ The **Online mode** switch in Settings turns all of these off at once, even with
 
 ## Updates and the saved pack
 
-- A saved pack keeps working after Loreway is updated. Until it's saved again, the earlier pack is still used offline, and the Trail guide says "A pack from an earlier version of Loreway is saved and still opens offline. Save the pack again while online to update it."
-- Saving again replaces the older pack, so the device only keeps one (about 85 MB).
-- If the device is full, the message says so ("Not enough free storage…"), and Save can be tried again after freeing space. A save that's interrupted (for example when the connection drops) says "Pack not confirmed", and tapping Save again starts over. An earlier complete pack keeps working in the meantime.
+- **Saving downloads everything fresh.** Each file comes from the website, never from the pack already on the device, and goes into a new, separate pack. Only when every file has arrived and been checked does the new pack count as saved. Only then is the older pack removed.
+- **Until then, the earlier pack keeps working.** If the connection drops part way, or the device runs out of space, the half-finished download is deleted, the message says what happened, and the earlier pack still opens offline. Tap Save again when you can.
+- **Space while updating:** both packs exist briefly, so an update needs about 85 MB *more* free space than the pack already uses, about 170 MB in total for a moment. A first save needs about 85 MB.
+- **No update without internet.** Offline, Save says it can't update now, and the saved pack keeps working.
+- **What the Trail guide says:**
+  - A pack from an earlier version: "A pack from an earlier version of Loreway is saved and still opens offline. Save the pack again while online to update it."
+  - A newer pack than the open page (an old tab): "A newer version of Loreway is saved on this device. Reload the page while online to use it." The old tab won't overwrite or delete it.
+  - Loreway updated while the page was open: "Reload the page, then tap Save again."
+  - An offline copy can't know that a newer version exists until it's opened online.
+- **Offline, every page, script and data file comes from the saved pack**, never from the browser's own cache of an earlier online visit, so an offline reload can't mix two versions.
 - Browsers can clear website storage when a phone runs low on space, or if the site isn't used for a long time. Before a trip without signal, open Loreway once online and check the Trail guide message.
 
 ## How it's checked
 
 - `tests/smoke.js --base http://localhost:PORT` runs these checks:
   - Saves the pack and reopens the app with the network off.
-  - Turns a saved pack into an "earlier version" one and checks that it still opens offline, shows the message, and is replaced by the next save.
-  - Simulates a full device.
+  - Builds an "earlier version" pack with genuinely different files: both page addresses, a script, a photo and an audio file. It checks that this pack opens offline, and that after an update every one of those files matches the website (nothing stale).
+  - Drops the connection part way through an update: the earlier pack keeps working and the message is plain. A retry then succeeds.
+  - Fills the device during an update: the earlier pack is kept, and nothing half-saved is left.
+  - Protects a newer pack from an older tab.
+  - Refuses to save through an older service worker.
+  - Simulates a full device on a first save.
 - `check_data.py` confirms every file in `pack.json` exists.
 - The M01b tests check that nothing outside is requested with Online mode off.

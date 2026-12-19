@@ -139,23 +139,91 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
       await ctx.close();
       return { ok: reopened && !errors.length, detail: detail + (errors.length ? ' · errors: ' + errors.join(' | ') : '') };
     });
-    await test('M01e · a pack saved by an earlier version still opens offline, says so, and is replaced by the next save', async () => {
+    // Offline pack updates (Mike's review of PR #16). The old pack is built from a real save, then given genuinely different
+    // bytes for both HTML entry paths, a script, an image and an audio file, so stale content would be visible.
+    const PACK_KEYS = ['./', 'index.html', 'app.js', 'hike-cover.webp', 'audio/voice-sample.mp3'];
+    const savePackNow = async (page, opts = {}) => { await page.evaluate(() => go('trails')); await page.click('#downloadPack');
+      await page.waitForFunction(() => /^(Saved|Pack not confirmed)/.test(document.getElementById('cacheMsg').textContent), null, { timeout: 240000 });
+      return page.textContent('#cacheMsg'); };
+    const fileHashes = page => page.evaluate(async keys => { const out = {}; for (const u of keys) { const b = await (await fetch(u, { cache: 'no-store' })).arrayBuffer(); out[u] = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].slice(0, 8).join('.'); } return out; }, PACK_KEYS);
+    const makeOldPack = page => page.evaluate(async () => {
+      const names = (await caches.keys()).filter(n => /^loreway-pack-/.test(n)); const a = await caches.open(names[0]), b = await caches.open('loreway-pack-1');
+      for (const req of await a.keys()) await b.put(req, await a.match(req));
+      const html = (await (await a.match('index.html')).text()).replace('<head>', '<head><meta name="lw-build" content="old-fixture">');
+      for (const u of ['./', 'index.html']) await b.put(u, new Response(html, { headers: { 'content-type': 'text/html' } }));
+      await b.put('app.js', new Response((await (await a.match('app.js')).text()) + '\n;window.__lwBuild="old";', { headers: { 'content-type': 'text/javascript' } }));
+      for (const u of ['hike-cover.webp', 'audio/voice-sample.mp3']) { const r = await a.match(u), x = new Uint8Array(await r.arrayBuffer()), y = new Uint8Array(x.length + 3); y.set(x); y.set([79, 76, 68], x.length);
+        await b.put(u, new Response(y, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } })); }
+      await b.put('pack-ok', new Response('old'));
+      for (const n of names) await caches.delete(n); return names[0]; });
+    const whichBuild = async (page, url) => { const ok = await page.goto(url).then(() => true, () => false); if (!ok) return 'did not open'; await page.waitForTimeout(1200);
+      return page.evaluate(() => (document.querySelector('meta[name=lw-build]') ? 'old html' : 'new html') + ' · ' + (window.__lwBuild === 'old' ? 'old app.js' : 'new app.js') + ' · ' + (window.PLACES || []).length + ' places').catch(() => 'did not open'); };
+    const packNames = page => page.evaluate(async () => { const out = []; for (const n of await caches.keys()) if (/^loreway-pack-/.test(n)) out.push(n + ((await (await caches.open(n)).match('pack-ok')) ? '' : ' (unfinished)')); return out; });
+    const DIR = BASE + '/dist/';
+    async function withOldPack() {
+      const o = await open(APP); const server = await fileHashes(o.page); // before any pack exists: straight from the server
+      const first = await savePackNow(o.page);
+      if (!/^Saved/.test(first)) return { ...o, server, broken: 'first save failed: ' + first.slice(0, 60) };
+      await makeOldPack(o.page);
+      await o.ctx.setOffline(true); const oldA = await whichBuild(o.page, APP), oldB = await whichBuild(o.page, DIR); await o.ctx.setOffline(false);
+      if (oldA !== 'old html · old app.js · 475 places' || !/^old html/.test(oldB)) return { ...o, server, broken: `older pack did not open offline as the old version (${oldA} / ${oldB})` };
+      await o.page.goto(APP); await o.page.waitForTimeout(800);
+      return { ...o, server, old: `${oldA}; entry "/dist/": ${oldB}` };
+    }
+    await test('M01e · updating a pack saved by an older version stores this version\'s files at both entry paths, scripts and media (no stale bytes)', async () => {
+      const o = await withOldPack(); if (o.broken) { await o.ctx.close(); return { ok: false, hardFail: true, detail: o.broken }; }
+      const msg = await savePackNow(o.page);
+      await o.ctx.setOffline(true);
+      const a = await whichBuild(o.page, APP), b = await whichBuild(o.page, DIR), h = await fileHashes(o.page).catch(() => ({})), keys = await packNames(o.page);
+      await o.ctx.close();
+      const stale = PACK_KEYS.filter(k => h[k] !== o.server[k]);
+      const ok = /^Saved/.test(msg) && a === 'new html · new app.js · 475 places' && /^new html/.test(b) && !stale.length && keys.length === 1 && !/unfinished|pack-1$/.test(keys[0]) && !o.errors.length;
+      return { ok, detail: `older pack offline: ${o.old}; save: "${msg.slice(0, 26)}"; offline after save: ${a}; entry "/dist/": ${b}; files differing from the server: ${stale.join(', ') || 'none'}; packs: ${keys.join(', ')}` };
+    });
+    await test('M01e · a pack update that stops partway (after the file list, at files the old pack already has) keeps the earlier pack, says so, and a retry succeeds', async () => {
+      const o = await withOldPack(); if (o.broken) { await o.ctx.close(); return { ok: false, hardFail: true, detail: o.broken }; }
+      await o.page.evaluate(() => go('trails')); await o.page.click('#downloadPack');
+      await o.page.waitForFunction(() => { const m = /^Saving (\d+)/.exec(document.getElementById('cacheMsg').textContent); return m && +m[1] >= 30; }, null, { timeout: 120000, polling: 20 });
+      await o.ctx.setOffline(true); // the connection drops part way through
+      await o.page.waitForFunction(() => /^(Saved|Pack not confirmed)/.test(document.getElementById('cacheMsg').textContent), null, { timeout: 120000 });
+      const fail = { msg: await o.page.textContent('#cacheMsg'), keys: await packNames(o.page) };
+      const still = await whichBuild(o.page, APP);
+      await o.ctx.setOffline(false); await o.page.goto(APP); await o.page.waitForTimeout(800);
+      const retry = await savePackNow(o.page);
+      await o.ctx.setOffline(true); const after = await whichBuild(o.page, APP), h = await fileHashes(o.page).catch(() => ({}));
+      await o.ctx.close();
+      const stale = PACK_KEYS.filter(k => h[k] !== o.server[k]);
+      const ok = /^Pack not confirmed/.test(fail.msg) && /stopped before it finished/.test(fail.msg) && /earlier saved pack still works offline/.test(fail.msg) && fail.keys.join() === 'loreway-pack-1'
+        && still === 'old html · old app.js · 475 places' && /^Saved/.test(retry) && after === 'new html · new app.js · 475 places' && !stale.length && !o.errors.length;
+      return { ok, detail: `after the drop: "${fail.msg.slice(0, 110)}"; packs: ${fail.keys.join(', ')}; offline: ${still}; retry: "${retry.slice(0, 20)}" → offline ${after}; stale files ${stale.join(', ') || 'none'}` };
+    });
+    await test('M01e · a full device while updating keeps the earlier pack, explains the extra space needed, and leaves nothing half-saved', async () => {
+      const quota = () => { const put = Cache.prototype.put; Cache.prototype.put = function (...a) { return window.__quota ? Promise.reject(new DOMException('The quota has been exceeded.', 'QuotaExceededError')) : put.apply(this, a); }; };
+      const o = await (async () => { const x = await open(APP, { init: quota }); const first = await savePackNow(x.page); if (!/^Saved/.test(first)) return { ...x, broken: first }; await makeOldPack(x.page); await x.page.goto(APP); await x.page.waitForTimeout(800); return x; })();
+      if (o.broken) { await o.ctx.close(); return { ok: false, hardFail: true, detail: 'first save failed: ' + o.broken.slice(0, 60) }; }
+      await o.page.evaluate(() => { window.__quota = true; });
+      const msg = await savePackNow(o.page);
+      const r = { keys: await packNames(o.page), can: await o.page.evaluate(() => !document.getElementById('downloadPack').disabled) };
+      await o.ctx.setOffline(true); const still = await whichBuild(o.page, APP);
+      await o.ctx.close();
+      const ok = /Not enough free storage/.test(msg) && /kept until the new one is complete/.test(msg) && /earlier saved pack still works offline/.test(msg) && r.keys.join() === 'loreway-pack-1' && r.can && still === 'old html · old app.js · 475 places';
+      return { ok, detail: `message "${msg.slice(0, 150)}"; packs: ${r.keys.join(', ')}; button enabled ${r.can}; offline: ${still}` };
+    });
+    await test('M01e · an older open tab never replaces or deletes a newer saved pack', async () => {
       const { ctx, page, errors } = await open(APP);
-      await page.evaluate(() => go('trails')); await page.click('#downloadPack');
-      await page.waitForFunction(() => /^(Saved|Pack not confirmed)/.test(document.getElementById('cacheMsg').textContent), null, { timeout: 120000 });
-      const first = await page.textContent('#cacheMsg');
-      if (!/^Saved/.test(first)) { await ctx.close(); return { ok: false, hardFail: true, detail: 'pack did not save: ' + first.slice(0, 60) }; }
-      const cur = await page.evaluate(async () => { const cur = (await caches.keys()).find(n => /^loreway-pack-\d+$/.test(n)); const a = await caches.open(cur), b = await caches.open('loreway-pack-1');
-        for (const req of await a.keys()) await b.put(req, await a.match(req)); await caches.delete(cur); return cur; }); // now it looks like a pack saved by an older version
-      await ctx.setOffline(true); const opened = await page.goto(APP).then(() => true, () => false); await page.waitForTimeout(1500);
-      const off = !opened ? { n: 0, home: false, msg: 'the app did not open offline' } : await page.evaluate(() => ({ n: (window.PLACES || []).length, home: !document.getElementById('home').hidden, msg: document.getElementById('cacheMsg').textContent })).catch(e => ({ n: 0, home: false, msg: 'page did not open: ' + e.message.split('\n')[0] }));
-      await ctx.setOffline(false); await page.goto(APP); await page.waitForTimeout(800);
-      await page.evaluate(() => go('trails')); await page.click('#downloadPack');
-      await page.waitForFunction(() => /^(Saved|Pack not confirmed)/.test(document.getElementById('cacheMsg').textContent), null, { timeout: 120000 });
-      const again = await page.evaluate(async () => ({ msg: document.getElementById('cacheMsg').textContent, keys: (await caches.keys()).filter(n => /^loreway-pack-/.test(n)) }));
+      await page.evaluate(async () => { const c = await caches.open('loreway-pack-99'); await c.put('pack-ok', new Response('newer')); });
+      const msg = await savePackNow(page);
+      const keys = await packNames(page);
       await ctx.close();
-      const ok = off.n === 475 && off.home && /earlier version/.test(off.msg) && /^Saved/.test(again.msg) && again.keys.length === 1 && again.keys[0] === cur && !errors.length;
-      return { ok, detail: `older pack, offline: ${off.n} places, Explore ${off.home ? 'shown' : 'missing'}, message "${off.msg.slice(0, 60)}"; saved again: "${again.msg.slice(0, 30)}", packs kept: ${again.keys.join(', ')}` };
+      return { ok: /newer version of Loreway is saved/.test(msg) && keys.join() === 'loreway-pack-99' && !errors.length, detail: `message "${msg.slice(0, 90)}"; packs: ${keys.join(', ')}` };
+    });
+    await test('M01e · Save waits for this version\'s service worker, and gives a reload message instead of saving through an older one', async () => {
+      const { ctx, page, errors } = await open(APP);
+      await page.evaluate(() => { Object.defineProperty(navigator.serviceWorker, 'controller', { configurable: true, get: () => ({ postMessage: (m, ports) => ports && ports[0] && ports[0].postMessage('loreway-pack-1') }) }); }); // an older worker in control
+      const msg = await savePackNow(page);
+      const keys = await page.evaluate(async () => (await caches.keys()).filter(n => /^loreway-pack-/.test(n)));
+      await ctx.close();
+      return { ok: /^Pack not confirmed/.test(msg) && /Reload the page/.test(msg) && !keys.length && !errors.length, detail: `message "${msg.slice(0, 100)}"; packs: ${keys.join(', ') || 'none'}` };
     });
     await test('M01e · a full device gets a plain "not enough storage" message, and Save can be tried again', async () => {
       const { ctx, page, errors } = await open(APP, { init: () => { Cache.prototype.put = () => Promise.reject(new DOMException('The quota has been exceeded.', 'QuotaExceededError')); } });

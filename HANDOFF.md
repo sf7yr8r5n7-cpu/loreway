@@ -89,3 +89,10 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - Cache `loreway-pack-34`.
 - `docs/OFFLINE.md`: what genuinely works offline (all 3,053 US place photos are remote; California photos and recordings are bundled), plus how pack updates work.
 - CI: the single 25-minute job was cancelled at 25:06 after all tests passed (the M01e tests made the suite longer). `checks.yml` now runs two parallel jobs, `file` (data + file://) and `localhost` (localhost + offline pack), each with a 30-minute limit. `main` has no branch protection, so no required-check name changes.
+- M01e review round 1 (Mike at `8af369a`): offline pack integrity.
+  - Save fetches send `x-loreway-pack`, and `sw.js` lets those go straight to the network (never answered from a pack).
+  - `packWorker()` registers and updates `sw.js` and checks the controller's version (`lw-version` message) before downloading; otherwise it says "Reload the page, then tap Save again".
+  - Each save goes into a new `loreway-pack-<ver>-<time>` cache. Every file is checked and `field.js` must carry this build's name before `pack-ok`; only then are older or unfinished packs (version ≤ this one) deleted.
+  - A failure or full device deletes the unfinished cache and keeps the earlier pack. An older tab refuses when a newer complete pack exists.
+  - `sw.js` serves the newest complete pack (by version, then time). Network-first page/script/style/data requests use `no-cache`, and shell responses are returned `Cache-Control: no-cache`, so offline reloads can't mix in the HTTP or memory cache's copies from an online visit.
+  - Cache `loreway-pack-35`, `LW_VER=35`.
