@@ -47,6 +47,7 @@ Run on at least one iPhone (Safari) and one Android phone (Chrome), plus a deskt
 - [ ] **Road trip:** type a start and a destination (or Use my location), get stops in order; Driver/Passenger; play in order; End returns to the plan; Google/Apple Maps buttons open the same trip.
 - [ ] **Travel modes:** each of Drive, Train, Hike & backpack and Bike lists routes; a route opens with the right labels; the John Muir Trail opens the field guide.
 - [ ] **GPS (real device, outdoors or simulated):** permission prompt has context; denying it shows a clear message; Follow my drive and "when I get close" trigger a nearby story once; nothing keeps playing after End.
+- [ ] **GPS sessions (M01d, real device):** each GPS player shows “● Live GPS” and a simulated drive says “not using your location”; pause, then wait near a stop: the story stays paused and ▶ continues mid-story; deny location: the message says to allow it in browser settings; lock the screen for a minute during a GPS session and come back: Loreway says GPS was paused. Don't test by looking at the phone while driving. See `docs/GPS-AND-AUDIO.md`.
 - [ ] **Near me:** sorts the US guide by distance and shows miles.
 - [ ] **Online mode off:** Settings switch off, reload, and confirm no map tiles, address search or remote photos are requested (currently fails, M01b).
 - [ ] **Offline pack (localhost/hosted):** save the pack, switch to airplane mode, reopen, confirm Explore, stories and saved California photos.

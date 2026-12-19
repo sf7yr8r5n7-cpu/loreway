@@ -16,12 +16,12 @@ const paths=[
 function escUS(v){let e=document.createElement('div');e.textContent=v;return e.innerHTML.replaceAll('"','&quot;')}
 const trailLink=(url,label)=>'<a target="_blank" rel="noopener" href="'+escUS(url)+'">'+escUS(label)+' ↗</a>';
 let trailWatch=null,trailSound=null,walkSeen=new Set(),trailIndex=-1;
-let walkEpoch=0;function stopWalk(){walkEpoch++;if(trailWatch!==null)navigator.geolocation.clearWatch(trailWatch);trailWatch=null;if(trailSound)trailSound.pause();trailSound=null;$('hikeGPS').textContent='Start GPS stories';$('hikeMessage').textContent='';$('walkPause').hidden=true}
+let walkEpoch=0,walkFired=new Set();function stopWalk(){walkEpoch++;if(trailWatch)trailWatch.stop();trailWatch=null;if(trailSound)trailSound.pause();trailSound=null;$('hikeGPS').textContent='Start GPS stories';$('hikeMessage').textContent='';$('walkPause').hidden=true}
 function narrateTrail(i){
- if(trailSound)trailSound.pause();
+ if(trailSound)trailSound.pause();lwClaim('trail');const live=trailWatch?'● Live GPS · ':'';
  trailIndex=i;keep("lastTrail-"+$("hikeRoute").value,i);const a=trailSound=new Audio('audio/hike-'+i+'.mp3');a.playbackRate=+prefs.speed;
- $('walkPause').hidden=false;$('walkPause').textContent='Pause';$('hikeMessage').textContent=paths[i][0];
- a.onended=()=>{if(a===trailSound){walkSeen.add(i);saveStory(i);$('walkPause').hidden=true;$('hikeMessage').textContent=paths[i][0]+' · Complete'}};
+ $('walkPause').hidden=false;$('walkPause').textContent='Pause';$('hikeMessage').textContent=live+paths[i][0];
+ a.onended=()=>{if(a===trailSound){walkSeen.add(i);saveStory(i);$('walkPause').hidden=true;$('hikeMessage').textContent=(trailWatch?'● Live GPS · ':'')+paths[i][0]+' · Complete'}};
  a.play().catch(()=>{if(a===trailSound){trailSound=null;$('hikeMessage').textContent='Tap Listen at a stop to enable playback.';$('walkPause').hidden=true}})
 }
 function trailRender(){
@@ -34,14 +34,15 @@ function trailRender(){
  $('hikeGPS').onclick=()=>{
  if(trailWatch!==null)return stopWalk();
  if(!navigator.geolocation){$('hikeMessage').textContent='GPS unavailable. Use Listen.';return}
- $('hikeGPS').textContent='Stop GPS';$('hikeMessage').textContent='Waiting for GPS…';
- const epoch=++walkEpoch;trailWatch=navigator.geolocation.watchPosition(({coords:c})=>{if(epoch!==walkEpoch)return;if(c.accuracy>200){$("hikeMessage").textContent="Waiting for a more accurate location";return}
- if(view!=='trails')return;fix(c);if(trailSound&&!trailSound.ended)return;
- const hit=ids.map(i=>[i,miles(c.latitude,c.longitude,paths[i][1],paths[i][2])]).filter(([i,d])=>!walkSeen.has(i)&&d<0.4).sort((a,b)=>a[1]-b[1])[0];
- if(hit)narrateTrail(hit[0]);else $('hikeMessage').textContent='GPS on · Listening for the next story'
- },()=>{if(epoch!==walkEpoch)return;stopWalk();$('hikeMessage').textContent='Location unavailable. Use Listen.'},{enableHighAccuracy:true,maximumAge:15000})
+ $('hikeGPS').textContent='Stop GPS';$('hikeMessage').textContent='● Live GPS · waiting for your location…';walkFired.clear();
+ const epoch=++walkEpoch,mine=()=>epoch===walkEpoch;trailWatch=lwWatch({accuracy:200,high:true,maxAge:60000,timeout:30000,
+  fix:c=>{if(!mine()||view!=='trails')return;fix(c);if(trailSound&&!trailSound.ended)return; // a paused story stays paused
+   const hit=ids.map(i=>[i,miles(c.latitude,c.longitude,paths[i][1],paths[i][2])]).filter(([i,d])=>!walkSeen.has(i)&&!walkFired.has(i)&&d<0.4).sort((a,b)=>a[1]-b[1])[0];
+   if(hit){walkFired.add(hit[0]);narrateTrail(hit[0])}else $('hikeMessage').textContent='● Live GPS · listening for the next story'},
+  wait:m=>{if(mine())$('hikeMessage').textContent='● Live GPS · '+m},lost:m=>{if(mine())$('hikeMessage').textContent='● Live GPS · '+m},
+  denied:()=>{if(!mine())return;stopWalk();$('hikeMessage').textContent=LW_DENIED+', or tap Listen at any stop.'}})
  }
 }
 document.getElementById('openHike').onclick=()=>{if(!confirmed||prefs.role!=='Walking')return;stopSound();go('trails');trailRender()};
 document.getElementById('hikeRoute').onchange=trailRender;
-document.getElementById('walkPause').onclick=()=>{if(!trailSound)return;if(trailSound.paused){trailSound.play().catch(()=>{});$('walkPause').textContent='Pause'}else{trailSound.pause();$('walkPause').textContent='Resume'}};
+document.getElementById('walkPause').onclick=()=>{if(!trailSound)return;if(trailSound.paused){lwClaim('trail');trailSound.play().catch(()=>{});$('walkPause').textContent='Pause'}else{trailSound.pause();$('walkPause').textContent='Resume'}};

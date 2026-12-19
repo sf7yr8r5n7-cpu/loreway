@@ -2,6 +2,10 @@
 
 Newest first. Format: **date — decision** (decided by) — reason / link.
 
+- **2026-12-19 — GPS and narration session rules (M01d):** one narration at a time (`lwClaim`); every player uses one location helper (`lwWatch`) that filters inaccurate/old fixes, keeps watching through signal loss, stops on denied permission and ignores callbacks after Stop; GPS starts each stop once; pause wins over GPS; live vs simulated always labelled; background limits stated honestly, no promise of locked-screen GPS. (Issue #4; Steve, pending Mike's review) — `docs/GPS-AND-AUDIO.md`.
+- **2026-12-19 — Live moving GPS map and immersive passenger view (#13) are the next product priority after M01d and M01e,** as a separate approved pilot with mobile mockups first; not part of M01d. (Owner; Mike wrote the requirements) — issue #13.
+- **2026-12-19 — Historical-source importer (#12) runs as a manually started GitHub Actions job, artifact-only at first,** with read-only keys in GitHub secrets, review before any content PR, and no keys or network-setting changes until the pilot is scheduled. (Owner, Mike, Steve) — issue #12.
+- **2026-12-19 — Merge PR #10 (M01c) and PR #11 (map feel, integrated with M01c).** (Owner authorized; Mike approved #11 at `ec6c09d` after integration)
 - **2026-12-18 — Google Drive added as a backup and owner-readable log** (daily dated reports, build/test notes, latest approved zip + previous stable zip). GitHub stays the source of truth. (Owner; Mike set up the folder)
 - **2026-12-18 — Merge PR #9 (CI) and PR #8 (M01b).** (Owner authorized by voice; architect approved)
 

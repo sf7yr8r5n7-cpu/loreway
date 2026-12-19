@@ -54,7 +54,14 @@ function locate(lat,lon,pts){let best=[1e9,0],run=0;const k=Math.cos(lat*R);
  for(let i=0;i<pts.length-1;i++){const [a,b]=pts[i],[c,d]=pts[i+1];const ax=b*k*69,ay=a*69,bx=d*k*69,by=c*69,px=lon*k*69,py=lat*69;const dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy||1;let t=((px-ax)*dx+(py-ay)*dy)/L2;t=Math.max(0,Math.min(1,t));const qx=ax+t*dx,qy=ay+t*dy,dd=Math.hypot(px-qx,py-qy),seg=Math.sqrt(L2);if(dd<best[0])best=[dd,run+t*seg];run+=seg}
  return best}
 const skip=new Set(['AK','HI','AS','GU','MP','PR','VI']);
-const followSeen=new Set();let showPic=null,ovl=null,trip=null,role=null,cur=0,ctl=null,map=null,simT=null,watchId=null,heard=new Set(),playingNow=false;
+const followSeen=new Set();let showPic=null,ovl=null,trip=null,role=null,cur=0,ctl=null,map=null,simT=null,gw=null,heard=new Set(),playingNow=false;
+// M01d session state. run: 'preview' | 'sim' | 'gps' | 'follow' | 'off' (GPS refused). fired: stops GPS already started once, so a
+// fix never restarts them. held: the person paused, so GPS waits for ▶. resumeAt: where a paused story continues. rtEpoch: bumped by
+// stopAll, so callbacks from an ended session are ignored.
+let run='preview',fired=new Set(),held=false,resumeAt=null,rtEpoch=0;
+function setRun(r){run=r;const m=$('rtMode');if(!m)return;const live=r==='gps'||r==='follow';
+ m.textContent=r==='gps'?'● Live GPS · stories play as you get close':r==='follow'?'● Live GPS · following your drive':r==='sim'?'Simulated drive · not using your location':r==='off'?'GPS off · location permission needed':'Story preview · not using your location';m.classList.toggle('live',live)}
+const rtDenied=more=>{setRun('off');$('rtStatus').textContent=LW_DENIED+more;toastR('Location permission is off for Loreway.')};
 function nearest(lat,lon,n){return Object.keys(C).map(k=>[k,mi(lat,lon,C[k][1],C[k][2])]).sort((a,b)=>a[1]-b[1]).slice(0,n)}
 function nodeFor(e,id,X){if(isCity(e.key))return e.key;const near=nearest(e.lat,e.lon,3);if(near[0][1]>350)return null;X.pos[id]=[e.lat,e.lon];X.adj[id]=near.map(([k,d])=>[k,d*1.25]);near.forEach(([k,d])=>(X.adj[k]=X.adj[k]||[]).push([id,d*1.25]));return id}
 function cityEnd(k){return isCity(k)?{key:k,name:C[k][0],lat:C[k][1],lon:C[k][2]}:null}
@@ -156,16 +163,19 @@ function useHere(silent){if(!navigator.geolocation){if(!silent)toastR('Location 
   const e={name:'My location'+(n[1]<25?' (near '+C[n[0]][0]+')':''),lat,lon,here:true};choose('from',e);linkMsg('')}, // the place name comes from the built-in city list; the position is not sent anywhere
   err=>{btn.disabled=false;btn.textContent='📍 Use my location';if(!silent)toastR(err.code===1?'Location is turned off for Loreway. Allow it in your browser, or type your starting point.':'Couldn\'t find your location. Type your starting point instead.')},{enableHighAccuracy:false,maximumAge:120000,timeout:15000})}
 function stopLinks(row){const q=row[3]+','+row[4];$('rtGoogleStop').href='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+q;$('rtAppleStop').href='https://maps.apple.com/?dirflg=d&daddr='+q+'&q='+encodeURIComponent(row[1])}
-function startFollow(){stopAll();if(!role)chooseRole('Driver');trip={list:[],pts:[],miles:0,follow:true};heard.clear();followSeen.clear();cur=0;
+function startFollow(){stopAll();if(!role)chooseRole('Driver');trip={list:[],pts:[],miles:0,follow:true};heard.clear();followSeen.clear();fired.clear();cur=0;setRun('follow');
  $('rtResult').hidden=true;$('rtResultWrap').hidden=true;$('rtPlayer').hidden=false;document.body.classList.toggle('rtDriver',role==='Driver');
  $('rtNo').textContent='FOLLOWING YOUR DRIVE';$('rtTitle').textContent='Drive any route';$('rtPlace').textContent='Stories play as you get close to them.';$('rtText').textContent='Navigate with Apple Maps or Google Maps as usual. Keep Loreway open on screen, and the nearest story plays when you get within about 15 miles of it, on whatever road you take.';
  $('rtImg').hidden=true;$('rtCap').textContent='';$('rtQuiz').replaceChildren();$('rtRefs').replaceChildren();$('rtStopNav').hidden=true;
  if(!navigator.geolocation){$('rtStatus').textContent='Location isn\'t available in this browser.';return}
  $('rtStatus').textContent='Waiting for your location…';
- watchId=navigator.geolocation.watchPosition(p=>{const {latitude:a,longitude:b}=p.coords;let best=null;for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0])||followSeen.has(row[0]))continue;const d=mi(a,b,row[3],row[4]);if(!best||d<best.d)best={row,d}}
-  if(!best)return;$('rtStatus').textContent='Following your drive · nearest story, '+best.row[1]+', is about '+Math.round(best.d)+' miles away';
-  if(best.d<=15&&!playingNow){followSeen.add(best.row[0]);trip.list.push({row:best.row,d:best.d,along:0});cur=trip.list.length-1;render();play(false)}},
-  ()=>{$('rtStatus').textContent='Couldn\'t get your location. Check that location is allowed for this page.'},{enableHighAccuracy:false,maximumAge:30000,timeout:20000})}
+ const my=rtEpoch;
+ gw=lwWatch({accuracy:2000,
+  fix:c=>{if(my!==rtEpoch||!trip||!trip.follow)return;const a=c.latitude,b=c.longitude;let best=null;for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0])||followSeen.has(row[0]))continue;const d=mi(a,b,row[3],row[4]);if(!best||d<best.d)best={row,d}}
+   if(!best)return;$('rtStatus').textContent=(held?'Paused · tap ▶ to continue · ':'Following your drive · ')+'nearest story, '+best.row[1]+', is about '+Math.round(best.d)+' miles away';
+   if(best.d<=15&&!playingNow&&!held){followSeen.add(best.row[0]);trip.list.push({row:best.row,d:best.d,along:0});cur=trip.list.length-1;render();play(false)}},
+  wait:m=>{if(my===rtEpoch)$('rtStatus').textContent=m},lost:m=>{if(my===rtEpoch)$('rtStatus').textContent=m},
+  denied:()=>{if(my!==rtEpoch)return;gw=null;rtDenied('. Following your drive needs location.')}})}
 const DEF_ROLES=[['Driver','Audio only · no screens'],['Passenger','Stories, photos and trivia']];
 function setRoles(roles){document.querySelectorAll('[data-rtrole]').forEach((b,i)=>{b.querySelector('strong').textContent=roles[i][0];b.querySelector('small').textContent=roles[i][1]})}
 function uncustom(){if(trip&&trip.custom)trip=null;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;setRoles(DEF_ROLES);$('rtRolesH').textContent='Who\'s riding?';$('rtStart').textContent='▶ Start road trip';$('rtEnd').textContent='End road trip'}
@@ -185,8 +195,8 @@ window.routeCountFor=(stops,w)=>{const pts=stops.map(s=>[s[1],s[2]]);let n=0;for
 addEventListener('lw-online-change',()=>{if(map&&ovl&&!lwOnline()){map.removeLayer(ovl);ovl=null}if(map&&trip&&!trip.follow&&!$('rtResult').hidden)drawMap();if(!$('rtPlayer').hidden&&trip&&trip.list[cur]&&showPic)showPic()});
 function toastR(s){if(typeof toast==='function')toast(s);else alert(s)}
 function begin(i,auto){stopAll();cur=i;$('rtResult').hidden=true;$('rtResultWrap').hidden=true;$('rtPlayer').hidden=false;document.body.classList.toggle('rtDriver',role==='Driver');
- const mode=$('rtRun').value;if(auto&&mode==='gps')startGPS();else{$('rtStatus').textContent=auto?'Simulated drive · stories play in order':'Story preview'}render();if(auto&&mode!=='gps')play(true);window.scrollTo({top:0})}
-function render(){const s=trip.list[cur],row=s.row,lo=(window.LORE||{})[row[0]];
+ fired.clear();const mode=$('rtRun').value;if(auto&&mode==='gps'){setRun('gps');startGPS()}else{setRun(auto?'sim':'preview');$('rtStatus').textContent=auto?'Simulated drive · stories play in order':'Story preview'}render();if(auto&&mode!=='gps')play(true);window.scrollTo({top:0})}
+function render(){resumeAt=null;const s=trip.list[cur],row=s.row,lo=(window.LORE||{})[row[0]];
  $('rtNo').textContent='STOP '+(cur+1)+' OF '+trip.list.length+' · PLACE #'+row[8];$('rtTitle').textContent=row[1];$('rtPlace').textContent=row[2]+(trip.follow?' · about '+Math.round(s.d)+' miles from you':s.d<3?' · on the route':' · about '+Math.round(s.d)+' miles off the route');$('rtStopNav').hidden=false;stopLinks(row);
  $('rtText').textContent=storyOf(row);
  const pics=picsOf(row),img=$('rtImg'),cap=$('rtCap');let k=0;const show=showPic=()=>{if(!pics.length){img.hidden=true;cap.textContent='';return}const [u,t,c]=pics[k];if(lwRemote(u)&&!lwOnline()){img.hidden=true;img.removeAttribute('src');cap.textContent=(k+1)+' / '+pics.length+' · Photo shows in Online mode · '+t;return}img.hidden=false;img.src=u;img.alt=t;cap.textContent=(k+1)+' / '+pics.length+' · '+t+' · '+c};img.onerror=()=>{img.hidden=true;cap.textContent='Photo unavailable offline'};img.onclick=()=>{if(pics.length){k=(k+1)%pics.length;show()}};show();
@@ -195,18 +205,22 @@ function render(){const s=trip.list[cur],row=s.row,lo=(window.LORE||{})[row[0]];
  $('rtProgress').style.width='0%';$('rtPlay').textContent='▶'}
 function play(chain){stopVoice();if(!('speechSynthesis' in window)||typeof speakSeq!=='function'){toastR('This browser can\'t read stories aloud. Try Safari or Chrome.');return}
  const s=trip.list[cur],row=s.row,intro=trip.follow?row[1]+', about '+Math.round(s.d)+' miles from you.\n\n':(cur===0?'Your road trip begins. ':'')+'Stop '+(cur+1)+'. '+row[1]+', '+(s.d<3?'right along your route.':'about '+Math.round(s.d)+' miles off the route.')+'\n\n';
- let v=null;try{v=selectVoice()}catch{}if(!v&&!lwOnline()){toastR('No offline voice on this device. Turn on Online mode, or download a voice in your device settings.');return}playingNow=true;$('rtPlay').textContent='❚❚';
- ctl=speakSeq(intro+storyOf(row),{voice:v,rate:(Number(prefs&&prefs.speed)||1)*.95,onprogress:f=>{$('rtProgress').style.width=Math.min(100,f*100)+'%'},onend:()=>{playingNow=false;$('rtPlay').textContent='▶';heard.add(cur);
-  if(chain&&$('rtRun').value!=='gps'&&cur<trip.list.length-1){$('rtStatus').textContent='Next stop shortly';simT=setTimeout(()=>{cur++;render();play(true)},2500)}else if(chain&&cur>=trip.list.length-1){$('rtStatus').textContent='Road trip complete';toastR('You made it! Road trip complete.')}},onerror:()=>{playingNow=false;$('rtPlay').textContent='▶';toastR('The voice couldn\'t start. Try another voice in Guide settings.')}})}
+ let v=null;try{v=selectVoice()}catch{}if(!v&&!lwOnline()){toastR('No offline voice on this device. Turn on Online mode, or download a voice in your device settings.');return}lwClaim('route');held=false;playingNow=true;$('rtPlay').textContent='❚❚';
+ const from=resumeAt&&resumeAt.cur===cur?resumeAt.at:0;resumeAt=null;
+ ctl=speakSeq(intro+storyOf(row),{from,voice:v,rate:(Number(prefs&&prefs.speed)||1)*.95,onprogress:f=>{$('rtProgress').style.width=Math.min(100,f*100)+'%'},onend:()=>{playingNow=false;$('rtPlay').textContent='▶';heard.add(cur);
+  if(chain&&cur<trip.list.length-1){$('rtStatus').textContent='Next stop shortly';simT=setTimeout(()=>{cur++;render();play(true)},2500)}else if(chain&&cur>=trip.list.length-1){$('rtStatus').textContent='Road trip complete';toastR('You made it! Road trip complete.')}},onerror:()=>{playingNow=false;$('rtPlay').textContent='▶';toastR('The voice couldn\'t start. Try another voice in Guide settings.')}})}
 function stopVoice(){clearTimeout(simT);if(ctl){ctl.cancel();ctl=null}try{speechSynthesis.cancel()}catch{}playingNow=false;if($('rtPlay'))$('rtPlay').textContent='▶'}
-function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available here. Playing in order instead.');$('rtRun').value='sim';play(true);return}
- $('rtStatus').textContent='Waiting for your location…';
- watchId=navigator.geolocation.watchPosition(p=>{if(!trip||!trip.list||$('rtPlayer').hidden)return;const {latitude:a,longitude:b}=p.coords;let best=null;trip.list.forEach((s,i)=>{if(heard.has(i))return;const d=mi(a,b,s.row[3],s.row[4]);if(!best||d<best.d)best={i,d}});
-  if(!best){$('rtStatus').textContent='All stories heard';return}
-  $('rtStatus').textContent='GPS on · next story in about '+Math.round(best.d)+' miles';
-  if(best.d<=Math.max(15,trip.list[best.i].d+5)&&!playingNow){cur=best.i;render();play(false)}},
-  ()=>{$('rtStatus').textContent='Couldn\'t get your location. Tap play to listen anyway.'},{enableHighAccuracy:false,maximumAge:30000,timeout:20000})}
-function stopAll(){stopVoice();if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}document.body.classList.remove('rtDriver')}
+function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available here. Playing in order instead.');$('rtRun').value='sim';setRun('sim');play(true);return}
+ $('rtStatus').textContent='Waiting for your location…';const my=rtEpoch;
+ gw=lwWatch({accuracy:2000,
+  fix:c=>{if(my!==rtEpoch||!trip||!trip.list||$('rtPlayer').hidden)return;const a=c.latitude,b=c.longitude;let best=null;trip.list.forEach((s,i)=>{if(heard.has(i)||fired.has(i))return;const d=mi(a,b,s.row[3],s.row[4]);if(!best||d<best.d)best={i,d}});
+   if(!best){$('rtStatus').textContent=held?'Paused · tap ▶ to continue':'All stories on this trip have played';return}
+   $('rtStatus').textContent=(held?'Paused · tap ▶ to continue · ':'GPS on · ')+'next story in about '+Math.round(best.d)+' miles';
+   if(best.d<=Math.max(15,trip.list[best.i].d+5)&&!playingNow&&!held){fired.add(best.i);cur=best.i;render();play(false)}}, // each stop starts by GPS once; ▶ replays it
+  wait:m=>{if(my===rtEpoch)$('rtStatus').textContent=m},lost:m=>{if(my===rtEpoch)$('rtStatus').textContent=m},
+  denied:()=>{if(my!==rtEpoch)return;gw=null;rtDenied(', or tap ▶ to hear the stops in order.')}})}
+function stopAll(){rtEpoch++;stopVoice();if(gw){gw.stop();gw=null}held=false;resumeAt=null;document.body.classList.remove('rtDriver')}
+if(window.lwStops)lwStops.route=()=>{if(playingNow)stopVoice()};
 window.stopRoute=stopAll;window.stopRouteVoice=()=>stopVoice();
 window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}resetView();uncustom();cityOptions();linkMsg('');let saved=null;
  if(/^#route=/.test(location.hash)){const r=parseRoute(location.hash.slice(7));if(r.error){resetPlanner();linkMsg('This trip link isn’t valid, so it wasn’t opened. Choose a start and destination below.');history.replaceState(null,'',location.pathname+location.search)}
@@ -231,7 +245,7 @@ function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('
    linkMsg('The shared starting point was removed from this link. Tap “Use my location” or type a starting point.')}};
  document.querySelectorAll('[data-rtrole]').forEach(b=>b.onclick=()=>chooseRole(b.dataset.rtrole));
  $('rtFollow').onclick=startFollow;$('rtStart').onclick=()=>{if(!role||!trip)return;heard.clear();begin(0,true)};
- $('rtPlay').onclick=()=>{if(!trip||!trip.list.length){toastR('No story yet. Keep driving!');return}if(playingNow){stopVoice();$('rtStatus').textContent='Paused'}else play($('rtRun').value!=='gps'&&$('rtStatus').textContent.startsWith('Simulated'))};
+ $('rtPlay').onclick=()=>{if(!trip||!trip.list.length){toastR('No story yet. Keep driving!');return}if(playingNow){resumeAt={cur,at:ctl&&ctl.at?ctl.at():0};stopVoice();held=true;$('rtStatus').textContent='Paused · tap ▶ to continue'}else play(run==='sim'||run==='off')};
  $('rtPrev').onclick=()=>{if(trip&&trip.list&&trip.list.length&&cur>0){stopVoice();cur--;render()}};$('rtNext').onclick=()=>{if(trip&&trip.list&&trip.list.length&&cur<trip.list.length-1){stopVoice();cur++;render()}};
  $('rtEnd').onclick=()=>{if(!trip){resetView();return}const wasFollow=trip&&trip.follow;stopAll();$('rtPlayer').hidden=true;$('rtResultWrap').hidden=!!(trip&&trip.custom);if(wasFollow){trip=null;$('rtResult').hidden=true}else{$('rtResult').hidden=false;drawMap()}};
  if(/^#route=/.test(location.hash))setTimeout(()=>{typeof go==='function'&&go('route')},0)}
