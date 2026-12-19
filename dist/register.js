@@ -1,8 +1,8 @@
 function addRegister(map){
- const box=document.createElement('section')
+ const box=document.createElement('details')
  box.id='register'
- box.innerHTML='<h2>Historic places</h2><p>National Register · live search across state lines, independent of park filters. Zoom in or enter a city and select a state above.</p><input type="search" id="nrCity" aria-label="City for historic places" placeholder="City (optional)" maxlength="60"><button id="nrGo">Search this area</button><p id="nrMsg" role="status"></p><input type="search" id="nrFind" hidden placeholder="Filter these landmarks" aria-label="Filter these landmarks"><div id="nrRows"></div><small>Approximate locations only. Listings can include private property and former sites. <a href="https://www.nps.gov/orgs/1094/nrhp_spatialdata.htm" target="_blank" rel="noopener">NPS spatial records ↗</a></small>'
- $('usMap').after(box)
+ box.innerHTML='<summary>More historic places nearby</summary><p>Search the National Register of Historic Places, which lists thousands of historic buildings and sites. Zoom the map in, or type a city and pick its state above. Needs internet.</p><input type="search" id="nrCity" aria-label="City for historic places" placeholder="City (optional)" maxlength="60"><button id="nrGo">Search this area</button><p id="nrMsg" role="status"></p><input type="search" id="nrFind" hidden placeholder="Filter these landmarks" aria-label="Filter these landmarks"><div id="nrRows"></div><small>Approximate locations only. Listings can include private property and former sites. <a href="https://www.nps.gov/orgs/1094/nrhp_spatialdata.htm" target="_blank" rel="noopener">NPS spatial records ↗</a></small>'
+ $('usMore').after(box)
  const layer=L.featureGroup().addTo(map),city=$('nrCity'),btn=$('nrGo'),msg=$('nrMsg'),find=$('nrFind'),rows=$('nrRows')
  let items=[],seq=0,note=''
  function clear(){seq++;layer.clearLayers();items=[];rows.replaceChildren();find.hidden=true;find.value='';msg.textContent='';btn.disabled=false}

@@ -5,61 +5,77 @@ const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 $('chapSearch').oninput=e=>document.querySelectorAll('.chapter-row').forEach((b,i)=>b.hidden=!norm(b.textContent+' '+stories[i].text).includes(norm(e.target.value)))
 let lore={},all,map,layer,list,n,speaking
 window.stopUS=()=>{if(speaking){window.stopSeq&&stopSeq();speechSynthesis.cancel();speaking.textContent='Listen';speaking=null}}
+let near=null
+const R=Math.PI/180,dist=(a,b,c,d)=>{let x=(c-a)*R,y=(d-b)*R,t=Math.sin(x/2)**2+Math.cos(a*R)*Math.cos(c*R)*Math.sin(y/2)**2;return 3959*2*Math.atan2(Math.sqrt(t),Math.sqrt(1-t))}
 function more(){
  for(let row of list.slice(n,n+15)){
  let [id,title,st,x,y,desc,url,pics,num]=row,d=document.createElement('details');d.id='park-'+id
- function add(tag,t){let el=document.createElement(tag);el.textContent=t;d.append(el);return el}
- add('summary','#'+num+' · '+title+' · '+st+(lore[id]?' ★':''))
+ function add(tag,t,cls,parent){let el=document.createElement(tag);if(t)el.textContent=t;if(cls)el.className=cls;(parent||d).append(el);return el}
+ const sum=add('summary','','usSum');add('b','#'+num,'usNum',sum);const nm=add('span','','usName',sum);add('strong',title,'',nm);add('small',stateNames(st)+(near?' · about '+Math.round(dist(near[0],near[1],x,y))+' miles away':''),'',nm)
  d.ontoggle=()=>{
  if(!d.open){if(speaking&&d.contains(speaking))stopUS();return}
  if(d.children.length>1)return
  let lo=lore[id],say=lo?lo.story:desc
- if(lo){add('span','★ Full story & trivia').className='loreTag';for(let para of lo.story.split('\n\n'))add('p',para)}else add('p',desc)
- if(window.speechSynthesis){let b=add('button','Listen');b.onclick=()=>{let prev=speaking;stopUS();if(prev===b)return;const v=selectVoice();speaking=b;b.textContent='Stop';const reset=()=>{if(speaking===b){speaking=null;b.textContent='Listen'}};speakSeq(say,{voice:v,rate:Number(prefs.speed||1)*.95,onend:reset,onerror:reset})}}
- let share=add('button','Copy link to #'+num);share.onclick=()=>{let u=location.origin+location.pathname+'?place='+num;navigator.clipboard?.writeText(u).then(()=>share.textContent='Link copied',()=>prompt('Copy this link',u))}
- if(lo){let q=document.createElement('div');q.className='parkQuiz';let h=document.createElement('h3');h.textContent='Trivia · '+lo.trivia.length+' questions';q.append(h);d.append(q)
+ pics=pics.concat(lo&&lo.pics||[])
+ if(pics.length){let fig=add('figure','','usPic'),img=add('img','','',fig),credit=add('figcaption','','',fig),i=0;function drawPic(){let [u,t,c]=pics[i];img.hidden=false;img.alt=t;img.src=u;credit.textContent=(pics.length>1?(i+1)+' of '+pics.length+' · tap photo for next · ':'')+t+' · '+c}img.onerror=()=>{img.hidden=true;credit.textContent='Photo needs internet · '+pics[i][1]};img.onclick=()=>{i=(i+1)%pics.length;drawPic()};drawPic()}
+ const acts=add('div','','usActs')
+ if(window.speechSynthesis){let b=add('button','▶ Listen','usListen',acts);b.onclick=()=>{let prev=speaking;stopUS();if(prev===b)return;const v=selectVoice();speaking=b;b.textContent='■ Stop';const reset=()=>{if(speaking===b){speaking=null;b.textContent='▶ Listen'}};speakSeq(title+'.\n\n'+say,{voice:v,rate:Number(prefs.speed||1)*.95,onend:reset,onerror:reset})}}
+ let dir=add('a','Directions','usDir',acts);dir.href=(/iPhone|iPad|Macintosh/.test(navigator.userAgent)?'https://maps.apple.com/?dirflg=d&daddr='+x+','+y+'&q=':'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+x+','+y+'&q=')+encodeURIComponent(title);dir.target='_blank';dir.rel='noopener'
+ let share=add('button','Share','usShare',acts);share.onclick=()=>{let u=location.origin+location.pathname+'?place='+num;if(navigator.share&&location.protocol!=='file:')navigator.share({title:'Loreway · '+title,url:u}).catch(()=>{});else navigator.clipboard?.writeText(u).then(()=>{share.textContent='Link copied'},()=>prompt('Copy this link',u))}
+ for(let para of say.split('\n\n'))add('p',para)
+ if(lo){let q=add('div','','parkQuiz');add('h3','Trivia · test yourself','',q)
  for(let [qq,opts,ans,why] of lo.trivia){let box=document.createElement('div'),p=document.createElement('p'),fb=document.createElement('small');p.textContent=qq;p.className='qq';box.append(p);fb.hidden=true
  opts.forEach((o,k)=>{let b=document.createElement('button');b.textContent=o;b.onclick=()=>{box.querySelectorAll('button').forEach((x,j)=>{x.disabled=true;if(j===ans)x.classList.add('right')});if(k!==ans)b.classList.add('wrong');fb.textContent=(k===ans?'Correct! ':'Not quite. ')+why;fb.hidden=false};box.append(b)})
- box.append(fb);q.append(box)}
- let refs=add('small','Sources: ');for(let [t,u] of lo.refs){let a=document.createElement('a');a.textContent=t;a.href=u;a.target='_blank';a.rel='noopener';a.style.cssText='display:block;margin:4px 0';refs.append(a)}}
- let link=add('a','National Park Service ↗');link.href=url;link.target='_blank';link.rel='noopener'
- pics=pics.concat(lo&&lo.pics||[])
- if(pics.length){let img=add('img',''),credit=add('small',''),i=0;function drawPic(){let [u,t,c]=pics[i];img.hidden=false;img.alt=t;img.src=u;credit.textContent=(i+1)+' / '+pics.length+' · '+t+' · '+c}img.onerror=()=>{img.hidden=true;credit.textContent='Photo unavailable · '+credit.textContent};drawPic();if(pics.length>1)for(let j of [-1,1])add('button',j<0?'Previous photo':'Next photo').onclick=()=>{i=(i+j+pics.length)%pics.length;drawPic()}}
+ box.append(fb);q.append(box)}}
+ let src=add('details','','usSrc');add('summary','Sources & learn more','',src);for(let [t,u] of (lo?lo.refs:[]).concat([['National Park Service page',url]])){let a=add('a',t,'',src);a.href=u;a.target='_blank';a.rel='noopener'}
  }
  $('usList').append(d)
  }
  n+=15;$('usMore').hidden=n>=list.length
 }
+function stateNames(st){return st.split(',').map(c=>{let m=names.find(a=>a.slice(0,2)===c);return m?m.slice(3):c}).join(', ')}
 function filter(){
- stopUS();let q=norm($('usQ').value.trim()),state=$('usState').value
+ stopUS();let raw=$('usQ').value.trim(),q=norm(raw),state=$('usState').value
+ if(/^#?\d{1,3}$/.test(raw)){let num=+raw.replace('#','');let r=all.find(r=>r[8]===num);if(r){list=[r];$('usCount').textContent='Place #'+num;draw(true);let d=$('park-'+r[0]);if(d)d.open=true;return}}
  list=all.filter(r=>(!state||r[2].split(',').includes(state))&&norm(r[1]+' '+r[5]+' '+names.filter(a=>r[2].split(',').includes(a.slice(0,2)))).includes(q))
- $('usCount').textContent=list.length+(list.length===1?' place · ':' places · ')+list.filter(r=>r[7].length||(lore[r[0]]&&lore[r[0]].pics)).length+' with photos · '+list.filter(r=>lore[r[0]]).length+' with full stories & trivia'
- let matches=state&&state!=='CA'?[]:tours.filter(([p,t,k])=>norm(p+' '+t+' California '+(k==='395'?'Highway 395':'')).includes(q))
+ if(near)list=list.slice().sort((a,b)=>dist(near[0],near[1],a[3],a[4])-dist(near[0],near[1],b[3],b[4]))
+ $('usCount').textContent=(list.length===1?'1 place':list.length+' places')+(near?' · closest to you first':'')+(list.length?'':' · try a different word')
+ let matches=state&&state!=='CA'||near?[]:tours.filter(([p,t,k])=>norm(p+' '+t+' California '+(k==='395'?'Highway 395':'')).includes(q))
  $('usTours').replaceChildren()
- if(matches.length){
- let group=document.createElement('details'),head=document.createElement('summary');head.textContent=matches.length+' narrated California chapters';group.append(head);group.open=!!q&&matches.length<8
+ if(matches.length&&q){
+ let group=document.createElement('details'),head=document.createElement('summary');head.textContent='Also in the California tours: '+matches.length;group.append(head);group.open=matches.length<8
  for(let [p,t,k,i] of matches){let a=document.createElement('a');a.textContent=p+' · '+t;a.href='?tour='+k+'#listen-'+i;a.style.cssText='display:block;padding:10px 0';group.append(a)}
  $('usTours').append(group)}
+ draw(!!(state||q))
+}
+function draw(fit){
  $('usList').replaceChildren();n=0;more();layer.clearLayers()
  for(let [idx,r] of list.entries()){
  let pt=L.marker([r[3],r[4]],{icon:L.divIcon({className:'numPin',html:'<b>'+r[8]+'</b>',iconSize:[30,30]}),title:'#'+r[8]+' '+r[1]}).addTo(layer)
  pt.bindTooltip('#'+r[8]+' · '+r[1]);pt.on('click',()=>{while(n<=idx)more();let d=$('park-'+r[0]);d.open=true;d.scrollIntoView({block:'center'})})
  }
- if(list.length&&(state||q))map.fitBounds(layer.getBounds(),{maxZoom:10,padding:[16,16]});else map.setView([39,-98],innerWidth<600?2:3)
+ if(near){map.setView(near,7)}else if(list.length&&fit)map.fitBounds(layer.getBounds(),{maxZoom:10,padding:[16,16]});else map.setView([39,-98],innerWidth<600?2:3)
 }
 function goTo(num){
- let r=all.find(r=>r[8]===num);if(!r){$('usGoMsg').textContent='No place numbered '+num+'. Numbers run 1–'+all.length+'.';return}
- $('usGoMsg').textContent='';if($('usQ').value||$('usState').value){$('usQ').value='';$('usState').value='';filter()}
- let idx=list.indexOf(r);map.setView([r[3],r[4]],9);while(n<=idx)more();let d=$('park-'+r[0]);d.open=true;d.scrollIntoView({block:'center'})
+ let r=all.find(r=>r[8]===num);if(!r){$('usCount').textContent='No place numbered '+num+'. Numbers run 1 to '+all.length+'.';return}
+ $('usQ').value=String(num);$('usState').value='';near=null;nearBtn(false);filter();map.setView([r[3],r[4]],9);let d=$('park-'+r[0]);if(d){d.open=true;d.scrollIntoView({block:'center'})}
 }
+function nearBtn(on){$('usNear').classList.toggle('on',on);$('usNear').textContent=on?'✕ Near me (on)':'📍 Near me'}
+function findNear(){if(near){near=null;nearBtn(false);filter();return}
+ if(!navigator.geolocation){$('usCount').textContent='Location isn\'t available in this browser.';return}
+ $('usNear').disabled=true;$('usNear').textContent='Finding you…'
+ navigator.geolocation.getCurrentPosition(p=>{$('usNear').disabled=false;near=[p.coords.latitude,p.coords.longitude];nearBtn(true);$('usQ').value='';$('usState').value='';filter();let first=list[0];if(first){let d=$('park-'+first[0]);if(d)d.open=true}},
+  e=>{$('usNear').disabled=false;nearBtn(false);$('usCount').textContent=e.code===1?'Location is turned off for Loreway. Allow it in your browser settings, or search by city or state.':'Couldn\'t find your location. Try again, or search by city or state.'},{maximumAge:120000,timeout:15000})}
+window.usNearMe=()=>{if(!near)findNear()}
+$('homeNear').onclick=()=>{window.__nearNext=true;go('america');setTimeout(()=>{if(window.__nearNext&&map){window.__nearNext=false;findNear()}},400)}
 window.openUS=async()=>{
  if(map){map.invalidateSize();return}
  try{if(window.PLACES){all=window.PLACES;lore=window.LORE||{}}else{all=await (await fetch('places.json')).json();try{lore=await (await fetch('lore.json')).json()}catch{}}}catch{$('usCount').textContent='Place list unavailable. Reconnect and reopen Explore.';return}
  map=L.map('usMap',{zoomAnimation:false,fadeAnimation:false,scrollWheelZoom:true,tap:true});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map);layer=L.featureGroup().addTo(map)
  addRegister(map);const zc=()=>$('usMap').classList.toggle('far',map.getZoom()<5);map.on('zoomend',zc);zc();$("usMore").onclick=more;$('usState').onchange=$('usQ').oninput=filter;filter()
- $('usGoForm').onsubmit=e=>{e.preventDefault();let v=parseInt($('usGo').value,10);if(v)goTo(v)}
- $('usFull').onclick=()=>{let on=$('usMap').classList.toggle('big');$('usFull').textContent=on?'Smaller map':'Bigger map';map.invalidateSize()}
- let p=+new URLSearchParams(location.search).get('place');if(p)goTo(p)
+ $('usNear').onclick=findNear
+ $('usFull').onclick=()=>{let on=$('usMap').classList.toggle('big');$('usFull').textContent=on?'⤡ Smaller map':'⤢ Bigger map';map.invalidateSize()}
+ let p=+new URLSearchParams(location.search).get('place');if(p)goTo(p);if(window.__nearNext){window.__nearNext=false;findNear()}
 }
 })()
 
