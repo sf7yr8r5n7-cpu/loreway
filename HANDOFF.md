@@ -70,3 +70,9 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
 - `route.js`: `run` state ('preview'|'sim'|'gps'|'follow'|'off') with `#rtMode` label; `fired` (GPS starts each stop once), `held` (pause wins over GPS), `resumeAt` (▶ continues mid-story), `rtEpoch` (callbacks from ended sessions ignored). Chaining no longer depends on status text. GPS and Follow use `lwWatch` (2 km accuracy).
 - `trails.js`: `lwWatch` (200 m, high accuracy), `walkFired`, "● Live GPS ·" messages, denied message. `america.js`: claims the speaker. Cache `loreway-pack-31`.
 - Tests: 11 "M01d ·" tests with `fakeGeo` and `playStub`. Docs: `docs/GPS-AND-AUDIO.md`, TESTING.md manual item.
+- M01d review round 1 (Mike at `fa0ae7c`):
+  - Follow my drive always calls `chooseRole('Driver')`.
+  - `useHere` has `hereTok`/`cancelHere()`. It's invalidated by `choose('from')`, `onType('from')`, `resetView`, swap, `stopRoute` (leaving the planner), `begin`, `startFollow` and `routeCustom`, but not by choosing a destination.
+  - `speakSeq` has `pause()`/`resume()`, a `held`/`live` state and a per-utterance `uid`. The tour keeps `tourSeq`, so a pause in a gap between sentences holds, the voice-start fallback waits while held, and `playWaiting` waits while held.
+  - `begin()` renders before playback. Without geolocation, Follow shows `nogps` and GPS trips fall back to a labelled simulated drive.
+  - Cache `loreway-pack-32`. 5 new tests.

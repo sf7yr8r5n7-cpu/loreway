@@ -60,7 +60,7 @@ const followSeen=new Set();let showPic=null,ovl=null,trip=null,role=null,cur=0,c
 // stopAll, so callbacks from an ended session are ignored.
 let run='preview',fired=new Set(),held=false,resumeAt=null,rtEpoch=0;
 function setRun(r){run=r;const m=$('rtMode');if(!m)return;const live=r==='gps'||r==='follow';
- m.textContent=r==='gps'?'● Live GPS · stories play as you get close':r==='follow'?'● Live GPS · following your drive':r==='sim'?'Simulated drive · not using your location':r==='off'?'GPS off · location permission needed':'Story preview · not using your location';m.classList.toggle('live',live)}
+ m.textContent=r==='gps'?'● Live GPS · stories play as you get close':r==='follow'?'● Live GPS · following your drive':r==='sim'?'Simulated drive · not using your location':r==='off'?'GPS off · location permission needed':r==='nogps'?'GPS unavailable in this browser':'Story preview · not using your location';m.classList.toggle('live',live)}
 const rtDenied=more=>{setRun('off');$('rtStatus').textContent=LW_DENIED+more;toastR('Location permission is off for Loreway.')};
 function nearest(lat,lon,n){return Object.keys(C).map(k=>[k,mi(lat,lon,C[k][1],C[k][2])]).sort((a,b)=>a[1]-b[1]).slice(0,n)}
 function nodeFor(e,id,X){if(isCity(e.key))return e.key;const near=nearest(e.lat,e.lon,3);if(near[0][1]>350)return null;X.pos[id]=[e.lat,e.lon];X.adj[id]=near.map(([k,d])=>[k,d*1.25]);near.forEach(([k,d])=>(X.adj[k]=X.adj[k]||[]).push([id,d*1.25]));return id}
@@ -109,7 +109,7 @@ function loadSaved(){let raw=null,o=null;try{raw=localStorage.getItem('lorewayRo
 function linkHash(){if(!trip||trip.custom||!trip.A)return;history.replaceState(null,'','#route='+[tok(trip.A,true),tok(trip.B,true),trip.width,trip.via||''].join('~'))}
 function clearResult(){stopAll();if(trip&&!trip.custom)trip=null;$('rtResult').hidden=true;$('rtPlayer').hidden=true;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
 // Puts the planner back to a clean state in one step: no player, no result, no tour header, nothing playing or watching GPS.
-function resetView(){stopAll();trip=null;cur=0;heard.clear();$('rtPlayer').hidden=true;$('rtResult').hidden=true;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
+function resetView(){cancelHere();stopAll();trip=null;cur=0;heard.clear();$('rtPlayer').hidden=true;$('rtResult').hidden=true;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
 function resetPlanner(){resetView();for(const w of ['from','to']){ends[w]=null;sugs[w]=[];const el=$(w==='from'?'rtFromQ':'rtToQ');el.value='';el.classList.remove('chosen')}}
 function linkMsg(t){const el=$('rtLinkMsg');if(!el)return;el.textContent=t||'';el.hidden=!t}
 function plan(){stopAll();uncustom();for(const w of ['from','to'])if(!ends[w])pickTyped(w);const A=ends.from,B=ends.to,w=+$('rtWidth').value,v=$('rtVia').value;
@@ -148,26 +148,29 @@ function localMatches(q){q=norm(q.trim());if(!q)return[];const out=[];
 function showSugs(w){const ul=$(w==='from'?'rtFromList':'rtToList');ul.replaceChildren();const list=sugs[w];const q=$(w==='from'?'rtFromQ':'rtToQ').value.trim();ul.hidden=!list.length;
  if(!list.length&&q.length>=3&&!lwOnline()&&document.activeElement===$(w==='from'?'rtFromQ':'rtToQ')){const li=document.createElement('li');li.className='rtSugNote';li.textContent='No city or Loreway place matches. Street addresses and small towns need Online mode.';ul.append(li);ul.hidden=false}
  list.forEach((e,i)=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=e.name;b.querySelector('small').textContent=e.kind||'';b.onmousedown=ev=>ev.preventDefault();b.onclick=()=>choose(w,e);li.append(b);ul.append(li)})}
-function choose(w,e,quiet){ends[w]=e;$(w==='from'?'rtFromQ':'rtToQ').value=e.here?'📍 '+e.name:e.name;sugs[w]=[];showSugs(w);$(w==='from'?'rtFromQ':'rtToQ').classList.toggle('chosen',true);if(!quiet&&ends.from&&ends.to){plan();if(trip&&!$('rtResult').hidden)setTimeout(()=>$('rtSummary').scrollIntoView({behavior:'smooth',block:'start'}),120)}}
-function onType(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value;ends[w]=null;$(w==='from'?'rtFromQ':'rtToQ').classList.remove('chosen');sugs[w]=localMatches(q);showSugs(w);clearTimeout(geoT[w]);
+function choose(w,e,quiet){if(w==='from')cancelHere();ends[w]=e;$(w==='from'?'rtFromQ':'rtToQ').value=e.here?'📍 '+e.name:e.name;sugs[w]=[];showSugs(w);$(w==='from'?'rtFromQ':'rtToQ').classList.toggle('chosen',true);if(!quiet&&ends.from&&ends.to){plan();if(trip&&!$('rtResult').hidden)setTimeout(()=>$('rtSummary').scrollIntoView({behavior:'smooth',block:'start'}),120)}}
+function onType(w){if(w==='from')cancelHere();const q=$(w==='from'?'rtFromQ':'rtToQ').value;ends[w]=null;$(w==='from'?'rtFromQ':'rtToQ').classList.remove('chosen');sugs[w]=localMatches(q);showSugs(w);clearTimeout(geoT[w]);
  if(q.trim().length>=3&&navigator.onLine!==false)geoT[w]=setTimeout(()=>online(w,q),550)}
 function online(w,q){if(!lwOnline())return;lwFetchJSON('https://photon.komoot.io/api/?limit=5&lang=en&bbox=-125,24.3,-66.9,49.5&q='+encodeURIComponent(q)).then(j=>{if($(w==='from'?'rtFromQ':'rtToQ').value!==q)return;
  const seen=new Set(sugs[w].map(e=>norm(e.name)));for(const f of j.features||[]){const p=f.properties||{};if(p.countrycode&&p.countrycode!=='US')continue;const head=p.housenumber&&p.street?p.housenumber+' '+p.street:(p.name||p.street||p.city);if(!head)continue;
   const name=[head,p.city&&p.city!==head?p.city:'',p.state].filter(Boolean).join(', ');if(seen.has(norm(name)))continue;seen.add(norm(name));sugs[w].push({name,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],kind:p.housenumber?'Address':'Map search'})}
  showSugs(w)}).catch(()=>{})}
 function pickTyped(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value.trim();if(!q)return;const list=sugs[w].length?sugs[w]:localMatches(q);if(list.length)choose(w,list[0],true)}
+// A "Use my location" request belongs to the start the person asked for. It is invalidated when the start is replaced
+// (typed, chosen, swapped), the planner is reset or left, a link opens, or a trip starts. Choosing a destination keeps it.
+let hereTok=0;function cancelHere(){hereTok++;const btn=$('rtHere');if(btn){btn.disabled=false;btn.textContent='📍 Use my location'}}
 function useHere(silent){if(!navigator.geolocation){if(!silent)toastR('Location isn\'t available in this browser. Type your starting point instead.');return}
- const btn=$('rtHere');btn.disabled=true;btn.textContent='Finding you…';
- navigator.geolocation.getCurrentPosition(p=>{btn.disabled=false;btn.textContent='📍 Use my location';const lat=p.coords.latitude,lon=p.coords.longitude,n=nearest(lat,lon,1)[0];
+ const btn=$('rtHere');cancelHere();const my=hereTok;btn.disabled=true;btn.textContent='Finding you…';
+ navigator.geolocation.getCurrentPosition(p=>{if(my!==hereTok)return;btn.disabled=false;btn.textContent='📍 Use my location';const lat=p.coords.latitude,lon=p.coords.longitude,n=nearest(lat,lon,1)[0];
   if(n[1]>350){if(!silent)toastR('You look to be outside the lower 48, so type a starting point there.');return}
   const e={name:'My location'+(n[1]<25?' (near '+C[n[0]][0]+')':''),lat,lon,here:true};choose('from',e);linkMsg('')}, // the place name comes from the built-in city list; the position is not sent anywhere
-  err=>{btn.disabled=false;btn.textContent='📍 Use my location';if(!silent)toastR(err.code===1?'Location is turned off for Loreway. Allow it in your browser, or type your starting point.':'Couldn\'t find your location. Type your starting point instead.')},{enableHighAccuracy:false,maximumAge:120000,timeout:15000})}
+  err=>{if(my!==hereTok)return;btn.disabled=false;btn.textContent='📍 Use my location';if(!silent)toastR(err.code===1?'Location is turned off for Loreway. Allow it in your browser, or type your starting point.':'Couldn\'t find your location. Type your starting point instead.')},{enableHighAccuracy:false,maximumAge:120000,timeout:15000})}
 function stopLinks(row){const q=row[3]+','+row[4];$('rtGoogleStop').href='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+q;$('rtAppleStop').href='https://maps.apple.com/?dirflg=d&daddr='+q+'&q='+encodeURIComponent(row[1])}
-function startFollow(){stopAll();if(!role)chooseRole('Driver');trip={list:[],pts:[],miles:0,follow:true};heard.clear();followSeen.clear();fired.clear();cur=0;setRun('follow');
+function startFollow(){cancelHere();stopAll();chooseRole('Driver');trip={list:[],pts:[],miles:0,follow:true};heard.clear();followSeen.clear();fired.clear();cur=0;setRun(navigator.geolocation?'follow':'nogps'); // the button promises Driver mode, whatever was chosen before
  $('rtResult').hidden=true;$('rtResultWrap').hidden=true;$('rtPlayer').hidden=false;document.body.classList.toggle('rtDriver',role==='Driver');
  $('rtNo').textContent='FOLLOWING YOUR DRIVE';$('rtTitle').textContent='Drive any route';$('rtPlace').textContent='Stories play as you get close to them.';$('rtText').textContent='Navigate with Apple Maps or Google Maps as usual. Keep Loreway open on screen, and the nearest story plays when you get within about 15 miles of it, on whatever road you take.';
  $('rtImg').hidden=true;$('rtCap').textContent='';$('rtQuiz').replaceChildren();$('rtRefs').replaceChildren();$('rtStopNav').hidden=true;
- if(!navigator.geolocation){$('rtStatus').textContent='Location isn\'t available in this browser.';return}
+ if(!navigator.geolocation){$('rtStatus').textContent='Location isn\'t available in this browser, so Follow my drive can\'t work here. Plan a trip and choose “In order” instead.';return}
  $('rtStatus').textContent='Waiting for your location…';
  const my=rtEpoch;
  gw=lwWatch({accuracy:2000,
@@ -179,7 +182,7 @@ function startFollow(){stopAll();if(!role)chooseRole('Driver');trip={list:[],pts
 const DEF_ROLES=[['Driver','Audio only · no screens'],['Passenger','Stories, photos and trivia']];
 function setRoles(roles){document.querySelectorAll('[data-rtrole]').forEach((b,i)=>{b.querySelector('strong').textContent=roles[i][0];b.querySelector('small').textContent=roles[i][1]})}
 function uncustom(){if(trip&&trip.custom)trip=null;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;setRoles(DEF_ROLES);$('rtRolesH').textContent='Who\'s riding?';$('rtStart').textContent='▶ Start road trip';$('rtEnd').textContent='End road trip'}
-window.routeCustom=o=>{stopAll();window.__rtSkipOpen=true;if(typeof go==='function')go('route');
+window.routeCustom=o=>{cancelHere();stopAll();window.__rtSkipOpen=true;if(typeof go==='function')go('route');
  const pts=o.stops.map(s=>[s[1],s[2]]);let miles=o.miles||0;
  const list=[];for(const row of (window.PLACES||[])){const [d,along]=locate(row[3],row[4],pts);if(d<=o.width)list.push({row,d,along})}list.sort((a,b)=>a.along-b.along);
  const f=o.stops[0],t=o.stops[o.stops.length-1];trip={pts,list,miles,A:{name:f[0],lat:f[1],lon:f[2]},B:{name:t[0],lat:t[1],lon:t[2]},width:o.width,via:'',custom:o};heard.clear();
@@ -194,8 +197,9 @@ window.routePlacesFor=(stops,w)=>{const pts=stops.map(s=>[s[1],s[2]]);return (wi
 window.routeCountFor=(stops,w)=>{const pts=stops.map(s=>[s[1],s[2]]);let n=0;for(const row of (window.PLACES||[]))if(locate(row[3],row[4],pts)[0]<=w)n++;return n};
 addEventListener('lw-online-change',()=>{if(map&&ovl&&!lwOnline()){map.removeLayer(ovl);ovl=null}if(map&&trip&&!trip.follow&&!$('rtResult').hidden)drawMap();if(!$('rtPlayer').hidden&&trip&&trip.list[cur]&&showPic)showPic()});
 function toastR(s){if(typeof toast==='function')toast(s);else alert(s)}
-function begin(i,auto){stopAll();cur=i;$('rtResult').hidden=true;$('rtResultWrap').hidden=true;$('rtPlayer').hidden=false;document.body.classList.toggle('rtDriver',role==='Driver');
- fired.clear();const mode=$('rtRun').value;if(auto&&mode==='gps'){setRun('gps');startGPS()}else{setRun(auto?'sim':'preview');$('rtStatus').textContent=auto?'Simulated drive · stories play in order':'Story preview'}render();if(auto&&mode!=='gps')play(true);window.scrollTo({top:0})}
+function begin(i,auto){cancelHere();stopAll();cur=i;$('rtResult').hidden=true;$('rtResultWrap').hidden=true;$('rtPlayer').hidden=false;document.body.classList.toggle('rtDriver',role==='Driver');
+ fired.clear();const mode=$('rtRun').value;render(); // render first, so starting playback isn't undone
+ if(auto&&mode==='gps'){setRun('gps');startGPS()}else{setRun(auto?'sim':'preview');$('rtStatus').textContent=auto?'Simulated drive · stories play in order':'Story preview';if(auto)play(true)}window.scrollTo({top:0})}
 function render(){resumeAt=null;const s=trip.list[cur],row=s.row,lo=(window.LORE||{})[row[0]];
  $('rtNo').textContent='STOP '+(cur+1)+' OF '+trip.list.length+' · PLACE #'+row[8];$('rtTitle').textContent=row[1];$('rtPlace').textContent=row[2]+(trip.follow?' · about '+Math.round(s.d)+' miles from you':s.d<3?' · on the route':' · about '+Math.round(s.d)+' miles off the route');$('rtStopNav').hidden=false;stopLinks(row);
  $('rtText').textContent=storyOf(row);
@@ -210,7 +214,7 @@ function play(chain){stopVoice();if(!('speechSynthesis' in window)||typeof speak
  ctl=speakSeq(intro+storyOf(row),{from,voice:v,rate:(Number(prefs&&prefs.speed)||1)*.95,onprogress:f=>{$('rtProgress').style.width=Math.min(100,f*100)+'%'},onend:()=>{playingNow=false;$('rtPlay').textContent='▶';heard.add(cur);
   if(chain&&cur<trip.list.length-1){$('rtStatus').textContent='Next stop shortly';simT=setTimeout(()=>{cur++;render();play(true)},2500)}else if(chain&&cur>=trip.list.length-1){$('rtStatus').textContent='Road trip complete';toastR('You made it! Road trip complete.')}},onerror:()=>{playingNow=false;$('rtPlay').textContent='▶';toastR('The voice couldn\'t start. Try another voice in Guide settings.')}})}
 function stopVoice(){clearTimeout(simT);if(ctl){ctl.cancel();ctl=null}try{speechSynthesis.cancel()}catch{}playingNow=false;if($('rtPlay'))$('rtPlay').textContent='▶'}
-function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available here. Playing in order instead.');$('rtRun').value='sim';setRun('sim');play(true);return}
+function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available here. Playing in order instead.');$('rtRun').value='sim';setRun('sim');$('rtStatus').textContent='Location isn\'t available in this browser · simulated drive, stories play in order';play(true);return}
  $('rtStatus').textContent='Waiting for your location…';const my=rtEpoch;
  gw=lwWatch({accuracy:2000,
   fix:c=>{if(my!==rtEpoch||!trip||!trip.list||$('rtPlayer').hidden)return;const a=c.latitude,b=c.longitude;let best=null;trip.list.forEach((s,i)=>{if(heard.has(i)||fired.has(i))return;const d=mi(a,b,s.row[3],s.row[4]);if(!best||d<best.d)best={i,d}});
@@ -221,7 +225,7 @@ function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available
   denied:()=>{if(my!==rtEpoch)return;gw=null;rtDenied(', or tap ▶ to hear the stops in order.')}})}
 function stopAll(){rtEpoch++;stopVoice();if(gw){gw.stop();gw=null}held=false;resumeAt=null;document.body.classList.remove('rtDriver')}
 if(window.lwStops)lwStops.route=()=>{if(playingNow)stopVoice()};
-window.stopRoute=stopAll;window.stopRouteVoice=()=>stopVoice();
+window.stopRoute=()=>{cancelHere();stopAll()}; // leaving the plannerwindow.stopRouteVoice=()=>stopVoice();
 window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}resetView();uncustom();cityOptions();linkMsg('');let saved=null;
  if(/^#route=/.test(location.hash)){const r=parseRoute(location.hash.slice(7));if(r.error){resetPlanner();linkMsg('This trip link isn’t valid, so it wasn’t opened. Choose a start and destination below.');history.replaceState(null,'',location.pathname+location.search)}
   else{saved=r;history.replaceState(null,'','#route='+[r.A.needHere?'here':tok(r.A,true),tok(r.B,true),r.w,r.v].join('~'))}} // rewritten at once, so an old exact position never stays in the address bar
@@ -232,7 +236,7 @@ window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}r
  choose('from',saved.A,true);plan()};
 window.routePlan=(f,t,w,v)=>{choose('from',typeof f==='string'?cityEnd(f):f,true);choose('to',typeof t==='string'?cityEnd(t):t,true);$('rtVia').value=v||'';$('rtWidth').value=String(w||50);plan();return trip};
 window.routeSearch=q=>localMatches(q);
-function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{const a=ends.from,b=ends.to,qa=$('rtFromQ').value,qb=$('rtToQ').value;
+function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{cancelHere();const a=ends.from,b=ends.to,qa=$('rtFromQ').value,qb=$('rtToQ').value;
   if(a&&a.here){ends.from=b;$('rtFromQ').value=qb;$('rtFromQ').classList.toggle('chosen',!!b);ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();history.replaceState(null,'',location.pathname+location.search);linkMsg('“My location” can only be the starting point, so the destination was cleared. Type where you’re headed.');$('rtToQ').focus();return}
   ends.from=b;ends.to=a;$('rtFromQ').value=qb;$('rtToQ').value=qa;if(a&&b)plan()};
  for(const w of ['from','to']){const inp=$(w==='from'?'rtFromQ':'rtToQ');inp.oninput=()=>onType(w);inp.onfocus=()=>{if(!ends[w]&&inp.value)onType(w)};inp.onblur=()=>setTimeout(()=>{sugs[w]=[];showSugs(w)},150);

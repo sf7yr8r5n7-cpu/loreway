@@ -22,10 +22,12 @@ This page explains how Loreway's four players handle location and sound, and wha
    - ignores any callback that arrives after `stop()`, including a fix that was already queued.
 3. **Sessions end cleanly.** Ending a session (End, Stop GPS, or leaving the screen) stops the location watch, cancels speech and recordings, and clears the timers that move to the next story. Each player also tags its callbacks with a session number (`tripEpoch`, `rtEpoch`, `walkEpoch`), so nothing from an ended session can start sound or change the screen.
 4. **GPS starts each story once.** A stop the GPS has already started isn't restarted by later fixes, even if its voice failed. ▶ always replays it.
-5. **Pause wins.** While someone has paused, new fixes don't start a story. ▶ continues from the sentence where it stopped. A simulated drive keeps moving to the next stop after a pause.
+5. **Pause wins.** While someone has paused, new fixes don't start a story. ▶ continues from the sentence where it stopped. A simulated drive keeps moving to the next stop after a pause. Narration keeps its own playing/paused state (`speakSeq` `pause()`/`resume()`), so a tap in the short gap between two sentences pauses instead of restarting the chapter. This doesn't depend on the browser's `speaking` flag, which is false in those gaps.
 6. **Live or simulated is always labelled.** The labels are "● Live GPS" and "Simulated drive · not using your location" (shortened to "Simulated · no GPS" on tours), plus "Story preview" and "GPS off · location permission needed".
-7. **Audio-only roles stay audio-only.** Driver, Riding, On the trail and Listening on trips, and Driver and Cycling on tours, hide photos, story text, trivia and per-stop directions, and use large buttons. Set up before moving.
-8. **Privacy is unchanged from M01c.** Positions are compared on the device only. Nothing here stores or sends a position, and GPS starts only when the person taps a GPS option.
+7. **Audio-only roles stay audio-only.** Driver, Riding, On the trail and Listening on trips, and Driver and Cycling on tours, hide photos, story text, trivia and per-stop directions, and use large buttons. Set up before moving. "Follow my drive" always starts in Driver mode, whatever role was chosen before.
+8. **One-shot location requests can't overwrite newer choices.** A "Use my location" answer only counts for the request still in effect. Typing or choosing another start, swapping, opening a link, starting a trip, resetting or leaving the planner all invalidate it. Choosing a destination doesn't. A late answer, success or error, changes nothing, and the button is restored.
+9. **No location support:** Follow my drive says "GPS unavailable in this browser" (never "Live GPS"), and a "When I get close" trip falls back to a labelled simulated drive that keeps playing.
+10. **Privacy is unchanged from M01c.** Positions are compared on the device only. Nothing here stores or sends a position, and GPS starts only when the person taps a GPS option.
 
 ## What a web page can't do (background behavior)
 
@@ -41,4 +43,4 @@ Keeping the screen awake and native background location belong to later work (is
 
 ## How it's tested
 
-`tests/smoke.js` has 11 "M01d ·" tests. They use a fake location provider (`fakeGeo`), which sends fixes and errors by hand and replays old callbacks after Stop. They also use a speech-and-audio stub (`playStub`), which counts every utterance, every recording and every overlap. Real-device checks are in `docs/TESTING.md` §3.
+`tests/smoke.js` has 16 "M01d ·" tests (11 from the first round, plus 5 from Mike's review). They use a fake location provider (`fakeGeo`), which sends fixes and errors by hand and replays old callbacks after Stop. They also use a speech-and-audio stub (`playStub`), which counts every utterance, every recording and every overlap. Real-device checks are in `docs/TESTING.md` §3.

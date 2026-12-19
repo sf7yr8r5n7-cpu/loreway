@@ -86,16 +86,22 @@ function chunkSpeech(t){const out=[];for(const para of t.split(/\n\s*\n/)){const
 window.chunkSpeech=chunkSpeech;
 function splitSents(p){const out=[];let start=0;const re=/[.!?]["')\]]?\s+(?=[A-Z0-9"'(])/g;let m;while((m=re.exec(p))){const w=(p.slice(start,m.index+1).match(/(\S+)$/)||[''])[0];if(/^(St|Mt|Ft|Dr|Mr|Mrs|Ms|Jr|Sr|Gen|Col|Lt|Capt|Sgt|Rev|Gov|Sen|Rep|Pres|No|vs|etc|U\.S|D\.C|[A-Z])\.$/.test(w))continue;out.push(p.slice(start,m.index+m[0].trimEnd().length).trim());start=m.index+m[0].length}const rest=p.slice(start).trim();if(rest)out.push(rest);return out}
 function sentenceParts(t){const out=[];const paras=String(t).split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean);paras.forEach((para,pi)=>{const sents=splitSents(para);let buf='';const flush=g=>{if(buf){out.push({t:buf,gap:g});buf=''}};sents.forEach((x,si)=>{buf=buf?buf+' '+x:x;if(buf.length<40&&si<sents.length-1)return;flush(si===sents.length-1?(pi===paras.length-1?0:700):260)})});return out}
-let seqCtl=null;
-function speakSeq(text,o={}){if(seqCtl)seqCtl.cancel();const parts=sentenceParts(text),total=parts.reduce((n,p)=>n+p.t.length+1,0)||1;let i=Math.max(0,Math.min(o.from|0,parts.length)),base=parts.slice(0,i).reduce((n,p)=>n+p.t.length+1,0),stopped=false,t=null,first=true;
- const ctl={cancel(){stopped=true;clearTimeout(t);if(seqCtl===ctl)seqCtl=null},at:()=>i}; // at(): the sentence speaking now (or next), for resume
+let seqCtl=null,tourSeq=null; // tourSeq: the California tour's current narration sequence
+function speakSeq(text,o={}){if(seqCtl)seqCtl.cancel();const parts=sentenceParts(text),total=parts.reduce((n,p)=>n+p.t.length+1,0)||1;let i=Math.max(0,Math.min(o.from|0,parts.length)),base=parts.slice(0,i).reduce((n,p)=>n+p.t.length+1,0),stopped=false,held=false,t=null,first=true,uid=0;
+ // The sequence keeps its own state: playing through the gaps between sentences, and held while paused. The engine's
+ // speaking flag is false in those gaps, so it can't be used to decide between pause and restart. at(): the sentence
+ // speaking now (or next). pause() cancels the current sentence and resume() says it again; callbacks from an
+ // utterance that was cancelled or paused are ignored (uid).
+ const ctl={cancel(){stopped=true;uid++;clearTimeout(t);if(seqCtl===ctl)seqCtl=null},at:()=>i,get held(){return held},get live(){return !stopped},
+  pause(){if(stopped||held)return;held=true;uid++;clearTimeout(t);try{window.speechSynthesis.cancel()}catch(e){}},
+  resume(){if(stopped||!held)return;held=false;next()}};
  seqCtl=ctl;
- const next=()=>{if(stopped)return;if(window.speechSynthesis.paused){t=setTimeout(next,300);return}if(i>=parts.length){if(seqCtl===ctl)seqCtl=null;o.onend&&o.onend();return}
-  const p=parts[i],u=new SpeechSynthesisUtterance(p.t);if(o.voice){u.voice=o.voice;u.lang=o.voice.lang}else u.lang='en-US';u.rate=o.rate||.95;u.pitch=1;
-  u.onstart=()=>{if(first){first=false;o.onstart&&o.onstart()}};
-  u.onboundary=e=>{if(e.charIndex&&o.onprogress)o.onprogress((base+e.charIndex)/total)};
-  u.onend=()=>{if(stopped)return;base+=p.t.length+1;i++;o.onprogress&&o.onprogress(base/total);t=setTimeout(next,p.gap)};
-  u.onerror=e=>{if(stopped||e.error==='interrupted'||e.error==='canceled')return;stopped=true;o.onerror&&o.onerror(e)};
+ const next=()=>{if(stopped||held)return;if(window.speechSynthesis.paused){t=setTimeout(next,300);return}if(i>=parts.length){stopped=true;if(seqCtl===ctl)seqCtl=null;o.onend&&o.onend();return}
+  const my=++uid,p=parts[i],u=new SpeechSynthesisUtterance(p.t);if(o.voice){u.voice=o.voice;u.lang=o.voice.lang}else u.lang='en-US';u.rate=o.rate||.95;u.pitch=1;
+  u.onstart=()=>{if(my!==uid)return;if(first){first=false;o.onstart&&o.onstart()}};
+  u.onboundary=e=>{if(my===uid&&e.charIndex&&o.onprogress)o.onprogress((base+e.charIndex)/total)};
+  u.onend=()=>{if(my!==uid||stopped)return;base+=p.t.length+1;i++;o.onprogress&&o.onprogress(base/total);t=setTimeout(next,p.gap)};
+  u.onerror=e=>{if(my!==uid||stopped||e.error==='interrupted'||e.error==='canceled')return;stopped=true;o.onerror&&o.onerror(e)};
   speech=u;window.speechSynthesis.speak(u)};
  next();return ctl}
 window.speakSeq=speakSeq;window.stopSeq=()=>{if(seqCtl)seqCtl.cancel()};
@@ -110,7 +116,7 @@ $("speed").value=prefs.speed;$("speedLabel").textContent=Number(prefs.speed).toF
 function state(status){$("play").textContent=playing?"❚❚":"▶";$("play").setAttribute("aria-label",playing?"Pause narration":"Play narration");$("wave").classList.toggle("playing",playing);if(status)$("status").textContent=status}
 let waiting=[],between=false;
 function playWaiting(){
- if(!GPS||between||playing||speech||audio||!waiting.length)return;
+ if(!GPS||between||playing||speech||audio||(tourSeq&&tourSeq.held)||!waiting.length)return;
  const i=waiting.shift();triggered.add(i);setChapter(i,true)
 }
 function stopSound(){bindPlay();$("localTrack").hidden=true;cancelMic();between=false;$("trivia").hidden=true;token++;playing=false;clearInterval(pulse);clearTimeout(timer);if(audio){audio.pause();audio=null}if(seqCtl)seqCtl.cancel();if("speechSynthesis" in window)speechSynthesis.cancel();speech=null;state("Ready")}
@@ -155,8 +161,8 @@ function fallback(){
  if(me!==token)return;
  token++;clearTimeout(timer);if(seqCtl)seqCtl.cancel();speech=null;playing=false;speechSynthesis.cancel();audioPreview(i)
 }
-playing=true;state("Starting voice");timer=setTimeout(()=>{if(!started)fallback()},3200);
-try{speakSeq(full,{voice:v,rate:Number(prefs.speed)*.95,onstart:()=>{if(me===token){started=true;clearTimeout(timer);playing=true;state("Narrating")}},onprogress:f=>{if(me===token){started=true;$("audioProgress").style.width=Math.min(98,f*100)+"%"}},onend:()=>{if(me!==token)return;if(started)done(i,me);else fallback()},onerror:()=>fallback()})}catch{fallback()}}
+playing=true;state("Starting voice");const check=()=>{if(me!==token||started)return;if(tourSeq&&tourSeq.held){timer=setTimeout(check,3200);return}fallback()};timer=setTimeout(check,3200); // a voice that never starts falls back to the recording, but not while paused
+try{tourSeq=speakSeq(full,{voice:v,rate:Number(prefs.speed)*.95,onstart:()=>{if(me===token){started=true;clearTimeout(timer);playing=true;state("Narrating")}},onprogress:f=>{if(me===token){started=true;$("audioProgress").style.width=Math.min(98,f*100)+"%"}},onend:()=>{if(me!==token)return;if(started)done(i,me);else fallback()},onerror:()=>fallback()})}catch{fallback()}}
 function audition(){stopSound();lwClaim('tour');if(!voices.length||!selectVoice()){audioPreview(solo??current,true);toast(voices.length?"No offline device voice: playing the basic recorded sample.":"Playing basic recorded sample.");return}if(!("speechSynthesis" in window)){toast("Device voice is not available in this browser.");return}let u=new SpeechSynthesisUtterance(stories[solo??current].short.split(/(?<=[.!?])\s+/).slice(0,2).join(" "));u.rate=Number(prefs.speed)*.95;let v=selectVoice();if(v){u.voice=v;u.lang=v.lang}let sampleToken=token;u.onerror=()=>sampleToken===token&&toast("Device voice could not play here. Try another installed voice or browser.");speechSynthesis.speak(u)}
 // Central speech gate: every utterance in the app goes through speechSynthesis.speak, so it is checked here.
 // Offline, only an explicitly local voice may speak; otherwise the utterance fails with error 'lw-offline' and callers fall back.
@@ -167,7 +173,7 @@ addEventListener('lw-online-change',()=>{if(lwOnline()||!window.speechSynthesis)
  if(seqCtl)seqCtl.cancel();speechSynthesis.cancel();window.stopUS?.();window.stopRouteVoice?.();if(view==='tour'||view==='setup'||view==='settings')stopSound();lwSpeechRemote=false;
  toast("Narration stopped: that voice needs the internet. Pick a voice that isn't marked “needs internet” in Settings to listen offline.")}});
 $("sampleSetup").onclick=audition;$("sampleSettings").onclick=audition;
-function bindPlay(){$("play").onclick=()=>{if(audio&&audio.error){stopSound();audioPreview(current,false,true);return}if(audio){if(!audio.paused){audio.pause();playing=false;state("Paused")}else{const player=audio,stamp=token;player.play().then(()=>{if(player===audio&&stamp===token){playing=true;state("Playing recording")}}).catch(()=>{if(stamp===token){stopSound();audioPreview(current,false,true)}})}return}if(speech&&"speechSynthesis" in window&&speechSynthesis.speaking){if(speechSynthesis.paused){speechSynthesis.resume();playing=true;state("Narrating")}else{speechSynthesis.pause();playing=false;state("Paused")}return}playStory()}}bindPlay();
+function bindPlay(){$("play").onclick=()=>{if(audio&&audio.error){stopSound();audioPreview(current,false,true);return}if(audio){if(!audio.paused){audio.pause();playing=false;state("Paused")}else{const player=audio,stamp=token;player.play().then(()=>{if(player===audio&&stamp===token){playing=true;state("Playing recording")}}).catch(()=>{if(stamp===token){stopSound();audioPreview(current,false,true)}})}return}if(tourSeq&&tourSeq.live){if(tourSeq.held){lwClaim('tour');tourSeq.resume();playing=true;state("Narrating")}else{tourSeq.pause();playing=false;state("Paused")}return}if(speech&&"speechSynthesis" in window&&speechSynthesis.speaking){if(speechSynthesis.paused){speechSynthesis.resume();playing=true;state("Narrating")}else{speechSynthesis.pause();playing=false;state("Paused")}return}playStory()}}bindPlay();
 function setChapter(i,autoplay){stopSound();current=Math.max(0,Math.min(N-1,i));renderStory();if(autoplay)playStory()}
 $("prev").onclick=()=>setChapter(current-1,active&&sim);$("next").onclick=()=>setChapter(current+1,active&&sim);
 function renderStory(){if(view==="tour")prepareTrack(current);$("surprise").hidden=true;showMedia();let s=stories[current];$("moreRefs").innerHTML=(s.refs||[]).map(([label,url])=>trailLink(url,label)).join("");$("chapterNo").textContent="CHAPTER "+(current+1)+" OF "+N;$("chapterTitle").textContent=s.title;$("chapterPlace").textContent=s.place;$("storyText").textContent=prefs.depth==="short"?s.short:s.text;$("source").textContent="Source: "+s.source;$("source").href=s.url;$("source2").hidden=!s.url2;$("source2").textContent=s.source2?"Additional source: "+s.source2:"";$("source2").href=s.url2||"#";$("questions").replaceChildren();$("answer").hidden=true;s.qa.forEach(([q,a])=>{let b=document.createElement("button");b.textContent=q;b.onclick=()=>{$("answer").textContent=a;$("answer").hidden=false};$("questions").append(b)});$("audioProgress").style.width="0%";$("sessionMode").textContent=GPS?"● Live GPS":sim?"Simulated · no GPS":"Chapter preview";renderProgress()}
