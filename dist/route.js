@@ -46,7 +46,7 @@ mke-grb grb-mqt mqt-dlh sat-crp hou-crp okc-tul tul-mci`.split(/\s+/).filter(Boo
 const R=Math.PI/180;
 function mi(a,b,c,d){let x=(c-a)*R,y=(d-b)*R,t=Math.sin(x/2)**2+Math.cos(a*R)*Math.cos(c*R)*Math.sin(y/2)**2;return 3959*2*Math.atan2(Math.sqrt(t),Math.sqrt(1-t))}
 const G={};for(const [a,b] of E){if(!C[a]||!C[b])continue;const d=mi(C[a][1],C[a][2],C[b][1],C[b][2])*1.18;(G[a]=G[a]||[]).push([b,d]);(G[b]=G[b]||[]).push([a,d])}
-function path(s,t){const dist={[s]:0},prev={},q=new Set(Object.keys(C));while(q.size){let u=null;for(const k of q)if(dist[k]!==undefined&&(u===null||dist[k]<dist[u]))u=k;if(u===null)break;q.delete(u);if(u===t)break;for(const [v,w] of G[u]||[]){const nd=dist[u]+w;if(dist[v]===undefined||nd<dist[v]){dist[v]=nd;prev[v]=u}}}
+function path(s,t,X){X=X||{adj:{},pos:{}};const dist={[s]:0},prev={},q=new Set(Object.keys(C).concat(Object.keys(X.pos)));while(q.size){let u=null;for(const k of q)if(dist[k]!==undefined&&(u===null||dist[k]<dist[u]))u=k;if(u===null)break;q.delete(u);if(u===t)break;for(const [v,w] of (G[u]||[]).concat(X.adj[u]||[])){const nd=dist[u]+w;if(dist[v]===undefined||nd<dist[v]){dist[v]=nd;prev[v]=u}}}
  if(dist[t]===undefined)return null;const p=[t];while(p[0]!==s)p.unshift(prev[p[0]]);return{p,miles:dist[t]}}
 // Distance from a point to the route line, and how far along the route it is.
 function locate(lat,lon,pts){let best=[1e9,0],run=0;const k=Math.cos(lat*R);
@@ -54,17 +54,26 @@ function locate(lat,lon,pts){let best=[1e9,0],run=0;const k=Math.cos(lat*R);
  return best}
 const skip=new Set(['AK','HI','AS','GU','MP','PR','VI']);
 const followSeen=new Set();let trip=null,role=null,cur=0,ctl=null,map=null,simT=null,watchId=null,heard=new Set(),playingNow=false;
-function stops(from,to,width,via){let r=path(from,to);if(via&&via!==from&&via!==to){const r1=path(from,via),r2=path(via,to);r=r1&&r2?{p:r1.p.concat(r2.p.slice(1)),miles:r1.miles+r2.miles}:null}if(!r)return null;const pts=r.p.map(k=>[C[k][1],C[k][2]]);const list=[];
+function nearest(lat,lon,n){return Object.keys(C).map(k=>[k,mi(lat,lon,C[k][1],C[k][2])]).sort((a,b)=>a[1]-b[1]).slice(0,n)}
+function nodeFor(e,id,X){if(e.key&&C[e.key])return e.key;const near=nearest(e.lat,e.lon,3);if(near[0][1]>350)return null;X.pos[id]=[e.lat,e.lon];X.adj[id]=near.map(([k,d])=>[k,d*1.25]);near.forEach(([k,d])=>(X.adj[k]=X.adj[k]||[]).push([id,d*1.25]));return id}
+function cityEnd(k){return C[k]?{key:k,name:C[k][0],lat:C[k][1],lon:C[k][2]}:null}
+function stops(A,B,width,via){const X={adj:{},pos:{}};const from=nodeFor(A,'_a',X),to=nodeFor(B,'_b',X);if(!from||!to)return{far:true};
+ if(!C[from]&&!C[to]){const d=mi(A.lat,A.lon,B.lat,B.lon);if(d<250){X.adj[from].push([to,d*1.25]);X.adj[to].push([from,d*1.25])}}
+ let r=path(from,to,X);if(via&&via!==from&&via!==to){const r1=path(from,via,X),r2=path(via,to,X);r=r1&&r2?{p:r1.p.concat(r2.p.slice(1)),miles:r1.miles+r2.miles}:null}if(!r)return null;const pts=r.p.map(k=>C[k]?[C[k][1],C[k][2]]:X.pos[k]);const list=[];
  for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0]))continue;const [d,along]=locate(row[3],row[4],pts);if(d<=width)list.push({row,d,along})}
- list.sort((a,b)=>a.along-b.along);return{...r,pts,list,from,to,width,via}}
-function cityOptions(){const keys=Object.keys(C).sort((a,b)=>C[a][0].localeCompare(C[b][0]));for(const id of ['rtFrom','rtTo','rtVia']){const s=$(id);s.replaceChildren();if(id==='rtVia'){const o=document.createElement('option');o.value='';o.textContent='Fastest way (no stopover)';s.append(o)}keys.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=C[k][0];s.append(o)})}$('rtFrom').value='lax';$('rtTo').value='nyc';$('rtVia').value=''}
+ list.sort((a,b)=>a.along-b.along);return{...r,pts,list,A,B,width,via}}
+function cityOptions(){const keys=Object.keys(C).sort((a,b)=>C[a][0].localeCompare(C[b][0]));for(const id of ['rtVia']){if($(id).options.length)continue;const s=$(id);s.replaceChildren();if(id==='rtVia'){const o=document.createElement('option');o.value='';o.textContent='Fastest way (no stopover)';s.append(o)}keys.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=C[k][0];s.append(o)})}if(!$('rtVia').value)$('rtVia').value=''}
 function storyOf(row){const lo=(window.LORE||{})[row[0]];return lo?lo.story:row[5]}
 function picsOf(row){const lo=(window.LORE||{})[row[0]];return (row[7]||[]).concat(lo&&lo.pics||[])}
-function plan(){stopAll();const f=$('rtFrom').value,t=$('rtTo').value,w=+$('rtWidth').value,v=$('rtVia').value;if(f===t){toastR('Pick two different cities.');return}
- trip=stops(f,t,w,v);if(!trip){toastR('No route found between those cities.');return}
- try{localStorage.setItem('lorewayRoute',JSON.stringify({f,t,w,v}))}catch{}history.replaceState(null,'','#route='+f+'-'+t+'-'+w+(v?'-'+v:''));
+function tok(e){return e.key||('@'+(+e.lat).toFixed(4)+','+(+e.lon).toFixed(4)+','+encodeURIComponent(e.name.replace(/~/g,' ')))}
+function untok(t){if(C[t])return cityEnd(t);const m=/^@(-?[\d.]+),(-?[\d.]+),(.*)$/.exec(t||'');return m?{lat:+m[1],lon:+m[2],name:decodeURIComponent(m[3])||'Pinned spot'}:null}
+function plan(){stopAll();for(const w of ['from','to'])if(!ends[w])pickTyped(w);const A=ends.from,B=ends.to,w=+$('rtWidth').value,v=$('rtVia').value;
+ if(!A){toastR('Type a starting point, or tap Use my location.');$('rtFromQ').focus();return}if(!B){toastR('Type where you\'re headed.');$('rtToQ').focus();return}
+ if(mi(A.lat,A.lon,B.lat,B.lon)<5){toastR('Your start and destination are the same place.');return}
+ const r=stops(A,B,w,v);if(!r||r.far){toastR(r&&r.far?'Road trips cover the lower 48 states. Pick a start and destination there.':'No route found between those places.');return}trip=r;
+ try{localStorage.setItem('lorewayRoute',JSON.stringify({A,B,w,v}))}catch{}history.replaceState(null,'','#route='+[tok(A),tok(B),w,v].join('~'));
  $('rtResult').hidden=false;$('rtResultWrap').hidden=false;$('rtPlayer').hidden=true;
- $('rtSummary').textContent=C[f][0]+' to '+C[t][0]+(v&&C[v]?' through '+C[v][0]:'')+' · about '+Math.round(trip.miles/10)*10+' miles · '+trip.list.length+(trip.list.length===1?' story':' stories')+' along the way'+(trip.list.length?'':'. Try a wider detour.');
+ $('rtSummary').textContent=A.name+' to '+B.name+(v&&C[v]?' through '+C[v][0]:'')+' · about '+Math.round(trip.miles/10)*10+' miles · '+trip.list.length+(trip.list.length===1?' story':' stories')+' along the way'+(trip.list.length?'':'. Try a wider detour.');
  const ol=$('rtList');ol.replaceChildren();trip.list.forEach((s,i)=>{const li=document.createElement('li');const b=document.createElement('button');b.innerHTML='<b>'+(i+1)+'</b><span><strong></strong><small></small></span>';b.querySelector('strong').textContent=s.row[1];b.querySelector('small').textContent=s.row[2]+' · place #'+s.row[8]+' · '+(s.d<3?'on the route':Math.round(s.d)+' mi off the route');b.onclick=()=>{if(!role){chooseRole('Passenger')}begin(i,false)};li.append(b);ol.append(li)});
  drawMap();mapsLinks();$('rtStart').disabled=!role||!trip.list.length}
 function drawMap(){const el=$('rtMap');if(!window.L){el.hidden=true;return}if(!map){map=L.map(el,{zoomAnimation:false,fadeAnimation:false});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map);window.addRegister?.(map)}
@@ -73,10 +82,38 @@ function drawMap(){const el=$('rtMap');if(!window.L){el.hidden=true;return}if(!m
  setTimeout(()=>{map.invalidateSize();map.fitBounds(line.getBounds(),{padding:[20,20]})},50)}
 function chooseRole(r){role=r;try{prefs.role=r;save()}catch{}document.querySelectorAll('[data-rtrole]').forEach(b=>{const on=b.dataset.rtrole===r;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))});$('rtStart').disabled=!trip||!trip.list.length;$('rtRoleHint').textContent=r==='Driver'?'Set up before you drive. Photos and text stay hidden; stories play out loud.':'Stories, photos and trivia on screen, read out loud.'}
 function ll(k){return C[k][1]+','+C[k][2]}
-function mapsLinks(){if(!trip||trip.follow)return;const v=trip.via&&C[trip.via]?trip.via:'';
- $('rtGoogle').href='https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+encodeURIComponent(C[trip.from][0])+'&destination='+encodeURIComponent(C[trip.to][0])+(v?'&waypoints='+encodeURIComponent(C[v][0]):'');
- $('rtApple').href='https://maps.apple.com/?dirflg=d&saddr='+encodeURIComponent(C[trip.from][0])+'&daddr='+encodeURIComponent(v?C[v][0]:C[trip.to][0]);
- $('rtAppleNote').hidden=!v;if(v)$('rtAppleNote').textContent='Apple Maps opens the drive to '+C[v][0]+' first; start a new route from there to '+C[trip.to][0]+'.'}
+function mq(e){return e.key?encodeURIComponent(C[e.key][0]):(+e.lat).toFixed(5)+','+(+e.lon).toFixed(5)}
+function mapsLinks(){if(!trip||trip.follow)return;const v=trip.via&&C[trip.via]?trip.via:'',A=trip.A,B=trip.B;
+ $('rtGoogle').href='https://www.google.com/maps/dir/?api=1&travelmode=driving'+(A.here?'':'&origin='+mq(A))+'&destination='+mq(B)+(v?'&waypoints='+encodeURIComponent(C[v][0]):'');
+ $('rtApple').href='https://maps.apple.com/?dirflg=d'+(A.here?'':'&saddr='+mq(A))+'&daddr='+(v?encodeURIComponent(C[v][0]):mq(B));
+ $('rtAppleNote').hidden=!v;if(v)$('rtAppleNote').textContent='Apple Maps opens the drive to '+C[v][0]+' first; start a new route from there to '+B.name+'.'}
+// ---- Search boxes: cities, Loreway places, and (online) any U.S. address or town ----
+const ends={from:null,to:null},sugs={from:[],to:[]};let geoT={};
+function norm(x){return x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function localMatches(q){q=norm(q.trim());if(!q)return[];const out=[];
+ for(const k in C){const n=norm(C[k][0]);if(n.startsWith(q)||n.includes(' '+q)||(q.length>2&&n.includes(q)))out.push({...cityEnd(k),kind:'City',score:n.startsWith(q)?0:1})}
+ for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0]))continue;const n=norm(row[1]);if(q.length>1&&(n.startsWith(q)||n.includes(q)))out.push({name:row[1]+', '+row[2],lat:row[3],lon:row[4],kind:'Loreway place #'+row[8],score:n.startsWith(q)?2:3})}
+ return out.sort((a,b)=>a.score-b.score||a.name.localeCompare(b.name)).slice(0,8)}
+function showSugs(w){const ul=$(w==='from'?'rtFromList':'rtToList');ul.replaceChildren();const list=sugs[w];ul.hidden=!list.length;
+ list.forEach((e,i)=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=e.name;b.querySelector('small').textContent=e.kind||'';b.onmousedown=ev=>ev.preventDefault();b.onclick=()=>choose(w,e);li.append(b);ul.append(li)})}
+function choose(w,e,quiet){ends[w]=e;$(w==='from'?'rtFromQ':'rtToQ').value=e.here?'📍 '+e.name:e.name;sugs[w]=[];showSugs(w);$(w==='from'?'rtFromQ':'rtToQ').classList.toggle('chosen',true);if(!quiet&&ends.from&&ends.to){plan();if(trip&&!$('rtResult').hidden)setTimeout(()=>$('rtSummary').scrollIntoView({behavior:'smooth',block:'start'}),120)}}
+function onType(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value;ends[w]=null;$(w==='from'?'rtFromQ':'rtToQ').classList.remove('chosen');sugs[w]=localMatches(q);showSugs(w);clearTimeout(geoT[w]);
+ if(q.trim().length>=3&&navigator.onLine!==false)geoT[w]=setTimeout(()=>online(w,q),550)}
+function online(w,q){fetch('https://photon.komoot.io/api/?limit=5&lang=en&bbox=-125,24.3,-66.9,49.5&q='+encodeURIComponent(q)).then(r=>r.json()).then(j=>{if($(w==='from'?'rtFromQ':'rtToQ').value!==q)return;
+ const seen=new Set(sugs[w].map(e=>norm(e.name)));for(const f of j.features||[]){const p=f.properties||{};if(p.countrycode&&p.countrycode!=='US')continue;const head=p.housenumber&&p.street?p.housenumber+' '+p.street:(p.name||p.street||p.city);if(!head)continue;
+  const name=[head,p.city&&p.city!==head?p.city:'',p.state].filter(Boolean).join(', ');if(seen.has(norm(name)))continue;seen.add(norm(name));sugs[w].push({name,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],kind:p.housenumber?'Address':'Map search'})}
+ showSugs(w)}).catch(()=>{})}
+function pickTyped(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value.trim();if(!q)return;const list=sugs[w].length?sugs[w]:localMatches(q);if(list.length)choose(w,list[0],true)}
+function useHere(silent){if(!navigator.geolocation){if(!silent)toastR('Location isn\'t available in this browser. Type your starting point instead.');return}
+ const btn=$('rtHere');btn.disabled=true;btn.textContent='Finding you…';
+ navigator.geolocation.getCurrentPosition(p=>{btn.disabled=false;btn.textContent='📍 Use my location';const lat=p.coords.latitude,lon=p.coords.longitude,n=nearest(lat,lon,1)[0];
+  if(n[1]>350){if(!silent)toastR('You look to be outside the lower 48, so type a starting point there.');return}
+  const e={name:'My location'+(n[1]<25?' (near '+C[n[0]][0]+')':''),lat,lon,here:true};choose('from',e);
+  fetch('https://photon.komoot.io/reverse?lang=en&lat='+lat+'&lon='+lon).then(r=>r.json()).then(j=>{const q=(j.features||[])[0];const pr=q&&q.properties;if(pr&&(pr.city||pr.name)&&ends.from===e){e.name='My location ('+[pr.city||pr.name,pr.state].filter(Boolean).join(', ')+')';$('rtFromQ').value='📍 '+e.name;if(trip&&trip.A===e)$('rtSummary').textContent=$('rtSummary').textContent.replace(/^My location[^·]*? to /,e.name+' to ')}}).catch(()=>{})},
+  err=>{btn.disabled=false;btn.textContent='📍 Use my location';if(!silent)toastR(err.code===1?'Location is turned off for Loreway. Allow it in your browser, or type your starting point.':'Couldn\'t find your location. Type your starting point instead.')},{enableHighAccuracy:false,maximumAge:120000,timeout:15000})}
+function autoHere(){if(ends.from)return;let asked=false;try{asked=localStorage.getItem('lorewayAskedLoc')==='1'}catch{}
+ const go=()=>{try{localStorage.setItem('lorewayAskedLoc','1')}catch{}useHere(true)};
+ if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:'geolocation'}).then(r=>{if(r.state==='granted'||(r.state==='prompt'&&!asked))go()}).catch(()=>{if(!asked)go()});else if(!asked)go()}
 function stopLinks(row){const q=row[3]+','+row[4];$('rtGoogleStop').href='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+q;$('rtAppleStop').href='https://maps.apple.com/?dirflg=d&daddr='+q+'&q='+encodeURIComponent(row[1])}
 function startFollow(){stopAll();if(!role)chooseRole('Driver');trip={list:[],pts:[],miles:0,follow:true};heard.clear();followSeen.clear();cur=0;
  $('rtResult').hidden=true;$('rtResultWrap').hidden=true;$('rtPlayer').hidden=false;document.body.classList.toggle('rtDriver',role==='Driver');
@@ -113,10 +150,16 @@ function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available
   ()=>{$('rtStatus').textContent='Couldn\'t get your location. Tap play to listen anyway.'},{enableHighAccuracy:false,maximumAge:30000,timeout:20000})}
 function stopAll(){stopVoice();if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}document.body.classList.remove('rtDriver')}
 window.stopRoute=stopAll;
-window.openRoute=()=>{cityOptions();let saved=null;const m=location.hash.match(/^#route=(\w+)-(\w+)-(\d+)(?:-(\w+))?/);if(m)saved={f:m[1],t:m[2],w:m[3],v:m[4]||''};else{try{saved=JSON.parse(localStorage.getItem('lorewayRoute')||'null')}catch{}}
- if(saved&&C[saved.f]&&C[saved.t]){$('rtFrom').value=saved.f;$('rtTo').value=saved.t;$('rtWidth').value=String(saved.w);$('rtVia').value=C[saved.v]?saved.v:'';plan()}};
-window.routePlan=(f,t,w,v)=>{$('rtFrom').value=f;$('rtTo').value=t;$('rtVia').value=v||'';$('rtWidth').value=String(w||50);plan();return trip};
-function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{const a=$('rtFrom').value;$('rtFrom').value=$('rtTo').value;$('rtTo').value=a};
+window.openRoute=()=>{cityOptions();let saved=null;const h=decodeURIComponent(location.hash);const m=h.match(/^#route=(\w+)-(\w+)-(\d+)(?:-(\w+))?$/);
+ if(m)saved={A:cityEnd(m[1]),B:cityEnd(m[2]),w:m[3],v:m[4]||''};else if(/^#route=/.test(location.hash)){const p=location.hash.slice(7).split('~');saved={A:untok(p[0]),B:untok(p[1]),w:p[2]||50,v:p[3]||''}}
+ else{try{const o=JSON.parse(localStorage.getItem('lorewayRoute')||'null');if(o)saved=o.A?o:{A:cityEnd(o.f),B:cityEnd(o.t),w:o.w,v:o.v}}catch{}}
+ if(saved&&saved.A&&saved.B){choose('from',saved.A,true);choose('to',saved.B,true);$('rtWidth').value=String(saved.w||50);$('rtVia').value=C[saved.v]?saved.v:'';plan()}else autoHere()};
+window.routePlan=(f,t,w,v)=>{choose('from',typeof f==='string'?cityEnd(f):f,true);choose('to',typeof t==='string'?cityEnd(t):t,true);$('rtVia').value=v||'';$('rtWidth').value=String(w||50);plan();return trip};
+window.routeSearch=q=>localMatches(q);
+function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{const a=ends.from,b=ends.to,qa=$('rtFromQ').value,qb=$('rtToQ').value;ends.from=b;ends.to=a;$('rtFromQ').value=qb;$('rtToQ').value=qa;if(a&&b)plan()};
+ for(const w of ['from','to']){const inp=$(w==='from'?'rtFromQ':'rtToQ');inp.oninput=()=>onType(w);inp.onfocus=()=>{if(!ends[w]&&inp.value)onType(w)};inp.onblur=()=>setTimeout(()=>{sugs[w]=[];showSugs(w)},150);
+  inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();pickTyped(w);if(w==='from')$('rtToQ').focus();else plan()}else if(ev.key==='Escape'){sugs[w]=[];showSugs(w)}}}
+ $('rtHere').onclick=()=>useHere(false);
  document.querySelectorAll('[data-rtrole]').forEach(b=>b.onclick=()=>chooseRole(b.dataset.rtrole));
  $('rtFollow').onclick=startFollow;$('rtStart').onclick=()=>{if(!role||!trip)return;heard.clear();begin(0,true)};
  $('rtPlay').onclick=()=>{if(!trip||!trip.list.length){toastR('No story yet. Keep driving!');return}if(playingNow){stopVoice();$('rtStatus').textContent='Paused'}else play($('rtRun').value!=='gps'&&$('rtStatus').textContent.startsWith('Simulated'))};
