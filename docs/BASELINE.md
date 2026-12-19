@@ -1,0 +1,39 @@
+# M01a baseline — 18 December 2026
+
+Recorded on branch `feature/m01a-baseline`, starting from `main` at **`1f72879`** ("docs: establish Loreway architecture and phased delivery plan"). M01a adds tests and documentation only; no application file under `dist/` or `lore/` was changed.
+
+## Environment
+
+- Linux container, Python 3.13, Node 22, Google Chrome for Testing 158 (headless) via playwright-core.
+- Network: this build environment cannot reach third-party hosts (map tiles, nps.gov photos, address search, weather). Requests to them fail, so **online features were exercised only up to the request, not their responses**. Visual map and photo rendering with a live connection is unverified here.
+- Not tested: Safari/iOS, Android, real GPS movement, audible speech output, a hosted (HTTPS) deployment. These are on the manual checklist in `docs/TESTING.md`.
+
+## Results
+
+### `python3 tests/check_data.py` — 25 passed, 0 failed, 1 warning
+
+All data integrity checks pass: 475 places, numbers 1–475 unique and contiguous, #57 is Sunset Crater, 475 lore entries (one per place) with stories, valid trivia and well-formed sources; `data.js` and `lines.js` match their JSON; `lore/build.py` reproduces `lore.json` exactly; every script and offline-pack file exists; cache names agree (`loreway-pack-22`).
+
+Warning: 18 places have no photo in `places.json` (chis, appa, deso, popo, roca, bica, pine, foun, …). Several may still have photos from `lore.json`; full media coverage belongs to M04.
+
+### `node tests/smoke.js` (file://) — 14 passed, 0 failed, 6 known, 1 skipped
+### `node tests/smoke.js --base http://127.0.0.1:8765` — 15 passed, 0 failed, 6 known
+
+Passing on both: start-up with 475 places and no script errors; every main screen (California chapters, journal, settings, Explore, US guide, Drive/Train/Hike/Bike modes, road trip planner); deep links `?place=57`, `#route=lax-nyc-50`, `#route=lax-nyc-50-abq`, current `#route=@lat,lon,name~city~width~`, `#mode=train`, `#trip=train-zephyr`, `?tour=395#listen-0`, `?tour=ca#journey`; both entry redirects; no horizontal overflow at 768 and 1440 px.
+
+Localhost only: the offline pack saved, and with the browser set offline the app reopened with 475 places and Explore shown.
+
+Third-party hosts contacted during a run (all currently ungated, see M01b): tile.openstreetmap.org, tile.opentopomap.org, tiles.openrailwaymap.org, tile.waymarkedtrails.org, photon.komoot.io, www.nps.gov.
+
+## Known issues (captured, not fixed — owned by later milestones)
+
+| ID | Finding | Evidence | Where |
+|---|---|---|---|
+| **M01b** | Online mode switched off does not take effect. With `online:false` saved in `lorewayV2Prefs`, after reload `lwOnline()` returns `true` and the Settings switch shows on. `prefs` is a top-level `let` in `app.js`, so `window.prefs` is `undefined` and the check in `modes.js` never reads it. Map layers, address search and remote photos keep loading. | smoke: `lwOnline() = true, toggle checked = true, typeof window.prefs = undefined` | `dist/modes.js:9`, toggle init in `modes.js` `init()`; `dist/app.js:2` |
+| **M01c** | A malformed route link throws an uncaught `URIError: URI malformed` (`#route=%E0%A4%A~nyc~50`). | smoke: uncaught error | `dist/route.js:170` (`openRoute`), `:69` (`untok`) |
+| **M01c** | "Use my location" coordinates are written into the page URL hash and `localStorage['lorewayRoute']` as soon as a destination is chosen, and the planner asks for location automatically on first open. The start point is also sent to photon.komoot.io for a place name. | smoke: coordinates present in hash and localStorage | `dist/route.js:74` (`plan`), `:115` (`autoHere`), `useHere` |
+| **M01e** | On phones the road-trip page is wider than the screen: +101 px at 320, +46 at 375, +31 at 390. The overflowing elements are the stop-list buttons (`#rtList li > button`, ~404 px wide). Cause not yet diagnosed. | smoke overflow check; element scan | `dist/style.css` `.rtList` rules |
+
+## How to reproduce
+
+See `docs/TESTING.md`. In short: `python3 tests/check_data.py`, then `node tests/smoke.js` and `node tests/smoke.js --base http://localhost:8000` with `python3 -m http.server 8000` running from the repository root.

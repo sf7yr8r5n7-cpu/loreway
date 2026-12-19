@@ -1,0 +1,50 @@
+# Testing Loreway
+
+How to open the app three ways, and how to run the regression checks added in milestone M01a. None of this changes the app.
+
+## 1. Ways to open the app
+
+| Mode | How | What works | What does not |
+|---|---|---|---|
+| **Local ZIP (double-click)** | Download the repo as a ZIP, unzip, double-click `Open Loreway.html` (or `index.html`). Both redirect to `dist/index.html`. | Everything that ships in the folder: catalog, stories, trivia, tours, route planner, travel modes, journal. Data loads from `dist/data.js` and `dist/lines.js`, so no `fetch()` is needed on `file://`. | Service workers (the offline pack cannot be saved). Safari may refuse location on `file://`. Map tiles, remote photos and address search still need internet. |
+| **Localhost (secure context)** | From the repository root: `python3 -m http.server 8000`, then open <http://localhost:8000/dist/index.html>. | Same as above, plus service workers, so the offline pack can be saved and tested; geolocation behaves as on a real site. | Same internet dependencies for map tiles, remote photos and address search. |
+| **Hosted** | Any static host serving the repository root, e.g. GitHub Pages (Settings > Pages > Deploy from branch `main`, folder `/`). The root `index.html` and `.nojekyll` are already in place. | Same as localhost, over HTTPS, on any device. | Not deployed yet: the repository is private and Pages is not enabled. See the hosted smoke test below. |
+
+## 2. Automated checks
+
+### Data integrity — standard library only
+
+```
+python3 tests/check_data.py
+```
+
+Checks `places.json` (475 rows, unique IDs, place numbers 1–475 with no gaps, valid coordinates, states, source URLs and photo entries), `lore.json` (one entry per place, story, valid trivia answers and explanations, well-formed sources, credited photos), that `dist/data.js` and `dist/lines.js` match their JSON sources, that `lore/build.py` reproduces the committed `lore.json` (built in a temporary folder), that every script and offline-pack file exists, that `sw.js` and `field.js` use the same cache name, and that both entry pages redirect into `dist/`. Exit code 0 = all passed.
+
+### Browser smoke test — needs Node 18+ and Playwright
+
+```
+npm install --no-save playwright-core      # once; uses your installed Google Chrome
+node tests/smoke.js                        # file:// (double-click mode)
+python3 -m http.server 8000 &              # then, for the localhost run:
+node tests/smoke.js --base http://localhost:8000
+```
+
+Use `--chrome /path/to/chrome` or `CHROME_PATH` if Chrome is not in a standard location. It checks app start-up without script errors, every main screen, the deep links that must keep working (`?place=57`, legacy `#route=lax-nyc-50` and `#route=lax-nyc-50-abq`, the current `#route=@lat,lon,name~…` format, `#mode=train`, `#trip=train-zephyr`, `?tour=395#listen-0`, `?tour=ca#journey`, both entry redirects), horizontal overflow at 320/375/390/768/1440 px and, on localhost only, that the offline pack saves and the app reopens with the network off.
+
+Results are **PASS**, **FAIL** or **KNOWN**. KNOWN marks a documented defect owned by a later milestone (see `docs/BASELINE.md`); it is printed but does not fail the run. When a milestone fixes one, flip its test from known to required in `tests/smoke.js`. The script also lists every third-party host the app contacted during the run.
+
+## 3. Manual checklist (things automation cannot cover)
+
+Run on at least one iPhone (Safari) and one Android phone (Chrome), plus a desktop browser. Record device, browser, URL and result.
+
+- [ ] **Open:** double-click ZIP copy opens Explore; hosted/localhost copy opens Explore.
+- [ ] **Voice:** a US place card's Listen reads the story with a natural voice; Stop works; starting another place stops the first; Settings voice sample plays; pace changes apply.
+- [ ] **California tour:** pick Highway 395, choose Passenger, play, skip, pause, end; Driver hides photos and text.
+- [ ] **Road trip:** type a start and a destination (or Use my location), get stops in order; Driver/Passenger; play in order; End returns to the plan; Google/Apple Maps buttons open the same trip.
+- [ ] **Travel modes:** each of Drive, Train, Hike & backpack and Bike lists routes; a route opens with the right labels; the John Muir Trail opens the field guide.
+- [ ] **GPS (real device, outdoors or simulated):** permission prompt has context; denying it shows a clear message; Follow my drive and "when I get close" trigger a nearby story once; nothing keeps playing after End.
+- [ ] **Near me:** sorts the US guide by distance and shows miles.
+- [ ] **Online mode off:** Settings switch off, reload, and confirm no map tiles, address search or remote photos are requested (currently fails, M01b).
+- [ ] **Offline pack (localhost/hosted):** save the pack, switch to airplane mode, reopen, confirm Explore, stories and saved California photos.
+- [ ] **Keyboard:** Tab reaches every control with a visible focus ring; Enter/Space activate; Escape closes suggestion lists.
+- [ ] **Hosted smoke test:** after deployment, run `node tests/smoke.js --base https://<user>.github.io/loreway` and repeat the first five items on a phone.
