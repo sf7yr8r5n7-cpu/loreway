@@ -33,9 +33,11 @@ Use `--chrome /path/to/chrome` or `CHROME_PATH` if Chrome is not in a standard l
 
 Results are **PASS**, **FAIL** or **KNOWN**. KNOWN marks a documented defect owned by a later milestone (see `docs/BASELINE.md`); it is printed but does not fail the run. When a milestone fixes one, flip its test from known to required in `tests/smoke.js`. The script also lists every third-party host the app contacted during the run.
 
+Offline pack manifest: after changing files in `dist/`, run `python3 tools/make_pack.py` (standard library only) to refresh `dist/pack.json`; the data check fails if it's stale.
+
 ## Continuous checks
 
-`.github/workflows/checks.yml` runs the data check and both smoke tests (file:// and localhost, including the offline pack) on every pull request and every push to `main`. A red check means an unexpected FAIL; KNOWN issues do not fail it. Results are under the pull request's **Checks** tab.
+`.github/workflows/checks.yml` runs the data check and both smoke tests on every pull request and every push to `main`. They run as two parallel jobs: “data + smoke (file://)” and “smoke (localhost + offline pack)”, each with a 30-minute limit. A red check means an unexpected FAIL; KNOWN issues do not fail it. Results are under the pull request's **Checks** tab.
 
 ## 3. Manual checklist (things automation cannot cover)
 
@@ -49,7 +51,9 @@ Run on at least one iPhone (Safari) and one Android phone (Chrome), plus a deskt
 - [ ] **GPS (real device, outdoors or simulated):** permission prompt has context; denying it shows a clear message; Follow my drive and "when I get close" trigger a nearby story once; nothing keeps playing after End.
 - [ ] **GPS sessions (M01d, real device):** each GPS player shows “● Live GPS” and a simulated drive says “not using your location”; pause, then wait near a stop: the story stays paused and ▶ continues mid-story; deny location: the message says to allow it in browser settings; lock the screen for a minute during a GPS session and come back: Loreway says GPS was paused. Don't test by looking at the phone while driving. See `docs/GPS-AND-AUDIO.md`.
 - [ ] **Near me:** sorts the US guide by distance and shows miles.
-- [ ] **Online mode off:** Settings switch off, reload, and confirm no map tiles, address search or remote photos are requested (currently fails, M01b).
+- [ ] **Online mode off:** Settings switch off, reload, and confirm no map tiles, address search or remote photos are requested.
+- [ ] **Phone layout (M01e):** on a 320–390 px phone, no screen scrolls sideways (road trip stop list, players, travel modes, tour, trail guide, settings); source links and “Read the story” rows are easy to tap. What works offline is listed in `docs/OFFLINE.md`.
+- [ ] **Offline pack after an update (M01e):** with a pack saved, update Loreway, then open the Trail guide: it says an earlier pack is saved and still opens offline. Airplane mode → Loreway still opens. Save again online → “Saved”.
 - [ ] **Offline pack (localhost/hosted):** save the pack, switch to airplane mode, reopen, confirm Explore, stories and saved California photos.
 - [ ] **Keyboard:** Tab reaches every control with a visible focus ring; Enter/Space activate; Escape closes suggestion lists.
 - [ ] **Hosted smoke test:** after deployment, run `node tests/smoke.js --base https://<user>.github.io/loreway` and repeat the first five items on a phone.

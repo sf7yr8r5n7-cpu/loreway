@@ -77,3 +77,26 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - `begin()` renders before playback. Without geolocation, Follow shows `nogps` and GPS trips fall back to a labelled simulated drive.
   - Cache `loreway-pack-32`. 5 new tests.
 - M01d review round 2 (Mike at `7da105c`): in round 1, adding a comment to the `window.stopRoute` line had commented out `window.stopRouteVoice`, so switching Online mode off during internet-voice road-trip narration left `playingNow` stuck. The export is now on its own line again. New test: road trip GPS and Follow, mid-sentence and between sentences, followed by a local-voice control. Every inline comment added in this PR was re-checked for code after it on the same line. Cache `loreway-pack-33`.
+
+## M01e mobile layout and offline pack (branch feature/m01e-mobile)
+- Phone overflow cause: `.rtList` is a grid whose auto column sized to the longest stop name ("Santa Monica Mountains National Recreation Area" → 404 px at 320). Fix: `grid-template-columns:minmax(0,1fr)`, `min-width:0` on the row parts, and `overflow-wrap:anywhere` on names. The three overflow tests are required again (`KNOWN_OVERFLOW=false`). There's also a new overflow test over 17 screens at 320 and 390.
+- Tap targets: everything is ≥ 24 px (WCAG 2.2 AA). Source-link lists, the photo credit and the small disclosure rows were padded, and `.usPic[role=button]` has a 44 px minimum. Header and back buttons are 32–39 px (≥ 24, under the 44 px guideline); changing them would be a redesign, so they're left for #13.
+- Keyboard: `lwTapKeys(el,n)` makes tap-to-advance photos (US guide strip, road-trip photo) focusable buttons that work with Enter and Space. The California route canvas isn't focusable, but the chapter list below it gives the same choices.
+- Offline pack:
+  - `sw.js` serves from the newest complete `loreway-pack-*` cache (`pack-ok`), so a pack saved before an update keeps working offline. Before, the new cache name found nothing and the app didn't open offline while the Trail guide claimed "Pack saved".
+  - `savePack` deletes older packs after a confirmed save, gives a plain message when storage is full, and in the file:// copy explains it already works offline.
+  - Opening the Trail guide reports a current or earlier pack honestly.
+  - Cache `loreway-pack-34`.
+- `docs/OFFLINE.md`: what genuinely works offline (all 3,053 US place photos are remote; California photos and recordings are bundled), plus how pack updates work.
+- CI: the single 25-minute job was cancelled at 25:06 after all tests passed (the M01e tests made the suite longer). `checks.yml` now runs two parallel jobs, `file` (data + file://) and `localhost` (localhost + offline pack), each with a 30-minute limit. `main` has no branch protection, so no required-check name changes.
+- M01e review round 1 (Mike at `8af369a`): offline pack integrity.
+  - Save fetches send `x-loreway-pack`, and `sw.js` lets those go straight to the network (never answered from a pack).
+  - `packWorker()` registers and updates `sw.js` and checks the controller's version (`lw-version` message) before downloading; otherwise it says "Reload the page, then tap Save again".
+  - Each save goes into a new `loreway-pack-<ver>-<time>` cache. Every file is checked and `field.js` must carry this build's name before `pack-ok`; only then are older or unfinished packs (version ≤ this one) deleted.
+  - A failure or full device deletes the unfinished cache and keeps the earlier pack. An older tab refuses when a newer complete pack exists.
+  - `sw.js` serves the newest complete pack (by version, then time). Network-first page/script/style/data requests use `no-cache`, and shell responses are returned `Cache-Control: no-cache`, so offline reloads can't mix in the HTTP or memory cache's copies from an online visit.
+  - Cache `loreway-pack-35`, `LW_VER=35`.
+- M01e review round 2 (Mike at `cd5beed`):
+  - **Concurrent saves:** `navigator.locks` (`loreway-pack-save`, `ifAvailable`) lets one tab save at a time; another tab gets a plain message. Without locks, staging names are `loreway-pack-<ver>-<time>-<random>` with a matching parser in `sw.js` and `field.js`, ordered by version, time and id. A save deletes only *older* complete packs (and old unfinished ones only while holding the lock), and only after confirming its own committed cache is still there (`caches.has`). It never deletes a newer pack, and drops its own copy if a newer complete pack finished meanwhile.
+  - **Mid-save deployment:** `pack.json` is now `{build, files:{path: sha256}}`, written by `tools/make_pack.py`. Its build must equal this page's cache name, and every downloaded file's SHA-256 must match before `pack-ok`. `check_data.py` verifies fingerprints, both entry paths and the build name.
+  - Cache `loreway-pack-36`.

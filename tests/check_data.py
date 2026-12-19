@@ -142,9 +142,18 @@ for need in ('data.js', 'route.js', 'modes.js', 'app.js'):
     check(need in scripts, f'dist/index.html loads {need}')
 if 'data.js' in scripts and 'america.js' in scripts:
     check(scripts.index('data.js') < scripts.index('america.js'), 'data.js loads before america.js')
-pack = load_json('dist/pack.json')
+pack_man = load_json('dist/pack.json')
+check(isinstance(pack_man, dict) and isinstance(pack_man.get('files'), dict) and pack_man['files'], 'pack.json is a build manifest with file fingerprints (tools/make_pack.py)')
+pack = pack_man.get('files', {}) if isinstance(pack_man, dict) else {}
 missing_pack = [p for p in pack if p not in ('./', '') and not os.path.exists(os.path.join(DIST, p.split('?')[0]))]
 check(not missing_pack, 'every offline pack file exists', ', '.join(missing_pack[:10]))
+import hashlib
+def _sha(rel):
+    with open(os.path.join(DIST, 'index.html' if rel == './' else rel), 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+stale = [p for p in pack if p not in missing_pack and _sha(p) != pack[p]]
+check(not stale, 'pack.json fingerprints match the files (run python3 tools/make_pack.py after changing dist/)', ', '.join(stale[:10]))
+check(pack.get('./') and pack.get('./') == pack.get('index.html'), 'pack.json lists both entry paths ("./" and index.html) with the same fingerprint')
 unpacked = [s for s in scripts if s not in pack]
 if unpacked: warn('scripts not listed in pack.json (not saved for offline)', ', '.join(unpacked))
 caches = {}
@@ -152,6 +161,7 @@ for fn in ('sw.js', 'field.js'):
     with open(os.path.join(DIST, fn), encoding='utf-8') as f:
         caches[fn] = sorted(set(re.findall(r"loreway-pack-\d+", f.read())))
 check(caches['sw.js'] and caches['sw.js'] == caches['field.js'], 'sw.js and field.js use the same cache name', str(caches))
+check(isinstance(pack_man, dict) and [pack_man.get('build')] == caches['sw.js'], 'pack.json is for this build (same cache name as sw.js)', f"pack.json {pack_man.get('build') if isinstance(pack_man, dict) else None}, sw.js {caches['sw.js']}")
 for entry, target in (('Open Loreway.html', 'dist/index.html'), ('index.html', 'dist/index.html')):
     with open(os.path.join(ROOT, entry), encoding='utf-8') as f:
         check(target in f.read(), f'{entry} redirects to {target}')
