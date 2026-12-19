@@ -96,3 +96,7 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - A failure or full device deletes the unfinished cache and keeps the earlier pack. An older tab refuses when a newer complete pack exists.
   - `sw.js` serves the newest complete pack (by version, then time). Network-first page/script/style/data requests use `no-cache`, and shell responses are returned `Cache-Control: no-cache`, so offline reloads can't mix in the HTTP or memory cache's copies from an online visit.
   - Cache `loreway-pack-35`, `LW_VER=35`.
+- M01e review round 2 (Mike at `cd5beed`):
+  - **Concurrent saves:** `navigator.locks` (`loreway-pack-save`, `ifAvailable`) lets one tab save at a time; another tab gets a plain message. Without locks, staging names are `loreway-pack-<ver>-<time>-<random>` with a matching parser in `sw.js` and `field.js`, ordered by version, time and id. A save deletes only *older* complete packs (and old unfinished ones only while holding the lock), and only after confirming its own committed cache is still there (`caches.has`). It never deletes a newer pack, and drops its own copy if a newer complete pack finished meanwhile.
+  - **Mid-save deployment:** `pack.json` is now `{build, files:{path: sha256}}`, written by `tools/make_pack.py`. Its build must equal this page's cache name, and every downloaded file's SHA-256 must match before `pack-ok`. `check_data.py` verifies fingerprints, both entry paths and the build name.
+  - Cache `loreway-pack-36`.

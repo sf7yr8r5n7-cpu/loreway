@@ -66,11 +66,14 @@ function showRefs(){
  $('refList').innerHTML=bundle('Cover photography',trailLink(photos[19][0].url,photos[19][0].by)+trailLink(photos[33][0].url,photos[33][0].by)+trailLink('https://commons.wikimedia.org/wiki/File:Yosemite_National_Park%27s_Half_Dome_at_sunset_%28Unsplash%29.jpg','Half Dome · Pierre Le Vaillant · CC0')+trailLink('https://commons.wikimedia.org/wiki/File:Mammoth_Mtn_ski_area_%2816126219736%29.jpg','Mammoth · Murray Foubister · CC BY-SA 2.0 · resized'))+bundle('Trail maps, permits & safety',trailLink(yose+'contacts.htm'.replace('contacts.htm','wilderness_safety.htm'),'NPS · Yosemite wilderness safety')+trailLink(park+'articles/10essentials.htm','NPS · Ten Essentials')+trailLink(park+'yose/contacts.htm','Yosemite contacts')+trailLink(park+'seki/contacts.htm','Sequoia and Kings Canyon contacts')+trailLink(rec+'445859','Yosemite permits')+trailLink(rec+'445860','Whitney permits')+trailLink(yose+'climbingpermits.htm','Overnight climbing rules')+trailLink('https://www.openstreetmap.org/relation/1244828','OpenStreetMap · JMT, ODbL')+trailLink('https://services1.arcgis.com/4TXrdeWh0RyCqPgB/ArcGIS/rest/services/YOSE_Trails/FeatureServer/0','Yosemite trail inventory')+trailLink('https://github.com/tilezen/joerd/blob/master/docs/attribution.md','Terrain tile credits')+trailLink('leaflet-license.txt','Leaflet license'))+bundle('Trail history',paths.map(p=>trailLink(p[5],p[0]+' · '+p[3])).join(''))+bundle('Mammoth Mountain',$('ski').querySelector('.panel').innerHTML+trailLink('https://www.skiinghistory.org/lives/dave-mccoy','Skiing History · Dave McCoy'))+bundle('Field discoveries',badgeList.map(b=>trailLink(b[3],b[0])).join(''))+stories.map((s,i)=>bundle(s.place,trailLink(s.url,s.source)+(s.url2?trailLink(s.url2,s.source2):'')+(s.refs||[]).map(([label,url])=>trailLink(url,label)).join("")+(photos[mediaIndex(i)]||[]).map(f=>trailLink(f.url,f.label+' · '+f.by)).join(''))).join('')
 }
 function mediaIndex(i){return statewide?(i>=25?i+14:i===19?24:i>19?i-1:i):25+i}
-const LW_PACK='loreway-pack-35',LW_VER=35,PACK_MB=85;
-// Offline pack (M01e). A save downloads every file from the network into a new, separate cache, checks it is complete and
-// from this build, and only then marks it complete and removes older packs. Until then the earlier complete pack keeps working.
-const packInfo=n=>{const m=/^loreway-pack-(\d+)(?:-(\d+))?$/.exec(n);return m?{name:n,ver:+m[1],at:+(m[2]||0)}:null};
-async function packs(){const out=[];for(const n of await caches.keys()){const p=packInfo(n);if(!p)continue;p.ok=!!(await (await caches.open(n)).match('pack-ok'));out.push(p)}return out.sort((a,b)=>b.ver-a.ver||b.at-a.at)}
+const LW_PACK='loreway-pack-36',LW_VER=36,PACK_MB=85;
+// Offline pack (M01e). pack.json lists this build's files with the SHA-256 of each (tools/make_pack.py). A save downloads every
+// file from the network into its own new cache, checks each file's bytes against the list, and only then marks the pack complete
+// and removes older complete packs. Until then the earlier complete pack keeps working. Where the browser has cross-tab locks,
+// only one tab saves at a time; without them, a save never deletes another tab's unfinished pack or any newer pack.
+const packInfo=n=>{const m=/^loreway-pack-(\d+)(?:-(\d+)(?:-([0-9a-z]+))?)?$/.exec(n);return m?{name:n,ver:+m[1],at:+(m[2]||0),id:m[3]||''}:null};
+const packOrder=(a,b)=>a.ver-b.ver||a.at-b.at||(a.id>b.id?1:a.id<b.id?-1:0); // > 0: a is newer (same order as sw.js)
+async function packs(){const out=[];for(const n of await caches.keys()){const p=packInfo(n);if(!p)continue;p.ok=!!(await (await caches.open(n)).match('pack-ok'));out.push(p)}return out.sort((a,b)=>packOrder(b,a))}
 function swVersion(sw){return new Promise(res=>{if(!sw)return res(null);const ch=new MessageChannel(),t=setTimeout(()=>res(null),2000);ch.port1.onmessage=e=>{clearTimeout(t);res(e.data)};try{sw.postMessage('lw-version',[ch.port2])}catch(e){clearTimeout(t);res(null)}})}
 // Downloads pass through the worker in control, so that worker must be this build's (an older one would answer from the old pack).
 async function packWorker(){const reg=await navigator.serviceWorker.register('./sw.js');try{await reg.update()}catch(e){}
@@ -78,32 +81,50 @@ async function packWorker(){const reg=await navigator.serviceWorker.register('./
  for(let k=0;k<20;k++){const c=navigator.serviceWorker.controller;if(!c||await swVersion(c)===LW_PACK)return;await new Promise(r=>setTimeout(r,500))}
  throw Error('Loreway was updated in the background. Reload the page, then tap Save again.')}
 const getPack=async u=>{const res=await fetch(u,{cache:'reload',headers:{'x-loreway-pack':LW_PACK}});if(!res.ok)throw Error('DOWNLOAD');return res};
+const sha256=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const packId=()=>[...crypto.getRandomValues(new Uint8Array(5))].map(x=>x.toString(36)).join('');
 async function savePack(){
  let b=$('downloadPack'),msg=$('cacheMsg');
  if(location.protocol==='file:'){msg.textContent='This copy opens from files on your device, so it already works without internet. Saving an offline pack is for the web version of Loreway.';return}
- if(!window.caches||!navigator.serviceWorker){msg.textContent='Pack not confirmed. Offline storage unavailable in this browser.';return}
+ if(!window.caches||!navigator.serviceWorker||!window.crypto||!crypto.subtle){msg.textContent='Pack not confirmed. Offline storage unavailable in this browser.';return}
+ if(navigator.locks&&navigator.locks.request){ // one save at a time across this browser's tabs and windows
+  const done=await navigator.locks.request('loreway-pack-save',{ifAvailable:true},async lock=>{if(!lock)return false;await savePackNow(b,msg,true);return true});
+  if(!done)msg.textContent='Another Loreway tab or window is saving the pack right now. When it finishes, the pack works offline here too.';
+ }else await savePackNow(b,msg,false);
+}
+async function savePackNow(b,msg,locked){
  const before=await packs().catch(()=>[]),kept=()=>before.some(p=>p.ok)?' Your earlier saved pack still works offline.':'';
  if(!navigator.onLine){msg.textContent='You’re offline, so the pack can’t be saved or updated now.'+kept();return}
  b.disabled=true;let stage=null,stop=false; // stop: files still downloading after a failure are dropped, and can't overwrite the message
  try{
  if(before.some(p=>p.ok&&p.ver>LW_VER))throw Error('NEWER'); // an old open tab must not replace or delete a newer pack
  await packWorker();
- const urls=await (await getPack('pack.json')).json();
- stage=LW_PACK+'-'+Date.now();const c=await caches.open(stage);let n=0;
+ const man=await (await getPack('pack.json')).json();
+ if(!man||man.build!==LW_PACK||!man.files)throw Error('BUILD'); // the website has a different build than this page
+ const urls=Object.keys(man.files);
+ stage=LW_PACK+'-'+Date.now()+'-'+packId();const mine=packInfo(stage),c=await caches.open(stage);let n=0;
  for(let j=0;j<urls.length;j+=5){await Promise.all(urls.slice(j,j+5).map(async u=>{const res=await getPack(u);if(stop)return;
-  if(!['./','index.html'].includes(u)&&res.headers.get('content-type')?.includes('text/html'))throw Error('DOWNLOAD');
-  if(u==='field.js'&&!(await res.clone().text()).includes("'"+LW_PACK+"'"))throw Error('BUILD'); // the server has a different build than this page
-  if(stop)return;await c.put(u,res);n++;if(!stop)msg.textContent='Saving '+n+' / '+urls.length}))}
+  const buf=await res.arrayBuffer();if(await sha256(buf)!==man.files[u])throw Error('MISMATCH'); // every byte must be this build's
+  if(stop)return;await c.put(u,new Response(buf,{status:res.status,statusText:res.statusText,headers:res.headers}));n++;if(!stop)msg.textContent='Saving '+n+' / '+urls.length}))}
  for(const u of urls)if(!(await c.match(u)))throw Error('DOWNLOAD');
- await c.put('pack-ok',new Response(JSON.stringify({ver:LW_VER,files:urls.length,at:Date.now()})));
- for(const p of await packs())if(p.name!==stage&&p.ver<=LW_VER)await caches.delete(p.name); // retire older and unfinished packs, never a newer one
- stage=null;msg.textContent='Saved on this device. Open the main Loreway link in airplane mode to test before departure. External sites require internet.';
+ // Another tab may have finished a newer pack meanwhile: then this one isn't needed.
+ const newest=(await packs()).find(p=>p.ok);
+ if(newest&&packOrder(newest,mine)>0){await caches.delete(stage);stage=null;if(newest.ver>LW_VER)throw Error('NEWER');
+  msg.textContent='Saved on this device (another Loreway tab finished saving at the same time). Test it in airplane mode before departure.';return}
+ await c.put('pack-ok',new Response(JSON.stringify({build:LW_PACK,files:urls.length,at:mine.at})));
+ if(!(await caches.has(stage))||!(await (await caches.open(stage)).match('pack-ok')))throw Error('LOST'); // still there, under its name
+ stage=null; // committed: from here on, nothing deletes it
+ for(const p of await packs()){if(p.name===mine.name||packOrder(p,mine)>0)continue; // never this pack or a newer one
+  if(p.ok||(locked&&p.at))try{await caches.delete(p.name)}catch(e){}} // older complete packs; unfinished ones only while holding the lock
+ msg.textContent='Saved on this device. Open the main Loreway link in airplane mode to test before departure. External sites require internet.';
  }catch(e){
- stop=true;if(stage)try{await caches.delete(stage)}catch(x){} // the unfinished pack is removed; any earlier complete pack stays
+ stop=true;if(stage)try{await caches.delete(stage)}catch(x){} // only this save's own unfinished pack is removed
  const old=before.some(p=>p.ok),k=e&&e.message;
  const why=e&&e.name==='QuotaExceededError'?'Not enough free storage on this device. The pack needs about '+PACK_MB+' MB'+(old?' more while updating, because your saved pack is kept until the new one is complete':'')+'. Free up space, then tap Save again.'
   :k==='NEWER'?'A newer version of Loreway is saved on this device. Reload the page while online to use it.'
   :k==='BUILD'?'Loreway has been updated since this page was opened. Reload the page, then tap Save again.'
+  :k==='MISMATCH'?'Some downloaded files didn’t match this version of Loreway (the website may have been updated during the save, or a download was damaged). Reload the page, then tap Save again.'
+  :k==='LOST'?'The new pack was removed before it could be confirmed (perhaps by another tab or by clearing site data). Tap Save again.'
   :k==='DOWNLOAD'||e instanceof TypeError?'The download stopped before it finished. Check your connection, then tap Save again.':k;
  msg.textContent='Pack not confirmed. '+why+(k==='NEWER'?'':kept());
  }finally{b.disabled=false}

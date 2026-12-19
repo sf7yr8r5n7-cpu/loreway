@@ -160,8 +160,8 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
       return page.evaluate(() => (document.querySelector('meta[name=lw-build]') ? 'old html' : 'new html') + ' · ' + (window.__lwBuild === 'old' ? 'old app.js' : 'new app.js') + ' · ' + (window.PLACES || []).length + ' places').catch(() => 'did not open'); };
     const packNames = page => page.evaluate(async () => { const out = []; for (const n of await caches.keys()) if (/^loreway-pack-/.test(n)) out.push(n + ((await (await caches.open(n)).match('pack-ok')) ? '' : ' (unfinished)')); return out; });
     const DIR = BASE + '/dist/';
-    async function withOldPack() {
-      const o = await open(APP); const server = await fileHashes(o.page); // before any pack exists: straight from the server
+    async function withOldPack(init = null) {
+      const o = await open(APP, init ? { init } : {}); const server = await fileHashes(o.page); // before any pack exists: straight from the server
       const first = await savePackNow(o.page);
       if (!/^Saved/.test(first)) return { ...o, server, broken: 'first save failed: ' + first.slice(0, 60) };
       await makeOldPack(o.page);
@@ -224,6 +224,83 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
       const keys = await page.evaluate(async () => (await caches.keys()).filter(n => /^loreway-pack-/.test(n)));
       await ctx.close();
       return { ok: /^Pack not confirmed/.test(msg) && /Reload the page/.test(msg) && !keys.length && !errors.length, detail: `message "${msg.slice(0, 100)}"; packs: ${keys.join(', ') || 'none'}` };
+    });
+    // Review round 2 (Mike at cd5beed): saves in two tabs at once, and a website update during a save.
+    // packStubs: optionally hide cross-tab locks, hold one download until the test releases it, or change a download's bytes.
+    const packStubs = ({ noLocks = false } = {}) => `(() => { ${noLocks ? "try { Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true }); } catch (e) {}" : ''}
+      const f = window.fetch.bind(window);
+      window.fetch = async (u, o) => { const key = String(u);
+        if (window.__hold === key) { window.__hold = null; await new Promise(r => { window.__release = r; }); }
+        const res = await f(u, o); const alt = window.__alter && window.__alter[key]; if (!alt) return res;
+        const b = new Uint8Array(await res.arrayBuffer()); let x;
+        if (alt === 'flip') { x = b.slice(); x[x.length >> 1] ^= 1; } else { const t = new TextEncoder().encode(alt); x = new Uint8Array(b.length + t.length); x.set(b); x.set(t, b.length); }
+        return new Response(x, { status: res.status, statusText: res.statusText, headers: res.headers }); }; })()`;
+    const startHeld = async page => { await page.evaluate(() => { window.__hold = 'app.js'; go('trails'); }); await page.click('#downloadPack');
+      await page.waitForFunction(() => typeof window.__release === 'function', null, { timeout: 60000 }); };
+    const finish = async page => { await page.waitForFunction(() => /^(Saved|Pack not confirmed)/.test(document.getElementById('cacheMsg').textContent), null, { timeout: 240000 }); return page.textContent('#cacheMsg'); };
+    const secondTab = async o => { const p = await o.ctx.newPage(); p.on('pageerror', e => o.errors.push(e.message)); await p.goto(APP); await p.waitForTimeout(1200); return p; };
+    await test('M01e · saving in two tabs at once (no cross-tab lock): either finish order leaves one complete pack, never none, and both messages are honest', async () => {
+      const out = [];
+      for (const order of ['first-started finishes first', 'first-started finishes last']) {
+        const o = await withOldPack(packStubs({ noLocks: true })); if (o.broken) { await o.ctx.close(); return { ok: false, hardFail: true, detail: o.broken }; }
+        const A = o.page, B = await secondTab(o); const counts = [];
+        const complete = async () => (await packNames(B)).filter(n => !/unfinished/.test(n));
+        await startHeld(A);                                   // A starts first and waits on one file
+        let msgA, msgB;
+        if (order === 'first-started finishes first') {
+          await startHeld(B); counts.push((await complete()).length);
+          await A.evaluate(() => window.__release()); msgA = await finish(A); counts.push((await complete()).length);
+          await B.evaluate(() => window.__release()); msgB = await finish(B);
+        } else {
+          msgB = await savePackNow(B); counts.push((await complete()).length); // B runs start to finish while A waits
+          await A.evaluate(() => window.__release()); msgA = await finish(A);
+        }
+        const end = await packNames(B); counts.push(end.filter(n => !/unfinished/.test(n)).length);
+        await o.ctx.setOffline(true); const off = await whichBuild(B, APP);
+        await o.ctx.close();
+        const ok = /^Saved/.test(msgA) && /^Saved/.test(msgB) && counts.every(n => n >= 1) && end.length === 1 && !/unfinished|pack-1$/.test(end[0]) && off === 'new html · new app.js · 475 places' && !o.errors.length;
+        if (!ok) out.push(`${order}: A "${msgA.slice(0, 60)}", B "${msgB.slice(0, 60)}"; complete packs along the way ${counts.join(' → ')}; at the end ${end.join(', ') || 'none'}; offline: ${off}${o.errors.length ? '; error ' + o.errors[0] : ''}`);
+      }
+      return { ok: !out.length, detail: out.join(' | ') || 'both finish orders: the earlier pack is kept until a new one is complete, at least one complete pack at every step, exactly one at the end (the later-started save), it opens offline, and both tabs say Saved' };
+    });
+    await test('M01e · with a cross-tab lock, a second tab doesn\'t start a parallel save and says why', async () => {
+      const o = await withOldPack(packStubs()); if (o.broken) { await o.ctx.close(); return { ok: false, hardFail: true, detail: o.broken }; }
+      const A = o.page, B = await secondTab(o);
+      await startHeld(A);
+      await B.evaluate(() => go('trails')); await B.click('#downloadPack'); await B.waitForTimeout(800);
+      const msgB = await B.textContent('#cacheMsg'), mid = await packNames(B);
+      await A.evaluate(() => window.__release()); const msgA = await finish(A); const end = await packNames(B);
+      await o.ctx.close();
+      const ok = /Another Loreway tab or window is saving/.test(msgB) && mid.includes('loreway-pack-1') && /^Saved/.test(msgA) && end.length === 1 && !/unfinished|pack-1$/.test(end[0]) && !o.errors.length;
+      return { ok, detail: `second tab: "${msgB.slice(0, 70)}"; packs meanwhile: ${mid.join(', ')}; first tab: "${msgA.slice(0, 20)}"; at the end: ${end.join(', ')}` };
+    });
+    await test('M01e · a newer build\'s pack finishing while an older save runs is kept, and the older save says so', async () => {
+      const o = await withOldPack(packStubs({ noLocks: true })); if (o.broken) { await o.ctx.close(); return { ok: false, hardFail: true, detail: o.broken }; }
+      const A = o.page; await startHeld(A);
+      await A.evaluate(async () => { const a = await caches.open('loreway-pack-1'), b = await caches.open('loreway-pack-99-' + Date.now() + '-zz');
+        for (const req of await a.keys()) await b.put(req, await a.match(req)); }); // a newer build's complete pack appears meanwhile
+      await A.evaluate(() => window.__release()); const msg = await finish(A); const keys = await packNames(A);
+      await o.ctx.setOffline(true); const off = await whichBuild(A, APP);
+      await o.ctx.close();
+      const ok = /newer version of Loreway is saved/.test(msg) && keys.some(n => /^loreway-pack-99-\d+-zz$/.test(n)) && !keys.some(n => /unfinished/.test(n)) && /475 places$/.test(off) && !o.errors.length;
+      return { ok, detail: `older save: "${msg.slice(0, 80)}"; packs: ${keys.join(', ')}; offline: ${off}` };
+    });
+    await test('M01e · files that change during a save (newer build after field.js, or a damaged download) are rejected, the earlier pack stays, and a retry succeeds', async () => {
+      const o = await withOldPack(packStubs()); if (o.broken) { await o.ctx.close(); return { ok: false, hardFail: true, detail: o.broken }; }
+      const runs = [];
+      for (const alter of [{ 'modes.js': '\n;window.__lwBuild="newer";' }, { 'audio/voice-sample.mp3': 'flip' }]) {
+        await o.page.evaluate(a => { window.__alter = a; }, alter); const msg = await savePackNow(o.page);
+        runs.push({ what: Object.keys(alter)[0], msg, keys: await packNames(o.page) });
+        await o.page.evaluate(() => { window.__alter = null; });
+      }
+      await o.ctx.setOffline(true); const still = await whichBuild(o.page, APP); await o.ctx.setOffline(false); await o.page.goto(APP); await o.page.waitForTimeout(800);
+      const retry = await savePackNow(o.page);
+      await o.ctx.setOffline(true); const after = await whichBuild(o.page, APP), h = await fileHashes(o.page).catch(() => ({}));
+      await o.ctx.close();
+      const stale = PACK_KEYS.filter(k => h[k] !== o.server[k]);
+      const rejected = runs.every(r => /^Pack not confirmed/.test(r.msg) && /didn’t match this version/.test(r.msg) && /earlier saved pack still works offline/.test(r.msg) && r.keys.join() === 'loreway-pack-1');
+      const ok = rejected && still === 'old html · old app.js · 475 places' && /^Saved/.test(retry) && after === 'new html · new app.js · 475 places' && !stale.length && !o.errors.length;
+      return { ok, detail: runs.map(r => `${r.what}: "${r.msg.slice(0, 70)}…", packs ${r.keys.join(', ')}`).join('; ') + `; offline meanwhile: ${still}; retry: "${retry.slice(0, 18)}" → offline ${after}; stale files ${stale.join(', ') || 'none'}` };
     });
     await test('M01e · a full device gets a plain "not enough storage" message, and Save can be tried again', async () => {
       const { ctx, page, errors } = await open(APP, { init: () => { Cache.prototype.put = () => Promise.reject(new DOMException('The quota has been exceeded.', 'QuotaExceededError')); } });

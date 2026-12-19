@@ -1,9 +1,10 @@
-const CACHE='loreway-pack-35';
-// Packs are named loreway-pack-<version> (older builds) or loreway-pack-<version>-<saved-at>. A pack counts only once it is
+const CACHE='loreway-pack-36';
+// Packs are named loreway-pack-<version> (older builds) or loreway-pack-<version>-<saved-at>-<id>. A pack counts only once it is
 // complete ('pack-ok' is written last). The newest complete pack is served, so a pack saved by an earlier version keeps the
 // app working offline until a new one is complete. Unfinished packs are never served.
-const packInfo=n=>{const m=/^loreway-pack-(\d+)(?:-(\d+))?$/.exec(n);return m?{name:n,ver:+m[1],at:+(m[2]||0)}:null};
-async function packCache(){const list=(await caches.keys()).map(packInfo).filter(Boolean).sort((a,b)=>b.ver-a.ver||b.at-a.at);
+const packInfo=n=>{const m=/^loreway-pack-(\d+)(?:-(\d+)(?:-([0-9a-z]+))?)?$/.exec(n);return m?{name:n,ver:+m[1],at:+(m[2]||0),id:m[3]||''}:null};
+const packOrder=(a,b)=>a.ver-b.ver||a.at-b.at||(a.id>b.id?1:a.id<b.id?-1:0); // > 0: a is newer
+async function packCache(){const list=(await caches.keys()).map(packInfo).filter(Boolean).sort((a,b)=>packOrder(b,a));
  for(const p of list){const c=await caches.open(p.name);if(await c.match('pack-ok'))return c}return null}
 // The page asks which build is in control before saving (field.js packWorker), so a download is never answered by an older worker.
 self.addEventListener('message',e=>{if(e.data==='lw-version'&&e.ports&&e.ports[0])e.ports[0].postMessage(CACHE)});

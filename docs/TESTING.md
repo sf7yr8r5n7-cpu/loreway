@@ -33,6 +33,8 @@ Use `--chrome /path/to/chrome` or `CHROME_PATH` if Chrome is not in a standard l
 
 Results are **PASS**, **FAIL** or **KNOWN**. KNOWN marks a documented defect owned by a later milestone (see `docs/BASELINE.md`); it is printed but does not fail the run. When a milestone fixes one, flip its test from known to required in `tests/smoke.js`. The script also lists every third-party host the app contacted during the run.
 
+Offline pack manifest: after changing files in `dist/`, run `python3 tools/make_pack.py` (standard library only) to refresh `dist/pack.json`; the data check fails if it's stale.
+
 ## Continuous checks
 
 `.github/workflows/checks.yml` runs the data check and both smoke tests on every pull request and every push to `main`. They run as two parallel jobs: “data + smoke (file://)” and “smoke (localhost + offline pack)”, each with a 30-minute limit. A red check means an unexpected FAIL; KNOWN issues do not fail it. Results are under the pull request's **Checks** tab.
