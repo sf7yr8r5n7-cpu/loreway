@@ -583,6 +583,344 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errors.length && !/36\.752|119\.773/.test(r.hash + r.saved), detail: `address bar now "${r.hash.slice(0, 48)}"; saved "${r.saved}"` };
   });
 
+  // ---- M01d · GPS and playback session reliability (issue #4) ----
+  // fakeGeo replaces navigator.geolocation: tests send fixes and errors by hand. late() replays every callback the page ever
+  // registered, including watches it already cleared, the way a fix that was already queued can still arrive after Stop.
+  const fakeGeo = () => { const live = new Map(), ever = []; let n = 0;
+    const pending = [];
+    const g = { watchPosition(ok, err, o) { const id = ++n; live.set(id, { ok, err, o }); ever.push({ ok, err }); return id; }, clearWatch(id) { live.delete(id); }, getCurrentPosition(ok, err) { pending.push({ ok, err }); } };
+    try { Object.defineProperty(navigator, 'geolocation', { value: g, configurable: true }); } catch (e) {}
+    const pos = (lat, lon, acc, age) => ({ coords: { latitude: lat, longitude: lon, accuracy: acc, altitude: null, heading: null, speed: null }, timestamp: Date.now() - age });
+    window.__geo = { live, ever,
+      fix(lat, lon, acc = 15, age = 0) { for (const w of [...live.values()]) w.ok(pos(lat, lon, acc, age)); },
+      fail(code) { for (const w of [...live.values()]) w.err && w.err({ code, message: 'test', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }); },
+      late(lat, lon) { for (const w of ever) w.ok(pos(lat, lon, 15, 0)); for (const w of ever) w.err && w.err({ code: 3, message: 'late' }); },
+      pending, answer(lat, lon) { for (const r of pending.splice(0)) r.ok(pos(lat, lon, 20, 0)); }, refuse(code) { for (const r of pending.splice(0)) r.err && r.err({ code, message: 'test' }); } }; };
+  // playStub: speech and recorded audio both simulated. Records each spoken text, counts overlaps (anything starting while
+  // something else is audible), and can make every utterance fail. dur = how long one sentence "speaks", in ms.
+  const playStub = (voices, { fail = false, dur = 300 } = {}) => `(() => { const V = ${JSON.stringify(voices)}; const S = window.speechSynthesis; if (!S) return;
+    window.__spk = []; window.__spkV = []; window.__cancel = 0; window.__cur = null; window.__overlap = 0; window.__aud = new Set(); window.__plays = 0; S.getVoices = () => V;
+    const busy = me => !!window.__cur || [...window.__aud].some(a => a !== me);
+    window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; this.voice = null; this.lang = ''; this.rate = 1; this.pitch = 1; } };
+    Object.defineProperty(S, 'speaking', { get: () => !!window.__cur, configurable: true }); Object.defineProperty(S, 'pending', { get: () => false, configurable: true }); Object.defineProperty(S, 'paused', { get: () => false, configurable: true });
+    S.speak = u => { window.__spk.push(u.text); window.__spkV.push(u.voice ? u.voice.voiceURI : null); if (busy(null)) window.__overlap++;
+      if (${fail}) { setTimeout(() => u.onerror && u.onerror({ error: 'synthesis-failed', utterance: u }), 10); return; }
+      window.__cur = u; setTimeout(() => u.onstart && u.onstart(), 10); setTimeout(() => { if (window.__cur === u) { window.__cur = null; u.onend && u.onend(); } }, ${dur}); };
+    S.cancel = () => { window.__cancel++; window.__cur = null; }; S.pause = () => {}; S.resume = () => {};
+    const P = HTMLMediaElement.prototype;
+    P.play = function () { window.__plays++; if (busy(this)) window.__overlap++; window.__aud.add(this); const a = this; clearTimeout(a.__t);
+      a.__t = setTimeout(() => { if (window.__aud.delete(a)) { Object.defineProperty(a, 'ended', { value: true, configurable: true }); a.onended && a.onended(); } }, 600); return Promise.resolve(); };
+    P.pause = function () { window.__aud.delete(this); clearTimeout(this.__t); };
+    Object.defineProperty(P, 'paused', { get() { return !window.__aud.has(this); }, configurable: true }); })()`;
+  const inits = (...fs) => fs.map(f => typeof f === 'function' ? `(${f})()` : f).join(';');
+  const noGeo = () => { try { Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true }); } catch (e) {} };
+  const openPlay = (opts = {}, url = APP) => open(url, { init: inits(opts.geo === false ? noGeo : fakeGeo, playStub(opts.voices || LOCAL, opts)) }).then(async o => { await o.page.evaluate(() => loadVoices()); return o; });
+  const txt = (page, id) => page.evaluate(i => (document.getElementById(i) || {}).textContent || '', id);
+  const audible = page => page.evaluate(() => !!window.__cur || window.__aud.size > 0);
+  // Road trip LA → New York. run: 'gps' | 'sim'. Returns the first stops' positions.
+  async function routeTrip(page, { role = 'Passenger', run = 'gps' } = {}) {
+    const stops = await page.evaluate(() => { go('route'); const t = window.routePlan('lax', 'nyc', 50, ''); return t.list.slice(0, 4).map(s => ({ lat: s.row[3], lon: s.row[4], name: s.row[1] })); });
+    await page.waitForTimeout(300); await page.click(`[data-rtrole=${role}]`); await page.selectOption('#rtRun', run); await page.click('#rtStart'); await page.waitForTimeout(200);
+    return stops;
+  }
+  async function followDrive(page) { await page.evaluate(() => go('route')); await page.waitForTimeout(300); await page.click('#rtFollow'); await page.waitForTimeout(150); } // starts in Driver mode
+  async function tourStart(page, { role = 'Passenger', run = 'gps' } = {}) {
+    await page.evaluate(() => setupTour()); await page.waitForTimeout(200); await page.click(`[data-role=${role}]`); await page.selectOption('#runMode', run); await page.click('#begin'); await page.waitForTimeout(200);
+    return page.evaluate(() => stories.slice(0, 3).map(s => ({ lat: s.lat, lon: s.lon })));
+  }
+  async function trailStart(page) {
+    await page.evaluate(() => { go('trails'); trailRender(); }); await page.waitForTimeout(200);
+    const ids = await page.evaluate(() => [...document.querySelectorAll('#walkList [data-hear]')].map(b => +b.dataset.hear));
+    await page.click('#hikeGPS'); await page.waitForTimeout(100);
+    return page.evaluate(ids => ids.map(i => ({ lat: paths[i][1], lon: paths[i][2], name: paths[i][0] })), ids);
+  }
+  const live = page => page.evaluate(() => window.__geo.live.size);
+
+  await test('M01d · road trip GPS ignores inaccurate and out-of-date location fixes', async () => {
+    const { ctx, page, errors } = await openPlay();
+    const s = await routeTrip(page);
+    await page.evaluate(p => window.__geo.fix(p.lat, p.lon, 5000), s[0]); await page.waitForTimeout(150);
+    const coarse = { spk: await page.evaluate(() => window.__spk.length), status: await txt(page, 'rtStatus') };
+    await page.evaluate(p => window.__geo.fix(p.lat, p.lon, 15, 10 * 60 * 1000), s[0]); await page.waitForTimeout(150);
+    const old = { spk: await page.evaluate(() => window.__spk.length), status: await txt(page, 'rtStatus') };
+    await page.evaluate(p => window.__geo.fix(p.lat, p.lon, 15), s[0]); await page.waitForTimeout(150);
+    const good = await page.evaluate(() => window.__spk.length);
+    await ctx.close();
+    return { ok: !errors.length && coarse.spk === 0 && /accurate/i.test(coarse.status) && old.spk === 0 && /accurate|fresh/i.test(old.status) && good > 0,
+      detail: `5 km-accuracy fix → ${coarse.spk} spoken ("${coarse.status.slice(0, 50)}"); 10-minute-old fix → ${old.spk} ("${old.status.slice(0, 50)}"); good fix → ${good} spoken${errors.length ? '; errors: ' + errors[0] : ''}` };
+  });
+  await test('M01d · road trip GPS: pause is respected (new fixes don\'t restart the story) and ▶ continues from the paused sentence', async () => {
+    const { ctx, page, errors } = await openPlay();
+    const s = await routeTrip(page);
+    await page.evaluate(p => window.__geo.fix(p.lat, p.lon), s[0]); await page.waitForTimeout(1800);
+    await page.click('#rtPlay'); await page.waitForTimeout(100);
+    const paused = await page.evaluate(() => ({ n: window.__spk.length, last: window.__spk[window.__spk.length - 1], first: window.__spk[0], said: window.__spk.slice() }));
+    for (let k = 0; k < 3; k++) { await page.evaluate(p => window.__geo.fix(p.lat, p.lon), s[0]); await page.waitForTimeout(300); }
+    const held = { n: await page.evaluate(() => window.__spk.length), on: await audible(page), status: await txt(page, 'rtStatus') };
+    await page.click('#rtPlay'); await page.waitForTimeout(100);
+    const resumed = await page.evaluate(n => window.__spk[n], held.n);
+    const overlap = await page.evaluate(() => window.__overlap);
+    await ctx.close();
+    return { ok: !errors.length && paused.n > 1 && held.n === paused.n && !held.on && /paused/i.test(held.status) && (resumed === paused.last || (resumed && !paused.said.includes(resumed))) && resumed !== paused.first && !overlap, // the paused sentence, or the next one if paused between two
+      detail: `paused after ${paused.n} sentences; 3 more fixes at the stop → ${held.n - paused.n} spoken, status "${held.status.slice(0, 40)}"; ▶ resumed with ${resumed === paused.last ? 'the paused sentence' : resumed && !paused.said.includes(resumed) ? 'the next sentence' : JSON.stringify(String(resumed).slice(0, 30))}; overlaps ${overlap}` };
+  });
+  await test('M01d · road trip GPS: a stop whose voice fails is not retried on every fix', async () => {
+    const { ctx, page, errors } = await openPlay({ fail: true });
+    const s = await routeTrip(page);
+    await page.evaluate(p => window.__geo.fix(p.lat, p.lon), s[0]); await page.waitForTimeout(200);
+    const once = await page.evaluate(() => window.__spk.length);
+    for (let k = 0; k < 4; k++) { await page.evaluate(p => window.__geo.fix(p.lat, p.lon), s[0]); await page.waitForTimeout(150); }
+    const after = await page.evaluate(() => window.__spk.length);
+    await ctx.close();
+    return { ok: !errors.length && once === 1 && after === once, detail: `first fix: ${once} attempt; 4 more fixes at the same stop: ${after - once} more attempts` };
+  });
+  await test('M01d · a simulated drive keeps going after pause and resume', async () => {
+    const { ctx, page, errors } = await openPlay({ dur: 20 });
+    await routeTrip(page, { run: 'sim' }); await page.waitForTimeout(700);
+    await page.click('#rtPlay'); await page.waitForTimeout(300); await page.click('#rtPlay');
+    let no = '';
+    for (let k = 0; k < 40 && !/^STOP 2 /.test(no); k++) { await page.waitForTimeout(500); no = await txt(page, 'rtNo'); }
+    const mode = await txt(page, 'rtMode');
+    await ctx.close();
+    return { ok: !errors.length && /^STOP 2 /.test(no), detail: `after pause and ▶: now "${no.slice(0, 30)}"; label "${mode}"` };
+  });
+  await test('M01d · live GPS and simulated sessions are clearly labelled (road trip, follow, California tour, trail)', async () => {
+    const got = {};
+    { const { ctx, page } = await openPlay(); await routeTrip(page, { run: 'gps' }); got.gps = await txt(page, 'rtMode'); await page.click('#rtEnd');
+      await page.selectOption('#rtRun', 'sim'); await page.click('#rtStart'); got.sim = await txt(page, 'rtMode'); await page.click('#rtEnd');
+      await page.click('#rtList li:first-child button'); got.preview = await txt(page, 'rtMode'); await page.click('#rtEnd'); await ctx.close(); }
+    { const { ctx, page } = await openPlay(); await followDrive(page); got.follow = await txt(page, 'rtMode'); await ctx.close(); }
+    { const { ctx, page } = await openPlay(); await tourStart(page, { run: 'gps' }); got.tourGps = await txt(page, 'sessionMode'); await page.click('#endTour');
+      await tourStart(page, { run: 'sim' }); got.tourSim = await txt(page, 'sessionMode'); await ctx.close(); }
+    { const { ctx, page } = await openPlay(); const p = await trailStart(page); await page.evaluate(q => window.__geo.fix(q.lat, q.lon), p[0]); await page.waitForTimeout(100); got.trail = await txt(page, 'hikeMessage'); await ctx.close(); }
+    const ok = /live gps/i.test(got.gps) && /simulat/i.test(got.sim) && /not using your location/i.test(got.sim) && /preview/i.test(got.preview) && /not using your location/i.test(got.preview)
+      && /live gps/i.test(got.follow) && /live gps/i.test(got.tourGps) && /simulat/i.test(got.tourSim) && /live gps/i.test(got.trail);
+    return { ok, detail: Object.entries(got).map(([k, v]) => `${k} "${v.slice(0, 44)}"`).join('; ') };
+  });
+  await test('M01d · location permission denied: every GPS player says how to fix it and stops watching', async () => {
+    const out = [];
+    for (const [label, start, statusId] of [
+      ['California tour', p => tourStart(p), 'gpsStatus'], ['road trip GPS', p => routeTrip(p), 'rtStatus'],
+      ['follow my drive', p => followDrive(p), 'rtStatus'], ['trail GPS', p => trailStart(p), 'hikeMessage']]) {
+      const { ctx, page, errors } = await openPlay();
+      await start(page); const before = await live(page);
+      await page.evaluate(() => window.__geo.fail(1)); await page.waitForTimeout(150);
+      const r = { before, after: await live(page), status: await txt(page, statusId), errors };
+      if (r.before !== 1 || r.after !== 0 || !/permission/i.test(r.status) || !/settings/i.test(r.status) || errors.length) out.push(`${label}: watches ${r.before} → ${r.after}, message "${r.status.slice(0, 60)}"${errors.length ? ', error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || 'California tour, road trip GPS, follow my drive and trail GPS: watch removed; message names location permission and browser settings' };
+  });
+  await test('M01d · a short GPS dropout (timeout or no signal) doesn\'t switch GPS off', async () => {
+    const out = [];
+    for (const [label, start, statusId] of [
+      ['California tour', p => tourStart(p), 'gpsStatus'], ['road trip GPS', p => routeTrip(p), 'rtStatus'], ['trail GPS', p => trailStart(p), 'hikeMessage']]) {
+      const { ctx, page, errors } = await openPlay();
+      const stops = await start(page);
+      await page.evaluate(() => { window.__geo.fail(3); window.__geo.fail(2); }); await page.waitForTimeout(100);
+      const mid = { live: await live(page), status: await txt(page, statusId) };
+      await page.evaluate(q => window.__geo.fix(q.lat, q.lon), stops[0]); await page.waitForTimeout(300);
+      const played = await page.evaluate(() => window.__spk.length + window.__plays);
+      if (mid.live !== 1 || !/searching/i.test(mid.status) || !played || errors.length) out.push(`${label}: watches after dropout ${mid.live}, message "${mid.status.slice(0, 50)}", story played after signal returned: ${!!played}${errors.length ? ', error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || 'California tour, road trip GPS and trail GPS keep watching, say "Searching for GPS signal", and play when a fix returns' };
+  });
+  await test('M01d · after End: no location watch, nothing more plays, and late location callbacks do nothing', async () => {
+    const out = [];
+    const sessions = [
+      ['California tour GPS', async p => { const s = await tourStart(p); await p.evaluate(q => window.__geo.fix(q.lat, q.lon), s[0]); return s[0]; }, p => p.click('#endTour'), 'gpsStatus'],
+      ['California tour simulated', async p => (await tourStart(p, { run: 'sim' }))[1], p => p.click('#endTour'), 'gpsStatus'],
+      ['road trip GPS', async p => { const s = await routeTrip(p); await p.evaluate(q => window.__geo.fix(q.lat, q.lon), s[0]); return s[1]; }, p => p.click('#rtEnd'), 'rtStatus'],
+      ['road trip simulated', async p => (await routeTrip(p, { run: 'sim' }))[1], p => p.click('#rtEnd'), 'rtStatus'],
+      ['follow my drive', async p => { await followDrive(p); const q = await p.evaluate(() => { const r = window.PLACES.find(r => r[2] === 'CA'); return { lat: r[3], lon: r[4] }; }); await p.evaluate(q => window.__geo.fix(q.lat, q.lon), q); return q; }, p => p.click('#rtEnd'), 'rtStatus'],
+      ['trail GPS', async p => { const s = await trailStart(p); await p.evaluate(q => window.__geo.fix(q.lat, q.lon), s[0]); return s[1]; }, p => p.click('#hikeGPS'), 'hikeMessage']];
+    for (const [label, start, end, statusId] of sessions) {
+      const { ctx, page, errors } = await openPlay();
+      const near = await start(page); await page.waitForTimeout(400);
+      const playing = await page.evaluate(() => window.__spk.length + window.__plays > 0); // playback had started
+      await end(page); await page.waitForTimeout(100);
+      const at = await page.evaluate(() => ({ n: window.__spk.length + window.__plays }));
+      const status = await txt(page, statusId);
+      await page.evaluate(q => window.__geo.late(q.lat, q.lon), near); await page.waitForTimeout(3500);
+      const r = await page.evaluate(() => ({ n: window.__spk.length + window.__plays, live: window.__geo.live.size, on: !!window.__cur || window.__aud.size > 0, overlap: window.__overlap }));
+      const status2 = await txt(page, statusId);
+      if (!playing || r.live || r.n !== at.n || r.on || r.overlap || status2 !== status || errors.length)
+        out.push(`${label}: was playing ${playing}; watches ${r.live}; ${r.n - at.n} started after End; still audible ${r.on}; status "${status.slice(0, 30)}" → "${status2.slice(0, 30)}"${errors.length ? '; error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || sessions.map(s => s[0]).join(', ') + ': 0 watches, nothing new for 3.5 s, late callbacks ignored, no errors' };
+  });
+  await test('M01d · only one narration at a time, switching between every player', async () => {
+    const { ctx, page, errors } = await openPlay({}, APP + '?place=57');
+    const steps = [];
+    const snap = async label => steps.push({ label, ...(await page.evaluate(() => ({ overlap: window.__overlap, us: (document.querySelector('.usListen') || {}).textContent || '', rt: document.getElementById('rtPlay').textContent, walk: document.getElementById('walkPause').hidden }))) });
+    await page.click('#usList details[open] .usListen'); await page.waitForTimeout(400); await snap('US Listen');
+    await page.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, ''); }); await page.waitForTimeout(300); await page.click('[data-rtrole=Passenger]'); await page.click('#rtList li:first-child button'); await page.click('#rtPlay'); await page.waitForTimeout(400); await snap('road trip');
+    await page.evaluate(() => { go('trails'); trailRender(); }); await page.waitForTimeout(150); await page.click('#walkList [data-hear]'); await page.waitForTimeout(200); await snap('trail Listen');
+    await page.evaluate(() => go('america')); await page.waitForTimeout(400); await page.click('#usList details[open] .usListen'); await page.waitForTimeout(300); await snap('US Listen again');
+    await tourStart(page, { run: 'sim' }); await page.waitForTimeout(400); await snap('California tour');
+    await page.click('#endTour'); await page.waitForTimeout(100);
+    const s = await routeTrip(page); await page.evaluate(q => { window.__geo.fix(q[0].lat, q[0].lon); window.__geo.fix(q[1].lat, q[1].lon); }, s); await page.waitForTimeout(800); await snap('two road-trip stops in range');
+    const t = await tourStart(page); await page.evaluate(q => { window.__geo.fix(q[0].lat, q[0].lon); window.__geo.fix(q[1].lat, q[1].lon); }, t); await page.waitForTimeout(800); await snap('two tour chapters in range');
+    await ctx.close();
+    const last = steps[steps.length - 1];
+    const bad = steps.filter(x => x.overlap) ;
+    const usReset = steps[1].us === '▶ Listen', rtReset = steps[2].rt === '▶', walkReset = steps[3].walk;
+    return { ok: !errors.length && !last.overlap && usReset && rtReset && walkReset,
+      detail: `overlaps ${last.overlap}${bad.length ? ' (first at ' + bad[0].label + ')' : ''}; previous player reset: US ${usReset}, road trip ${rtReset}, trail ${walkReset}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M01d · audio-only roles hide photos, story text and trivia while moving (drive, train, hike, bike, California tour)', async () => {
+    const out = [];
+    for (const [label, start] of [['drive', p => routeTrip(p, { role: 'Driver', run: 'sim' })],
+      ...[['train', 'zephyr'], ['hike', 'jmt'], ['bike', 'pacificbike']].map(([k, id]) => [k, async p => { await p.evaluate(([k, id]) => window.lwTrip(k, id), [k, id]); await p.waitForTimeout(400); await p.click('[data-rtrole=Driver]'); await p.click('#rtStart'); await p.waitForTimeout(200); }])]) {
+      const { ctx, page, errors } = await openPlay();
+      await start(page);
+      const r = await page.evaluate(() => ({ cls: document.body.classList.contains('rtDriver'), shown: ['rtText', 'rtQuiz', 'rtImg', 'rtRefs'].filter(id => { const e = document.getElementById(id); return e && e.offsetParent !== null && e.getBoundingClientRect().height > 0; }), big: document.getElementById('rtPlay').getBoundingClientRect().width }));
+      if (!r.cls || r.shown.length || r.big < 90 || errors.length) out.push(`${label}: audio-only ${r.cls}, visible ${r.shown.join(',') || 'none'}, play button ${Math.round(r.big)} px`);
+      await ctx.close();
+    }
+    for (const role of ['Driver', 'Cycling']) {
+      const { ctx, page } = await openPlay(); await tourStart(page, { role, run: 'sim' });
+      const r = await page.evaluate(() => ({ safety: document.body.classList.contains('safety'), visuals: !!document.getElementById('visuals').offsetParent }));
+      if (!r.safety || r.visuals) out.push(`California tour ${role}: safety ${r.safety}, visuals shown ${r.visuals}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || 'drive, train, hike, bike (audio-only role) and California tour Driver/Cycling: no photos, text or trivia; big play button' };
+  });
+  await test('M01d · coming back after the page was in the background says GPS was paused', async () => {
+    const { ctx, page, errors } = await openPlay();
+    const s = await routeTrip(page);
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForTimeout(3300);
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForTimeout(100);
+    const msg = await txt(page, 'toast');
+    await ctx.close();
+    return { ok: !errors.length && /background|screen/i.test(msg) && /paus/i.test(msg) && s.length > 0, detail: `message on return: "${msg.slice(0, 90)}"` };
+  });
+
+  // ---- M01d review round 1 (Mike, PR #15 at fa0ae7c) ----
+  const driverScreen = page => page.evaluate(() => ({ cls: document.body.classList.contains('rtDriver'), shown: ['rtText', 'rtQuiz', 'rtImg', 'rtRefs', 'rtStopNav'].filter(id => { const e = document.getElementById(id); return e && e.offsetParent !== null && e.getBoundingClientRect().height > 0; }), big: Math.round(document.getElementById('rtPlay').getBoundingClientRect().width), mode: document.getElementById('rtMode').textContent, title: document.getElementById('rtTitle').textContent }));
+  await test('M01d · Follow my drive always starts in Driver mode: no photos, text or trivia, big buttons (after a Passenger trip, and fresh)', async () => {
+    const out = [];
+    for (const label of ['after a Passenger trip', 'fresh']) {
+      const { ctx, page, errors } = await openPlay();
+      if (label !== 'fresh') { await page.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, ''); }); await page.waitForTimeout(300); await page.click('[data-rtrole=Passenger]'); await page.click('#rtList li:first-child button'); await page.waitForTimeout(200); await page.click('#rtEnd'); await page.waitForTimeout(100); }
+      else { await page.evaluate(() => go('route')); await page.waitForTimeout(300); }
+      await page.click('#rtFollow'); await page.waitForTimeout(100);
+      const q = await page.evaluate(() => { const r = window.PLACES.find(r => r[2] === 'CA'); return { lat: r[3], lon: r[4] }; });
+      await page.evaluate(q => window.__geo.fix(q.lat, q.lon), q); await page.waitForTimeout(400);
+      const r = await driverScreen(page);
+      if (!r.cls || r.shown.length || r.big < 90 || !r.title || errors.length) out.push(`${label}: Driver screen ${r.cls}, visible ${r.shown.join(',') || 'none'}, play button ${r.big} px, story "${r.title}"${errors.length ? ', error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || 'after a Passenger trip and fresh: a story near you plays in Driver mode, photos, text, trivia and directions hidden, play button ≥ 90 px' };
+  });
+  await test('M01d · a late "Use my location" answer never overwrites a newer start, link or planner (success and error)', async () => {
+    const out = [];
+    const state = page => page.evaluate(() => ({ from: document.getElementById('rtFromQ').value, to: document.getElementById('rtToQ').value, hash: location.hash, saved: localStorage.getItem('lorewayRoute') || '', msg: document.getElementById('rtLinkMsg').textContent,
+      result: !document.getElementById('rtResult').hidden, player: !document.getElementById('rtPlayer').hidden, summary: document.getElementById('rtSummary').textContent }));
+    const cases = [
+      ['typed a different start', p => p.evaluate(() => window.routePlan('lax', 'nyc', 50, ''))],
+      ['opened a valid link', p => p.evaluate(() => { location.hash = '#route=lax~nyc~50~'; })],
+      ['opened a broken link', p => p.evaluate(() => { location.hash = '#route=constructor~nyc~50'; })],
+      ['left and reopened the planner', p => p.evaluate(() => { go('home'); go('route'); })],
+      ['swapped start and destination', async p => { await p.fill('#rtToQ', 'Chicago'); await p.press('#rtToQ', 'Enter'); await p.waitForTimeout(200); await p.click('#rtSwap'); }]];
+    for (const [label, act] of cases) for (const outcome of ['success', 'error']) {
+      const { ctx, page, errors } = await openPlay();
+      await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+      await page.click('#rtHere'); const asked = await page.evaluate(() => window.__geo.pending.length);
+      await act(page); await page.waitForTimeout(500);
+      const before = await state(page);
+      await page.evaluate(() => { document.getElementById('toast').textContent = ''; });
+      await page.evaluate(o => o === 'success' ? window.__geo.answer(36.17, -115.14) : window.__geo.refuse(2), outcome); await page.waitForTimeout(400);
+      const after = await state(page);
+      const extra = await page.evaluate(() => ({ btn: document.getElementById('rtHere').textContent, off: document.getElementById('rtHere').disabled, toast: document.getElementById('toast').textContent }));
+      const changed = Object.keys(before).filter(k => before[k] !== after[k]);
+      if (asked !== 1 || changed.length || extra.off || !/Use my location/.test(extra.btn) || /find your location|turned off/i.test(extra.toast) || errors.length)
+        out.push(`${label} (${outcome}): changed ${changed.map(k => `${k} ${JSON.stringify(String(before[k]).slice(0, 20))}→${JSON.stringify(String(after[k]).slice(0, 20))}`).join(', ') || 'nothing'}; button "${extra.btn}"${extra.off ? ' (disabled)' : ''}${extra.toast ? '; message "' + extra.toast.slice(0, 30) + '"' : ''}${errors.length ? '; error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    // control: the request still counts after only choosing a destination, and the device position stays out of the link and storage
+    const { ctx, page, errors } = await openPlay();
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300); await page.click('#rtHere');
+    await page.fill('#rtToQ', 'Chicago'); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(300);
+    await page.evaluate(() => window.__geo.answer(36.17, -115.14)); await page.waitForTimeout(500);
+    const ctl = await state(page);
+    await ctx.close();
+    const ctlOk = /^📍 My location/.test(ctl.from) && ctl.result && /^#route=here~/.test(ctl.hash) && !/36\.17|115\.14/.test(ctl.hash + ctl.saved) && !errors.length;
+    if (!ctlOk) out.push(`control (destination chosen, then location arrives): start "${ctl.from}", result shown ${ctl.result}, link "${ctl.hash.slice(0, 30)}"${errors.length ? ', error ' + errors[0] : ''}`);
+    return { ok: !out.length, detail: out.join(' | ') || `${cases.length} cases × success/error: start, destination, link, saved trip, message, result, player and summary unchanged, button restored, no message; control: after choosing only a destination the answer still plans "${ctl.summary.slice(0, 40)}…" from "here", no position in link or storage` };
+  });
+  await test('M01d · California tour: pausing between sentences holds (no restart, GPS waits) and ▶ continues with the next sentence', async () => {
+    const { ctx, page, errors } = await openPlay();
+    const t = await tourStart(page);
+    await page.evaluate(q => window.__geo.fix(q.lat, q.lon), t[0]);
+    await page.waitForFunction(() => window.__spk.length >= 2 && !window.__cur, null, { timeout: 8000, polling: 10 });
+    await page.click('#play');
+    const said = await page.evaluate(() => window.__spk.slice());
+    for (let k = 0; k < 4; k++) { await page.evaluate(q => { window.__geo.fix(q[0].lat, q[0].lon); window.__geo.fix(q[1].lat, q[1].lon); }, t); await page.waitForTimeout(900); } // 3.6 s: past the 3.2 s voice-start check
+    const held = await page.evaluate(() => ({ n: window.__spk.length, on: !!window.__cur || window.__aud.size > 0, plays: window.__plays, status: document.getElementById('status').textContent, btn: document.getElementById('play').textContent }));
+    await page.click('#play'); await page.waitForTimeout(150);
+    const resumed = await page.evaluate(n => window.__spk[n], said.length);
+    const overlap = await page.evaluate(() => window.__overlap);
+    await ctx.close();
+    const ok = !errors.length && said.length >= 2 && held.n === said.length && !held.on && !held.plays && /paused/i.test(held.status) && held.btn === '▶' && resumed && !said.includes(resumed) && !overlap;
+    return { ok, detail: `paused in the gap after ${said.length} sentences; during 3.6 s of GPS fixes: ${held.n - said.length} spoken, recordings ${held.plays}, status "${held.status}"; ▶ resumed with ${!resumed ? 'nothing' : said.includes(resumed) ? (resumed === said[0] ? 'the chapter start (restart)' : 'a repeated sentence') : 'the next sentence'}; overlaps ${overlap}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M01d · California tour recorded audio (no device voice) still pauses and resumes', async () => {
+    const { ctx, page, errors } = await openPlay({ voices: [] });
+    await tourStart(page, { run: 'sim' }); await page.waitForTimeout(300);
+    const a = await page.evaluate(() => ({ plays: window.__plays, on: window.__aud.size, src: document.getElementById('localTrack').currentSrc || document.getElementById('localTrack').src }));
+    await page.click('#play'); await page.waitForTimeout(150);
+    const p = await page.evaluate(() => ({ on: window.__aud.size, status: document.getElementById('status').textContent }));
+    await page.click('#play'); await page.waitForTimeout(150);
+    const b = await page.evaluate(() => ({ plays: window.__plays, on: window.__aud.size, spk: window.__spk.length, src: document.getElementById('localTrack').currentSrc || document.getElementById('localTrack').src }));
+    await ctx.close();
+    return { ok: !errors.length && a.plays === 1 && a.on === 1 && p.on === 0 && /paused/i.test(p.status) && b.on === 1 && b.plays === 2 && b.src === a.src && !b.spk,
+      detail: `recording playing ${a.on === 1}; pause → playing ${p.on === 1}, status "${p.status}"; ▶ → playing ${b.on === 1}, same file ${b.src === a.src}, voice used ${b.spk}` };
+  });
+  await test('M01d · without location support: Follow says unavailable (not live), and a GPS trip falls back to a labelled simulated drive that keeps playing', async () => {
+    const { ctx, page, errors } = await openPlay({ geo: false });
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300); await page.click('#rtFollow'); await page.waitForTimeout(150);
+    const f = { mode: await txt(page, 'rtMode'), status: await txt(page, 'rtStatus') };
+    await page.click('#rtEnd'); await page.waitForTimeout(100);
+    await routeTrip(page, { run: 'gps' }); await page.waitForTimeout(300);
+    const g = await page.evaluate(() => ({ mode: document.getElementById('rtMode').textContent, status: document.getElementById('rtStatus').textContent, btn: document.getElementById('rtPlay').textContent, spk: window.__spk.length }));
+    await ctx.close();
+    const ok = !errors.length && !/live/i.test(f.mode) && /unavailable/i.test(f.mode) && /isn.t available/i.test(f.status) && /simulat/i.test(g.mode) && g.btn === '❚❚' && g.spk > 0 && /isn.t available/i.test(g.status);
+    return { ok, detail: `Follow: label "${f.mode}", status "${f.status.slice(0, 50)}"; GPS trip: label "${g.mode}", play button "${g.btn}", ${g.spk} spoken, status "${g.status.slice(0, 50)}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+
+  // ---- M01d review round 2 (Mike, PR #15 at 7da105c) ----
+  await test('M01d · road trip and Follow: switching Online mode off stops internet-voice narration cleanly (mid-sentence and between sentences), and a local voice carries on', async () => {
+    const out = [];
+    const cases = [
+      ['road trip GPS, mid-sentence', 'trip', false], ['road trip GPS, between sentences', 'trip', true],
+      ['Follow my drive, mid-sentence', 'follow', false], ['Follow my drive, between sentences', 'follow', true]];
+    for (const [label, kind, gap] of cases) {
+      const { ctx, page, errors } = await openPlay({ voices: [...NET, ...LOCAL] });
+      await page.evaluate(() => { prefs.voice = 'net-v'; });
+      let here, next;
+      if (kind === 'trip') { const s = await routeTrip(page); here = s[0]; next = s[1]; }
+      else { await followDrive(page); [here, next] = await page.evaluate(() => { const ca = window.PLACES.filter(r => r[2] === 'CA'); const a = ca[0]; const R = Math.PI / 180, mi = (x, y) => 3959 * Math.acos(Math.min(1, Math.sin(x[3] * R) * Math.sin(y[3] * R) + Math.cos(x[3] * R) * Math.cos(y[3] * R) * Math.cos((x[4] - y[4]) * R)));
+        const b = ca.find(r => mi(a, r) > 60); return [{ lat: a[3], lon: a[4] }, { lat: b[3], lon: b[4] }]; }); }
+      await page.evaluate(q => window.__geo.fix(q.lat, q.lon), here);
+      if (gap) await page.waitForFunction(() => window.__spk.length >= 2 && !window.__cur, null, { timeout: 8000, polling: 10 });
+      else await page.waitForFunction(() => !!window.__cur, null, { timeout: 8000, polling: 10 });
+      const started = await page.evaluate(() => ({ n: window.__spk.length, v: window.__spkV[0] }));
+      await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(1200);
+      const off = await page.evaluate(() => ({ n: window.__spk.length, on: !!window.__cur, btn: document.getElementById('rtPlay').textContent, toast: document.getElementById('toast').textContent }));
+      await page.evaluate(q => window.__geo.fix(q.lat, q.lon), next); await page.waitForTimeout(400);
+      const after = await page.evaluate(n => ({ n: window.__spk.length, v: window.__spkV.slice(n), btn: document.getElementById('rtPlay').textContent }), off.n);
+      const ok = started.n >= 1 && started.v === 'net-v' && off.n === started.n && !off.on && off.btn === '▶' && /Narration stopped/.test(off.toast) && after.n > off.n && after.v.every(v => v === 'local-v') && after.btn === '❚❚' && !errors.length;
+      if (!ok) out.push(`${label}: started ${started.n} with ${started.v}; after switching off: ${off.n - started.n} more spoken, button "${off.btn}", message "${off.toast.slice(0, 30)}"; next stop: ${after.n - off.n} spoken with ${[...new Set(after.v)].join(',') || 'nothing'}, button "${after.btn}"${errors.length ? '; error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || 'road trip GPS and Follow, mid-sentence and between sentences: no more internet-voice speech, button back to ▶, "Narration stopped" shown; the next stop then plays with the local voice' };
+  });
+
   // ---- Map feel (owner request: smoother, less sensitive, like Apple Maps) ----
   const paneXY = page => page.evaluate(sel => { const p = document.querySelector(sel + ' .leaflet-map-pane'); const m = new DOMMatrix(getComputedStyle(p).transform); return [m.m41, m.m42]; }, page.__sel);
   for (const [label, suffix, sel] of [['US guide', '?place=1', '#usMap'], ['travel modes', '#mode=train', '#modeMap'], ['road trip', '#route=lax-nyc-50', '#rtMap']]) {
