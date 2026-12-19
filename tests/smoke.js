@@ -363,7 +363,8 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   const countGeo = () => { window.__geoCalls = 0; const g = navigator.geolocation; if (!g) return;
     for (const f of ['getCurrentPosition', 'watchPosition']) { const orig = g[f].bind(g); g[f] = (...a) => { window.__geoCalls++; return orig(...a); }; } };
   const BAD_LINKS = ['%E0%A4%A~nyc~50', '@999,0,x~nyc~50', '@NaN,1,x~nyc~50', '@36.1,-115.1,ok~nyc~13', 'lax~zzz~50', 'lax-nyc-50-zzz', 'lax-nyc-7', 'nyc~here~50',
-    '@36.1,-115.1,' + 'A'.repeat(700) + '~nyc~50', 'lax~nyc~50~abq~extra', '~~', ''];
+    '@36.1,-115.1,' + 'A'.repeat(700) + '~nyc~50', 'lax~nyc~50~abq~extra', '~~', '',
+    'constructor~nyc~50', 'nyc~toString~50', 'lax~nyc~50~__proto__', 'lax~nyc~50~constructor', 'hasOwnProperty~nyc~50', '__proto__~nyc~50', 'lax~valueOf~50'];
   await test('M01c · malformed trip links are rejected cleanly (' + BAD_LINKS.length + ' cases)', async () => {
     const bad = [];
     for (const h of BAD_LINKS) {
@@ -404,6 +405,12 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     await page.fill('#rtToQ', 'grand canyon'); await page.waitForTimeout(300);
     const pick = await page.$('#rtToList li:first-child button');
     if (pick) { await page.click('#rtToList li:first-child button'); await page.waitForTimeout(1000); }
+    const page2 = { all: '' };
+    if (pick) { // every link and source the page now holds, plus all saved data, after also opening a stop in the player
+      await page.click('[data-rtrole=Passenger]').catch(() => {}); await page.click('#rtList li:first-child button').catch(() => {}); await page.waitForTimeout(300);
+      page2.all = await page.evaluate(() => [...document.querySelectorAll('[href],[src]')].map(e => e.getAttribute('href') || e.getAttribute('src')).join(' ') + ' ' + Object.keys(localStorage).map(k => localStorage.getItem(k)).join(' '));
+      await page.evaluate(() => { document.getElementById('rtEnd').click(); });
+    }
     const r = await page.evaluate(() => ({
       from: document.getElementById('rtFromQ').value,
       shown: !document.getElementById('rtResult').hidden,
@@ -415,9 +422,9 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     const made = /^📍 My location/.test(r.from) && r.shown && /^My location.* to Grand Canyon National Park, AZ · about [\d,]+ miles · \d+ stor/.test(r.summary) && r.stops > 0 && /^#route=/.test(r.hash);
     if (!made || errors.length) return { ok: false, hardFail: true, detail: `route not created, so privacy was not tested (start "${r.from}", result shown ${r.shown}, summary "${r.summary.slice(0, 70)}", ${r.stops} stops, hash "${r.hash.slice(0, 30)}")${errors.length ? ' · errors: ' + errors.join(' | ') : ''}` };
     const third = [...new Set(log.filter(u => { try { const h = new URL(u).hostname; return /^https?:/.test(u) && !/^(localhost|127\.0\.0\.1)$/.test(h) && LEAK.test(u); } catch { return false; } }).map(u => new URL(u).hostname))];
-    const inHash = LEAK.test(r.hash), inStore = LEAK.test(r.saved);
-    return { ok: !inHash && !inStore && !third.length,
-      detail: `route made (${r.stops} stops); coordinates in link: ${inHash}, in localStorage: ${inStore}, sent to: ${third.join(', ') || 'none'}` };
+    const inHash = LEAK.test(r.hash), inStore = LEAK.test(r.saved), inPage = LEAK.test(page2.all);
+    return { ok: !inHash && !inStore && !third.length && !inPage,
+      detail: `route made (${r.stops} stops); coordinates in link: ${inHash}, in localStorage: ${inStore}, in any page link/source or saved data: ${inPage}, sent to: ${third.join(', ') || 'none'}` };
   });
 
   await test('M01c · sharing an approximate start is opt-in, and storage never keeps it', async () => {
@@ -443,6 +450,64 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     const { ctx, page, errors } = await open(APP + '#route=@36.7500,-119.7700,My%20location%20(near%20Fresno%2C%20CA)~@36.0001,-112.1215,Grand%20Canyon~50~');
     const sum = await page.textContent('#rtSummary'); await ctx.close();
     return { ok: !errors.length && /^Shared start point to Grand Canyon/.test(sum), detail: `"${sum.slice(0, 48)}"` };
+  });
+
+  // Review of 34ae22f: swap, prototype keys, legacy exact positions, stale results.
+  const DEVICE = /36\.712|-119\.745|36\.7123|119\.7456/;
+  const hrefs = page => page.evaluate(() => [document.getElementById('rtGoogle').getAttribute('href') || '', document.getElementById('rtApple').getAttribute('href') || '']);
+  await test('M01c · swapping after a "Use my location" route never puts the device position in the destination or map links', async () => {
+    const { ctx, page, errors } = await open(APP, { geo: GEO });
+    await page.click('#home .routeEntry'); await page.waitForTimeout(400); await page.click('#rtHere'); await page.waitForTimeout(800);
+    await page.fill('#rtToQ', 'new york'); await page.waitForTimeout(300); await page.click('#rtToList li:first-child button'); await page.waitForTimeout(800);
+    const before = await page.evaluate(() => !document.getElementById('rtResult').hidden);
+    await page.click('#rtSwap'); await page.waitForTimeout(500);
+    const sw = await page.evaluate(() => ({ from: document.getElementById('rtFromQ').value, to: document.getElementById('rtToQ').value, result: !document.getElementById('rtResult').hidden, msg: document.getElementById('rtLinkMsg').textContent, hash: location.hash, saved: localStorage.getItem('lorewayRoute') || '' }));
+    const h1 = await hrefs(page);
+    await page.fill('#rtToQ', 'grand canyon'); await page.waitForTimeout(300); await page.click('#rtToList li:first-child button'); await page.waitForTimeout(900);
+    const after = await page.evaluate(() => ({ sum: document.getElementById('rtSummary').textContent, hash: location.hash, saved: localStorage.getItem('lorewayRoute') || '' }));
+    const h2 = await hrefs(page);
+    await page.reload(); await page.waitForTimeout(1200);
+    const reopened = await page.evaluate(() => document.getElementById('rtSummary').textContent);
+    await ctx.close();
+    const leak = [sw.hash, sw.saved, ...h1, after.hash, after.saved, ...h2].some(x => DEVICE.test(x));
+    return { ok: before && sw.from === 'New York, NY' && !sw.to && !sw.result && /only be the starting point/.test(sw.msg) && !leak && /^New York, NY to Grand Canyon/.test(after.sum) && reopened === after.sum && !errors.length,
+      detail: `after swap: start "${sw.from}", destination "${sw.to}", old result shown ${sw.result}; device position anywhere (link, storage, 4 map hrefs): ${leak}; new trip "${after.sum.slice(0, 40)}"; reload round-trips: ${reopened === after.sum}` };
+  });
+  await test('M01c · saved trips with prototype-name cities are ignored safely', async () => {
+    const bad = [JSON.stringify({ a: 'constructor', b: 'nyc', w: '50', v: '' }), JSON.stringify({ f: '__proto__', t: 'toString', w: 50 }), JSON.stringify({ a: 'lax', b: 'nyc', w: '50', v: 'hasOwnProperty' })];
+    const out = [];
+    for (const v of bad) { const { ctx, page, errors } = await open(APP, { storage: { lorewayRoute: v } }); await page.click('#home .routeEntry'); await page.waitForTimeout(600);
+      const r = await page.evaluate(() => ({ result: !document.getElementById('rtResult').hidden, via: document.getElementById('rtVia').value })); if (errors.length || r.result) out.push(v + ': ' + (errors[0] || 'route shown')); await ctx.close(); }
+    return { ok: !out.length, detail: out.join(' | ') || '3 tampered saved trips: no errors, nothing planned' };
+  });
+  await test('M01c · old links with an exact "My location" are coarsened to about 1 km everywhere', async () => {
+    const { ctx, page, errors } = await open(APP + '#route=@36.7523,-119.7734,My%20location%20(near%20Fresno%2C%20CA)~nyc~50~');
+    const r = await page.evaluate(() => ({ sum: document.getElementById('rtSummary').textContent, hash: decodeURIComponent(location.hash), saved: localStorage.getItem('lorewayRoute') || '' }));
+    const h = await hrefs(page); await ctx.close();
+    const exact = [r.hash, r.saved, ...h].some(x => /36\.752|119\.773/.test(x));
+    return { ok: !errors.length && /^Shared start point to New York/.test(r.sum) && /@36\.75,-119\.77,Shared start point~nyc/.test(r.hash) && !exact,
+      detail: `link now "${r.hash.slice(0, 50)}"; exact position left in link, storage or map hrefs: ${exact}` };
+  });
+  await test('M01c · approximate sharing can be switched off again', async () => {
+    const { ctx, page } = await open(APP, { geo: GEO });
+    await page.click('#home .routeEntry'); await page.waitForTimeout(400); await page.click('#rtHere'); await page.waitForTimeout(800);
+    await page.fill('#rtToQ', 'new york'); await page.waitForTimeout(300); await page.click('#rtToList li:first-child button'); await page.waitForTimeout(800);
+    await page.check('#rtShare'); await page.waitForTimeout(150); const on = await page.evaluate(() => location.hash);
+    await page.uncheck('#rtShare'); await page.waitForTimeout(150); const off = await page.evaluate(() => location.hash);
+    await ctx.close();
+    return { ok: /^#route=@36\.71/.test(on) && /^#route=here~/.test(off), detail: `ticked "${on.slice(0, 22)}" → unticked "${off.slice(0, 22)}"` };
+  });
+  await test('M01c · opening an invalid or "here" link clears the previous trip', async () => {
+    const { ctx, page, errors } = await open(APP + '#route=lax-nyc-50');
+    const first = await page.evaluate(() => !document.getElementById('rtResult').hidden);
+    await page.evaluate(() => { location.hash = '#route=constructor~nyc~50'; }); await page.waitForTimeout(600);
+    const bad = await page.evaluate(() => ({ result: !document.getElementById('rtResult').hidden, from: document.getElementById('rtFromQ').value, to: document.getElementById('rtToQ').value, msg: document.getElementById('rtLinkMsg').textContent }));
+    await page.evaluate(() => window.routePlan('lax', 'nyc', 50, '')); await page.waitForTimeout(500);
+    await page.evaluate(() => { location.hash = '#route=here~sea~50'; }); await page.waitForTimeout(600);
+    const here = await page.evaluate(() => ({ result: !document.getElementById('rtResult').hidden, from: document.getElementById('rtFromQ').value, to: document.getElementById('rtToQ').value }));
+    await ctx.close();
+    return { ok: first && !bad.result && !bad.from && !bad.to && /isn’t valid/.test(bad.msg) && !here.result && !here.from && here.to === 'Seattle, WA' && !errors.length,
+      detail: `invalid link: old result shown ${bad.result}, boxes "${bad.from}"/"${bad.to}"; here link: old result shown ${here.result}, destination "${here.to}"` };
   });
 
   // ---- Responsive overflow at PLAN.md widths ----
