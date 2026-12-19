@@ -70,12 +70,16 @@ function picsOf(row){const lo=(window.LORE||{})[row[0]];return (row[7]||[]).conc
 // A start from the device location is stored and linked as "here" (no coordinates). Only if the user ticks the
 // share box does the link carry an approximate start (2 decimals, about 1 km), labelled "Shared start point".
 const WIDTHS=['25','50','100'];
+const SHARE_OWN='Put my approximate starting point (within about a kilometer) in this trip’s link. It may show your neighborhood, and anyone with the link can see it. Off by default.';
+const SHARE_GOT='This link includes an approximate starting point (within about a kilometer). It isn’t saved on this device. Untick to remove it from the link.';
 function safeDecode(x){try{return decodeURIComponent(x)}catch{return null}}
-function cleanName(x){return String(x).replace(/[\u0000-\u001f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,80)}
+function cleanName(x){return Array.from(String(x).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,'').replace(/[\u0000-\u001f<>]/g,'').replace(/\s+/g,' ').trim()).slice(0,80).join('')}
+const NAME_MAX=180; // longest encoded name a link may carry; untok() accepts up to 200, so everything tok() writes can be read back
+function encName(x){let a=Array.from(cleanName(x).replace(/~/g,' '));while(a.length&&encodeURIComponent(a.join('')).length>NAME_MAX)a.pop();return encodeURIComponent(a.join(''))}
 function validPoint(lat,lon){return Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180}
 function tok(e,forLink){if(e.here)return forLink&&e.share?'@'+(+e.lat).toFixed(2)+','+(+e.lon).toFixed(2)+','+encodeURIComponent('Shared start point'):'here';
  if(e.shared)return '@'+(+e.lat).toFixed(2)+','+(+e.lon).toFixed(2)+','+encodeURIComponent('Shared start point');
- return e.key||('@'+(+e.lat).toFixed(4)+','+(+e.lon).toFixed(4)+','+encodeURIComponent(cleanName(e.name).replace(/~/g,' ')))}
+ return e.key||('@'+(+e.lat).toFixed(4)+','+(+e.lon).toFixed(4)+','+encName(e.name))}
 function untok(t){if(typeof t!=='string'||!t||t.length>240)return null;if(isCity(t))return cityEnd(t);if(t==='here')return{needHere:true};
  const m=/^@(-?\d{1,3}(?:\.\d{1,6})?),(-?\d{1,3}(?:\.\d{1,6})?),([^~]{0,200})$/.exec(t);if(!m)return null;const lat=+m[1],lon=+m[2];if(!validPoint(lat,lon))return null;
  const n=safeDecode(m[3]);if(n===null)return null;let name=cleanName(n)||'Pinned spot';
@@ -86,22 +90,27 @@ function parseRoute(raw){if(typeof raw!=='string'||raw.length>600)return{error:'
  if(m)return isCity(m[1])&&isCity(m[2])&&WIDTHS.includes(m[3])&&(!m[4]||isCity(m[4]))?{A:cityEnd(m[1]),B:cityEnd(m[2]),w:m[3],v:m[4]||''}:{error:'unknown city or width'};
  const p=raw.split('~');if(p.length<2||p.length>4)return{error:'wrong number of parts'};const A=untok(p[0]),B=untok(p[1]),w=p[2]||'50',v=p[3]||'';
  if(!A||!B||(B&&B.needHere))return{error:'bad start or destination'};if(!WIDTHS.includes(w))return{error:'bad detour width'};if(v&&!isCity(v))return{error:'bad stopover'};return{A,B,w,v}}
-function saveTrip(A,B,w,v){try{localStorage.setItem('lorewayRoute',JSON.stringify({a:tok(A,false),b:tok(B,false),w:String(w),v:v||''}))}catch{}}
-function loadSaved(){let o=null;try{o=JSON.parse(localStorage.getItem('lorewayRoute')||'null')}catch{}if(!o||typeof o!=='object')return null;let a,b;
- const old=e=>e&&typeof e==='object'?(e.here||/^(📍\s*)?my location/i.test(e.name||'')?'here':isCity(e.key)?e.key:'@'+(+e.lat).toFixed(4)+','+(+e.lon).toFixed(4)+','+encodeURIComponent(cleanName(e.name||''))):'';
- if(typeof o.a==='string'){a=o.a;b=o.b}else if(o.A&&o.B){a=old(o.A);b=old(o.B)}else if(o.f&&o.t){a=o.f;b=o.t}else return null;
- const w=String(o.w||50),v=o.v||'';try{localStorage.setItem('lorewayRoute',JSON.stringify({a,b,w,v}))}catch{} // rewrites older saved trips without device coordinates
- const r=parseRoute([a,b,w,v].join('~'));return r.error?null:r}
+// A shared start (received in a link, or our own after a reload) is link-only: it is never written to storage.
+function saveTrip(A,B,w,v){try{if(A.shared||B.shared||B.here){localStorage.removeItem('lorewayRoute');return}localStorage.setItem('lorewayRoute',JSON.stringify({a:tok(A,false),b:tok(B,false),w:String(w),v:v||''}))}catch{}}
+function loadSaved(){let raw=null,o=null;try{raw=localStorage.getItem('lorewayRoute');o=JSON.parse(raw||'null')}catch{}const drop=()=>{try{localStorage.removeItem('lorewayRoute')}catch{}return null};if(raw===null)return null;if(!o||typeof o!=='object')return drop();let a,b;
+ const old=e=>e&&typeof e==='object'?(e.here||/^(📍\s*)?my location/i.test(e.name||'')?'here':isCity(e.key)?e.key:'@'+(+e.lat).toFixed(4)+','+(+e.lon).toFixed(4)+','+encName(e.name||'')):'';
+ if(typeof o.a==='string'){a=o.a;b=o.b}else if(o.A&&o.B){a=old(o.A);b=old(o.B)}else if(o.f&&o.t){a=o.f;b=o.t}else return drop();
+ const r=parseRoute([a,b,String(o.w||50),o.v||''].join('~'));
+ // Parse first, then write back only the normalized trip; invalid or shared-start snapshots are removed, never kept.
+ try{if(r.error||r.A.shared||r.B.shared)localStorage.removeItem('lorewayRoute');else localStorage.setItem('lorewayRoute',JSON.stringify({a:r.A.needHere?'here':tok(r.A,false),b:tok(r.B,false),w:r.w,v:r.v}))}catch{}
+ return r.error||r.A.shared||r.B.shared?null:r}
 function linkHash(){if(!trip||trip.custom||!trip.A)return;history.replaceState(null,'','#route='+[tok(trip.A,true),tok(trip.B,true),trip.width,trip.via||''].join('~'))}
-function clearResult(){stopAll();if(trip&&!trip.custom)trip=null;$('rtResult').hidden=true;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
-function resetPlanner(){clearResult();trip=null;for(const w of ['from','to']){ends[w]=null;sugs[w]=[];const el=$(w==='from'?'rtFromQ':'rtToQ');el.value='';el.classList.remove('chosen')}}
+function clearResult(){stopAll();if(trip&&!trip.custom)trip=null;$('rtResult').hidden=true;$('rtPlayer').hidden=true;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
+// Puts the planner back to a clean state in one step: no player, no result, no tour header, nothing playing or watching GPS.
+function resetView(){stopAll();trip=null;cur=0;heard.clear();$('rtPlayer').hidden=true;$('rtResult').hidden=true;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
+function resetPlanner(){resetView();for(const w of ['from','to']){ends[w]=null;sugs[w]=[];const el=$(w==='from'?'rtFromQ':'rtToQ');el.value='';el.classList.remove('chosen')}}
 function linkMsg(t){const el=$('rtLinkMsg');if(!el)return;el.textContent=t||'';el.hidden=!t}
 function plan(){stopAll();uncustom();for(const w of ['from','to'])if(!ends[w])pickTyped(w);const A=ends.from,B=ends.to,w=+$('rtWidth').value,v=$('rtVia').value;
  if(!A){toastR('Type a starting point, or tap Use my location.');$('rtFromQ').focus();return}if(!B){toastR('Type where you\'re headed.');$('rtToQ').focus();return}
  if(B.here){ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();linkMsg('“My location” can only be the starting point. Type where you’re headed.');$('rtToQ').focus();return}
  if(mi(A.lat,A.lon,B.lat,B.lon)<5){toastR('Your start and destination are the same place.');return}
  const r=stops(A,B,w,v);if(!r||r.far){toastR(r&&r.far?'Road trips cover the lower 48 states. Pick a start and destination there.':'No route found between those places.');return}trip=r;
- saveTrip(A,B,w,v);linkHash();linkMsg('');const sh=$('rtShareWrap');if(sh){sh.hidden=!A.here;$('rtShare').checked=!!A.share}
+ saveTrip(A,B,w,v);linkHash();linkMsg('');const sh=$('rtShareWrap');if(sh){sh.hidden=!(A.here||A.shared);$('rtShare').checked=A.here?!!A.share:true;$('rtShareText').textContent=A.here?SHARE_OWN:SHARE_GOT}
  $('rtResult').hidden=false;$('rtResultWrap').hidden=false;$('rtPlayer').hidden=true;
  $('rtSummary').textContent=A.name+' to '+B.name+(v&&C[v]?' through '+C[v][0]:'')+' · about '+Math.round(trip.miles/10)*10+' miles · '+trip.list.length+(trip.list.length===1?' story':' stories')+' along the way'+(trip.list.length?'':'. Try a wider detour.');
  const ol=$('rtList');ol.replaceChildren();trip.list.forEach((s,i)=>{const li=document.createElement('li');const b=document.createElement('button');b.innerHTML='<b>'+(i+1)+'</b><span><strong></strong><small></small></span>';b.querySelector('strong').textContent=s.row[1];b.querySelector('small').textContent=s.row[2]+' · place #'+s.row[8]+' · '+(s.d<3?'on the route':Math.round(s.d)+' mi off the route');b.onclick=()=>{if(!role){chooseRole('Passenger')}begin(i,false)};li.append(b);ol.append(li)});
@@ -110,7 +119,7 @@ function drawMap(){const el=$('rtMap');if(!window.L){el.hidden=true;return}if(!m
  map.eachLayer(l=>{if(!(l instanceof L.TileLayer))map.removeLayer(l)});if(ovl){map.removeLayer(ovl);ovl=null}const mode=trip.custom&&trip.custom.mode;if(mode&&window.lwOverlay){ovl=window.lwOverlay(mode);if(ovl)ovl.addTo(map)}
  const col=(trip.custom&&trip.custom.color)||'#126d80';let line=L.polyline(trip.pts,{color:col,weight:5,opacity:trip.custom&&trip.custom.lines?0:.9}).addTo(map);if(trip.custom&&trip.custom.lines){L.polyline(trip.custom.lines,{color:'#d9a21b',weight:4}).addTo(map)}
  trip.list.forEach((s,i)=>L.marker([s.row[3],s.row[4]],{icon:L.divIcon({className:'numPin',html:'<b>'+(i+1)+'</b>',iconSize:[26,26]}),title:(i+1)+'. '+s.row[1]}).addTo(map).on('click',()=>{if(!role)chooseRole('Passenger');begin(i,false)}));
- setTimeout(()=>{map.invalidateSize();map.fitBounds(line.getBounds(),{padding:[20,20]})},50)}
+ setTimeout(()=>{if(!trip||$('rtResult').hidden)return;map.invalidateSize();map.fitBounds(line.getBounds(),{padding:[20,20]})},50)}
 function chooseRole(r){role=r;try{prefs.role=r;save()}catch{}document.querySelectorAll('[data-rtrole]').forEach(b=>{const on=b.dataset.rtrole===r;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))});$('rtStart').disabled=!trip||!trip.list.length;$('rtRoleHint').textContent=r==='Driver'?(trip&&trip.custom&&trip.custom.mode!=='drive'?'Big buttons only. Photos and text stay hidden; stories play out loud.':'Set up before you drive. Photos and text stay hidden; stories play out loud.'):'Stories, photos and trivia on screen, read out loud.'}
 function ll(k){return C[k][1]+','+C[k][2]}
 // Single privacy rule for every link Loreway builds (trip links via tok(), map links via mq()):
@@ -164,7 +173,7 @@ window.routeCustom=o=>{stopAll();window.__rtSkipOpen=true;if(typeof go==='functi
  const pts=o.stops.map(s=>[s[1],s[2]]);let miles=o.miles||0;
  const list=[];for(const row of (window.PLACES||[])){const [d,along]=locate(row[3],row[4],pts);if(d<=o.width)list.push({row,d,along})}list.sort((a,b)=>a.along-b.along);
  const f=o.stops[0],t=o.stops[o.stops.length-1];trip={pts,list,miles,A:{name:f[0],lat:f[1],lon:f[2]},B:{name:t[0],lat:t[1],lon:t[2]},width:o.width,via:'',custom:o};heard.clear();
- $('rtResultWrap').hidden=true;$('rtPlayer').hidden=true;$('rtResult').hidden=false;$('rtCustomHead').hidden=false;$('rtCustomHead').style.setProperty('--c',o.color);
+ $('rtResultWrap').hidden=true;$('rtPlayer').hidden=true;$('rtResult').hidden=false;$('rtCustomHead').hidden=false;$('rtShareWrap').hidden=true;$('rtCustomHead').style.setProperty('--c',o.color);
  $('rtBack').textContent='‹ '+o.backLabel;$('rtBack').onclick=()=>{stopAll();window.lwOpenMode&&window.lwOpenMode(o.mode)};$('rtCEyebrow').textContent=o.backLabel.toUpperCase();$('rtCTitle').textContent=o.name;$('rtCInfo').textContent=o.sub+' · '+o.info;
  $('rtGuide').hidden=!o.guide;$('rtGuide').onclick=()=>{stopAll();$('trailEntry')&&$('trailEntry').click()};
  setRoles(o.roles);$('rtRolesH').textContent=o.mode==='train'?'How are you riding?':o.mode==='hike'?'How are you hiking?':o.mode==='bike'?'How are you riding?':'Who\'s riding?';$('rtStart').textContent='▶ Start '+o.verb;$('rtEnd').textContent='End '+o.verb;
@@ -192,15 +201,16 @@ function play(chain){stopVoice();if(!('speechSynthesis' in window)||typeof speak
 function stopVoice(){clearTimeout(simT);if(ctl){ctl.cancel();ctl=null}try{speechSynthesis.cancel()}catch{}playingNow=false;if($('rtPlay'))$('rtPlay').textContent='▶'}
 function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available here. Playing in order instead.');$('rtRun').value='sim';play(true);return}
  $('rtStatus').textContent='Waiting for your location…';
- watchId=navigator.geolocation.watchPosition(p=>{const {latitude:a,longitude:b}=p.coords;let best=null;trip.list.forEach((s,i)=>{if(heard.has(i))return;const d=mi(a,b,s.row[3],s.row[4]);if(!best||d<best.d)best={i,d}});
+ watchId=navigator.geolocation.watchPosition(p=>{if(!trip||!trip.list||$('rtPlayer').hidden)return;const {latitude:a,longitude:b}=p.coords;let best=null;trip.list.forEach((s,i)=>{if(heard.has(i))return;const d=mi(a,b,s.row[3],s.row[4]);if(!best||d<best.d)best={i,d}});
   if(!best){$('rtStatus').textContent='All stories heard';return}
   $('rtStatus').textContent='GPS on · next story in about '+Math.round(best.d)+' miles';
   if(best.d<=Math.max(15,trip.list[best.i].d+5)&&!playingNow){cur=best.i;render();play(false)}},
   ()=>{$('rtStatus').textContent='Couldn\'t get your location. Tap play to listen anyway.'},{enableHighAccuracy:false,maximumAge:30000,timeout:20000})}
 function stopAll(){stopVoice();if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}document.body.classList.remove('rtDriver')}
 window.stopRoute=stopAll;window.stopRouteVoice=()=>stopVoice();
-window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}uncustom();cityOptions();linkMsg('');let saved=null;
- if(/^#route=/.test(location.hash)){const r=parseRoute(location.hash.slice(7));if(r.error){resetPlanner();linkMsg('This trip link isn’t valid, so it wasn’t opened. Choose a start and destination below.');history.replaceState(null,'',location.pathname+location.search)}else saved=r}
+window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}resetView();uncustom();cityOptions();linkMsg('');let saved=null;
+ if(/^#route=/.test(location.hash)){const r=parseRoute(location.hash.slice(7));if(r.error){resetPlanner();linkMsg('This trip link isn’t valid, so it wasn’t opened. Choose a start and destination below.');history.replaceState(null,'',location.pathname+location.search)}
+  else{saved=r;history.replaceState(null,'','#route='+[r.A.needHere?'here':tok(r.A,true),tok(r.B,true),r.w,r.v].join('~'))}} // rewritten at once, so an old exact position never stays in the address bar
  else saved=loadSaved();
  if(!saved)return; // no automatic location request: "Use my location" is only used when tapped
  resetPlanner();choose('to',saved.B,true);$('rtWidth').value=saved.w;$('rtVia').value=isCity(saved.v)?saved.v:'';
@@ -215,12 +225,15 @@ function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('
   inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();pickTyped(w);if(w==='from')$('rtToQ').focus();else plan()}else if(ev.key==='Escape'){sugs[w]=[];showSugs(w)}}}
  $('rtHere').onclick=()=>useHere(false);
  addEventListener('hashchange',()=>{if(/^#route=/.test(location.hash)&&!$('route').hidden)window.openRoute()}); // a pasted trip link opens even if the planner is already showing
- $('rtShare').onchange=()=>{if(trip&&trip.A&&trip.A.here){trip.A.share=$('rtShare').checked;linkHash()}};
+ $('rtShare').onchange=()=>{if(!trip||!trip.A)return;if(trip.A.here){trip.A.share=$('rtShare').checked;linkHash();return}
+  if(trip.A.shared&&!$('rtShare').checked){const B=trip.B,w=trip.width,v=trip.via||'';resetView();ends.from=null;$('rtFromQ').value='';$('rtFromQ').classList.remove('chosen');
+   history.replaceState(null,'','#route='+['here',tok(B,true),w,v].join('~'));saveTrip({here:true},B,w,v);
+   linkMsg('The shared starting point was removed from this link. Tap “Use my location” or type a starting point.')}};
  document.querySelectorAll('[data-rtrole]').forEach(b=>b.onclick=()=>chooseRole(b.dataset.rtrole));
  $('rtFollow').onclick=startFollow;$('rtStart').onclick=()=>{if(!role||!trip)return;heard.clear();begin(0,true)};
  $('rtPlay').onclick=()=>{if(!trip||!trip.list.length){toastR('No story yet. Keep driving!');return}if(playingNow){stopVoice();$('rtStatus').textContent='Paused'}else play($('rtRun').value!=='gps'&&$('rtStatus').textContent.startsWith('Simulated'))};
- $('rtPrev').onclick=()=>{if(trip.list.length&&cur>0){stopVoice();cur--;render()}};$('rtNext').onclick=()=>{if(trip.list.length&&cur<trip.list.length-1){stopVoice();cur++;render()}};
- $('rtEnd').onclick=()=>{const wasFollow=trip&&trip.follow;stopAll();$('rtPlayer').hidden=true;$('rtResultWrap').hidden=!!(trip&&trip.custom);if(wasFollow){trip=null;$('rtResult').hidden=true}else{$('rtResult').hidden=false;drawMap()}};
+ $('rtPrev').onclick=()=>{if(trip&&trip.list&&trip.list.length&&cur>0){stopVoice();cur--;render()}};$('rtNext').onclick=()=>{if(trip&&trip.list&&trip.list.length&&cur<trip.list.length-1){stopVoice();cur++;render()}};
+ $('rtEnd').onclick=()=>{if(!trip){resetView();return}const wasFollow=trip&&trip.follow;stopAll();$('rtPlayer').hidden=true;$('rtResultWrap').hidden=!!(trip&&trip.custom);if(wasFollow){trip=null;$('rtResult').hidden=true}else{$('rtResult').hidden=false;drawMap()}};
  if(/^#route=/.test(location.hash))setTimeout(()=>{typeof go==='function'&&go('route')},0)}
 init();
 })();

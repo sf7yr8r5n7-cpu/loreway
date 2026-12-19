@@ -510,6 +510,79 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
       detail: `invalid link: old result shown ${bad.result}, boxes "${bad.from}"/"${bad.to}"; here link: old result shown ${here.result}, destination "${here.to}"` };
   });
 
+  // Review of 13e5ff2: shared start is link-only, dead player, Unicode names, corrupted saved trips.
+  const gpsRouteToNY = async page => { await page.click('#home .routeEntry'); await page.waitForTimeout(400); await page.click('#rtHere'); await page.waitForTimeout(800);
+    await page.fill('#rtToQ', 'new york'); await page.waitForTimeout(300); await page.click('#rtToList li:first-child button'); await page.waitForTimeout(800); };
+  await test('M01c · an opted-in shared start stays link-only after reload, and can be removed without GPS', async () => {
+    const { ctx, page, errors } = await open(APP, { geo: GEO, init: countGeo });
+    await gpsRouteToNY(page); await page.check('#rtShare'); await page.waitForTimeout(150);
+    await page.reload(); await page.waitForTimeout(1200);
+    const r1 = await page.evaluate(() => ({ saved: localStorage.getItem('lorewayRoute'), box: !document.getElementById('rtShareWrap').hidden, checked: document.getElementById('rtShare').checked, hash: decodeURIComponent(location.hash), sum: document.getElementById('rtSummary').textContent, calls: window.__geoCalls }));
+    await page.uncheck('#rtShare'); await page.waitForTimeout(300);
+    const r2 = await page.evaluate(() => ({ saved: localStorage.getItem('lorewayRoute') || '', hash: location.hash, from: document.getElementById('rtFromQ').value, result: !document.getElementById('rtResult').hidden, msg: document.getElementById('rtLinkMsg').textContent }));
+    await page.reload(); await page.waitForTimeout(1200);
+    const r3 = await page.evaluate(() => ({ saved: localStorage.getItem('lorewayRoute') || '', hash: location.hash, from: document.getElementById('rtFromQ').value, to: document.getElementById('rtToQ').value, calls: window.__geoCalls }));
+    await ctx.close();
+    const ok = !errors.length && !/36\.7|119\.7/.test(r1.saved || '') && r1.box && r1.checked && /^#route=@36\.71,-119\.75,Shared start point~nyc/.test(r1.hash) && /^Shared start point to New York/.test(r1.sum) && r1.calls === 0
+      && /^#route=here~nyc~/.test(r2.hash) && !/36\.7/.test(r2.saved) && !r2.from && !r2.result && /removed/.test(r2.msg)
+      && /^#route=here~nyc~/.test(r3.hash) && !r3.from && r3.to === 'New York, NY' && r3.calls === 0;
+    return { ok, detail: `after reload: saved ${r1.saved}, share box ${r1.box ? 'shown' : 'hidden'}/${r1.checked ? 'ticked' : 'unticked'}; after untick: link "${r2.hash.slice(0, 22)}", saved ${r2.saved}; after 2nd reload: start "${r3.from}", destination "${r3.to}", location requests ${r3.calls}` };
+  });
+  const brokenDuringPlayback = async (page) => {
+    await page.evaluate(() => { location.hash = '#route=constructor~nyc~50'; }); await page.waitForTimeout(700);
+    return page.evaluate(() => ({ player: !document.getElementById('rtPlayer').hidden, result: !document.getElementById('rtResult').hidden, form: !document.getElementById('rtResultWrap').hidden, head: !document.getElementById('rtCustomHead').hidden,
+      share: !document.getElementById('rtShareWrap').hidden, driver: document.body.classList.contains('rtDriver'), watches: window.__watches ? window.__watches.size : 0, speaking: !!window.__cur }));
+  };
+  const watchTracker = () => { window.__watches = new Set(); const g = navigator.geolocation; if (!g) return; const w = g.watchPosition.bind(g), c = g.clearWatch.bind(g);
+    g.watchPosition = (...a) => { const id = w(...a); window.__watches.add(id); return id; }; g.clearWatch = id => { window.__watches.delete(id); return c(id); }; };
+  await test('M01c · a broken link pasted during playback leaves only the planner (passenger, GPS driver, train tour)', async () => {
+    const out = [];
+    for (const [label, setup] of [
+      ['passenger', async p => { await p.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, ''); }); await p.waitForTimeout(400); await p.click('[data-rtrole=Passenger]'); await p.click('#rtList li:nth-child(2) button'); await p.click('#rtPlay'); await p.waitForTimeout(300); }],
+      ['GPS driver', async p => { await p.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, ''); }); await p.waitForTimeout(400); await p.click('[data-rtrole=Driver]'); await p.selectOption('#rtRun', 'gps'); await p.click('#rtStart'); await p.waitForTimeout(800); }],
+      ['train tour', async p => { await p.evaluate(() => window.lwTrip('train', 'zephyr')); await p.waitForTimeout(500); await p.click('[data-rtrole=Passenger]'); await p.click('#rtList li:first-child button'); await p.waitForTimeout(300); }]]) {
+      const { ctx, page, errors } = await open(APP, { geo: { latitude: 34.05, longitude: -118.24 }, init: [watchTracker, speechStub(LOCAL)].map(f => typeof f === 'function' ? `(${f})()` : f).join(';') });
+      await page.evaluate(() => loadVoices && loadVoices());
+      await setup(page);
+      const before = await page.evaluate(() => ({ player: !document.getElementById('rtPlayer').hidden, watches: window.__watches.size }));
+      const r = await brokenDuringPlayback(page);
+      await page.click('#rtPrev').catch(() => {}); await page.click('#rtEnd').catch(() => {}); await page.waitForTimeout(200);
+      const bad = r.player || r.result || !r.form || r.head || r.share || r.driver || r.watches || r.speaking || errors.length || !before.player;
+      if (bad) out.push(`${label}: ${JSON.stringify({ ...r, before, errors: errors.slice(0, 1) })}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || 'passenger, GPS driver (1 watch → 0) and train tour: player, result, tour header and share box hidden, planner shown, no speech, no errors' };
+  });
+  await test('M01c · long, emoji and accented names round-trip through trip links', async () => {
+    const out = [];
+    for (const name of ['A'.repeat(79) + '😀', 'é'.repeat(40), '🏞️'.repeat(30), 'Café ~ <b>Zqx</b> \u0007 test']) {
+      const { ctx, page, errors } = await open(APP);
+      await page.evaluate(n => { go('route'); window.routePlan({ name: n, lat: 36.1, lon: -115.1 }, 'nyc', 50, ''); }, name); await page.waitForTimeout(500);
+      const a = await page.evaluate(() => ({ sum: document.getElementById('rtSummary').textContent, hash: location.hash }));
+      await page.reload(); await page.waitForTimeout(1000);
+      const b = await page.evaluate(() => ({ sum: document.getElementById('rtSummary').textContent, msg: document.getElementById('rtLinkMsg').textContent }));
+      if (errors.length || !a.sum || a.sum !== b.sum || /isn’t valid/.test(b.msg) || a.hash.length > 600) out.push(`${JSON.stringify(name).slice(0, 14)}: ${errors[0] || 'summary ' + JSON.stringify(a.sum.slice(0, 24)) + ' → ' + JSON.stringify(b.sum.slice(0, 24))}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || '4 names: no errors, link reopens with the same trip' };
+  });
+  await test('M01c · damaged saved trips are removed, not kept', async () => {
+    const out = [];
+    for (const v of [JSON.stringify({ a: '@36.7523,-119.7734,My%20location', b: 'nyc', w: '50', v: 'zzz' }), JSON.stringify({ a: 'lax', b: 'nyc', w: '13', v: '' }), '{not json', JSON.stringify({ a: '@36.71,-119.75,Shared%20start%20point', b: 'nyc', w: '50', v: '' })]) {
+      const { ctx, page, errors } = await open(APP, { storage: { lorewayRoute: v } }); await page.click('#home .routeEntry'); await page.waitForTimeout(600);
+      const r = await page.evaluate(() => ({ saved: localStorage.getItem('lorewayRoute'), result: !document.getElementById('rtResult').hidden }));
+      if (errors.length || r.saved !== null || r.result) out.push(`${v.slice(0, 30)}: ${errors[0] || 'saved now ' + r.saved}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || '4 damaged or shared snapshots: removed, nothing planned, no errors' };
+  });
+  await test('M01c · an old exact-position link that cannot make a route still has its position cleaned from the address bar', async () => {
+    const { ctx, page, errors } = await open(APP + '#route=@36.7523,-119.7734,My%20location~@64.84,-147.72,Fairbanks~50~');
+    const r = await page.evaluate(() => ({ hash: decodeURIComponent(location.hash), saved: localStorage.getItem('lorewayRoute') || '' }));
+    await ctx.close();
+    return { ok: !errors.length && !/36\.752|119\.773/.test(r.hash + r.saved), detail: `address bar now "${r.hash.slice(0, 48)}"; saved "${r.saved}"` };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // Baseline finding (M01e owns the fix): on phones the road trip stop list
   // (#rtList buttons) is wider than the screen. Remove this flag once fixed.

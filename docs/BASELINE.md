@@ -103,3 +103,12 @@ Limits: map tiles are fetched for whatever area a map shows, so a map centered n
 - New tests: swap after a GPS start (4 map hrefs, link, storage, reload round-trip) · 7 prototype-name link cases (19 malformed in total) · 3 tampered saved trips · coarsened old links (link, storage, map hrefs) · unticking the share box · stale result cleared for invalid and `here` links · scan of every href/src on the page plus all saved data after a GPS route and opening a stop.
 - **Negative check against `34ae22f`:** swap, coarsening and stale-result tests fail on the reviewed commit; a `toString` stopover link drew a route there and is rejected now.
 Executed after review fixes: data 25 / 0 / 1 warning · smoke file:// **43 passed / 0 failed / 3 known** / 1 skipped · localhost **44 / 0 / 3** (offline pack OK).
+
+### M01c review round 2 (architect review of `13e5ff2`)
+
+- **Shared start is link-only.** `saveTrip()` never stores a shared start (received, or our own after a reload): it removes the saved trip instead. After a reload the share box stays visible and ticked; unticking removes the shared start from the link (`here`) without needing GPS, and the planner asks for a start. The box text says the point is approximate, may show a neighborhood, and anyone with the link can see it.
+- **No dead player.** `resetView()` resets player, result, tour header and share box in one step and stops speech and GPS. It runs on every planner open and for invalid or `here` links. GPS callbacks, the fit timer and Prev/Next/End ignore a cleared trip. Custom tours hide the share box.
+- **Symmetric names.** `cleanName()` trims by whole characters (no split emoji, no lone surrogates). `encName()` keeps the encoded name at 180 characters or fewer, and `untok()` reads up to 200.
+- **Saved trips** are parsed before anything is written back. Invalid, unreadable or shared-start snapshots are removed; valid ones are rewritten in normalized form. A parsed link is rewritten in the address bar right away, before planning, so an old exact position doesn't stay there even when no route can be made.
+- New tests: shared start reload/remove without GPS · broken link during passenger, GPS-driver and train-tour playback (watch count 1 → 0, no speech) · 4 long/emoji/accented names round-trip · 4 damaged saved trips removed · old exact link with no route cleaned. **Negative check:** all 5 fail on `13e5ff2`.
+Executed after round 2: data 25 / 0 / 1 warning · smoke file:// **48 passed / 0 failed / 3 known** / 1 skipped · localhost **49 / 0 / 3** (offline pack OK).
