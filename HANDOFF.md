@@ -51,3 +51,6 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
 
 ## M01a baseline (branch feature/m01a-baseline)
 - Added `tests/check_data.py` (stdlib data integrity + build reproducibility), `tests/smoke.js` (Playwright smoke test: start-up, screens, deep links, overflow, offline pack on localhost), `docs/TESTING.md` (ZIP / localhost / hosted instructions + manual checklist) and `docs/BASELINE.md` (results at 1f72879 and known issues for M01b, M01c, M01e). No app code changed.
+
+## M01b Online mode (branch feature/m01b-online-mode)
+- `dist/app.js`: `lwOnline/lwOnlinePref/lwSetOnline/lwRemote/lwBaseTiles` + `lw-online-change` event. All maps use `lwBaseTiles(map[,make])`; modes.js uses `setMake` to switch topo/OSM per mode. Remote photos, photon search/reverse and NRHP search check `lwOnline()`. CSS `.lwNoTiles` shows the no-background state. Settings text corrected (no weather/alerts since ski/SOS removal). Cache name bumped to loreway-pack-23.

@@ -12,7 +12,7 @@
  * Options: --chrome /path/to/chrome   (or env CHROME_PATH)
  *
  * Results: PASS / FAIL / KNOWN. KNOWN marks a documented defect that a later
- * milestone owns (see PLAN.md M01b/M01c/M01e); it is reported but does not fail
+ * milestone owns (see PLAN.md M01c/M01e); it is reported but does not fail
  * the run. An exception thrown inside any test, or a broken precondition
  * (hardFail), is always FAIL, never KNOWN. Exit code 1 means at least one FAIL.
  */
@@ -142,12 +142,77 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   } else record('SKIP', 'offline pack test', 'run with --base http://localhost:PORT to include it');
 
   // ---- Known defects owned by later milestones (recorded, not fixed here) ----
+  // ---- M01b: Online mode switch (required since M01b) ----
+  const OFF = { lorewayV2Prefs: JSON.stringify({ role: 'Passenger', voice: 'auto', speed: '1', depth: 'full', online: false }) };
+  const thirdParty = log => [...new Set(log.filter(u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(x.hostname); } catch { return false; } }).map(u => new URL(u).hostname))];
   await test('M01b · Online mode switched off stays off after reload', async () => {
-    const { ctx, page } = await open(APP, { storage: { lorewayV2Prefs: JSON.stringify({ role: 'Passenger', voice: 'auto', speed: '1', depth: 'full', online: false }) } });
-    const r = await page.evaluate(() => ({ online: window.lwOnline(), toggle: document.getElementById('onlineToggle').checked, windowPrefs: typeof window.prefs }));
+    const { ctx, page } = await open(APP, { storage: OFF });
+    const r = await page.evaluate(() => ({ online: window.lwOnline(), toggle: document.getElementById('onlineToggle').checked, pill: document.getElementById('netPill').textContent }));
     await ctx.close();
-    return { ok: r.online === false && r.toggle === false, detail: `lwOnline() = ${r.online}, toggle checked = ${r.toggle}, typeof window.prefs = ${r.windowPrefs}` };
-  }, true);
+    return { ok: r.online === false && r.toggle === false && r.pill === 'Offline', detail: `lwOnline() = ${r.online}, toggle checked = ${r.toggle}, badge "${r.pill}"` };
+  });
+  await test('M01b · Settings switch turns Online mode off, survives reload, and back on', async () => {
+    const { ctx, page } = await open(APP);
+    await page.click('header [data-view=settings]'); await page.waitForTimeout(300);
+    await page.click('label.onlineRow'); await page.waitForTimeout(200);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lorewayV2Prefs') || '{}').online);
+    await page.reload(); await page.waitForTimeout(1000);
+    const after = await page.evaluate(() => ({ online: lwOnline(), toggle: document.getElementById('onlineToggle').checked }));
+    await page.click('header [data-view=settings]'); await page.waitForTimeout(300);
+    await page.click('label.onlineRow'); await page.waitForTimeout(200);
+    const back = await page.evaluate(() => lwOnline());
+    await ctx.close();
+    return { ok: saved === false && after.online === false && after.toggle === false && back === true, detail: `saved ${saved}; after reload online ${after.online}, toggle ${after.toggle}; switched back on → ${back}` };
+  });
+  await test('M01b · with Online mode off, no third-party requests in any main flow', async () => {
+    const log = [];
+    const { ctx, page, errors } = await open(APP, { storage: OFF, log, geo: { latitude: 36.7123, longitude: -119.7456 } });
+    const steps = []; let regMsg = '';
+    const visit = async (suffix, then) => { await page.goto('about:blank'); await page.goto(APP + suffix); await page.waitForTimeout(900); if (then) await then(); steps.push(suffix || 'home'); };
+    await visit('');
+    await visit('?place=57', async () => { await page.click('#usList details[open] .usPic img, #usList details[open] figcaption').catch(() => {}); });
+    await visit('?place=1', async () => { await page.click('#register > summary'); await page.fill('#nrCity', 'Juneau'); await page.selectOption('#usState', 'AK'); await page.click('#nrGo'); await page.waitForTimeout(500); regMsg = await page.textContent('#nrMsg'); });
+    for (const m of ['drive', 'train', 'hike', 'bike']) await visit('#mode=' + m);
+    await visit('#trip=hike-jmt', async () => { await page.click('[data-rtrole=Passenger]'); await page.click('#rtList li:first-child button'); await page.waitForTimeout(500); });
+    await visit('#route=lax-nyc-50', async () => { await page.click('[data-rtrole=Passenger]'); await page.click('#rtList li:nth-child(3) button'); await page.waitForTimeout(500); });
+    await page.goto(APP); await page.waitForTimeout(600); await page.click('#home .routeEntry'); await page.waitForTimeout(600);
+    await page.click('#rtHere'); await page.waitForTimeout(800);
+    await page.fill('#rtToQ', '1600 Pennsylvania Ave'); await page.waitForTimeout(1200);
+    const note = await page.evaluate(() => (document.querySelector('#rtToList .rtSugNote') || {}).textContent || '');
+    await page.fill('#rtToQ', 'grand canyon'); await page.waitForTimeout(300); await page.click('#rtToList li:first-child button'); await page.waitForTimeout(900);
+    const tiles = await page.evaluate(() => !!document.querySelector('#rtMap.lwNoTiles'));
+    steps.push('planner');
+    const hosts = thirdParty(log); await ctx.close();
+    return { ok: !hosts.length && !errors.length && tiles && /Online mode/.test(note) && /Online mode/.test(regMsg), detail: `${steps.length} flows; third-party hosts: ${hosts.join(', ') || 'none'}; historic search says "${regMsg.slice(0, 50)}"; map shows no-background state: ${tiles}; address hint shown: ${/Online mode/.test(note)}${errors.length ? '; errors: ' + errors.join(' | ') : ''}` };
+  });
+  await test('M01b · switching Online mode back on restores map tiles without reload', async () => {
+    const log = [];
+    const { ctx, page } = await open(APP + '?place=57', { storage: OFF, log });
+    const before = thirdParty(log).length;
+    await page.evaluate(() => lwSetOnline(true)); await page.waitForTimeout(1200);
+    const hosts = thirdParty(log), cls = await page.evaluate(() => document.getElementById('usMap').classList.contains('lwNoTiles'));
+    await ctx.close();
+    return { ok: before === 0 && hosts.includes('tile.openstreetmap.org') && !cls, detail: `requests before ${before}; after switching on: ${hosts.join(', ') || 'none'}; no-background state still shown: ${cls}` };
+  });
+  await test('M01b · browser offline/online events update Online mode', async () => {
+    const { ctx, page } = await open(APP);
+    await ctx.setOffline(true); await page.waitForTimeout(300);
+    const off = await page.evaluate(() => ({ on: lwOnline(), pill: document.getElementById('netPill').textContent, reason: document.getElementById('netPill').dataset.reason }));
+    await ctx.setOffline(false); await page.waitForTimeout(300);
+    const on = await page.evaluate(() => lwOnline());
+    await ctx.close();
+    return { ok: off.on === false && off.pill === 'Offline' && off.reason === 'no-connection' && on === true, detail: `offline → ${off.on}, badge "${off.pill}" (${off.reason}); online → ${on}` };
+  });
+  await test('M01b · an address-search reply that arrives after switching off is ignored', async () => {
+    const { ctx, page } = await open(APP);
+    await page.route('https://photon.komoot.io/**', async r => { await new Promise(t => setTimeout(t, 1500)); await r.fulfill({ contentType: 'application/json', body: JSON.stringify({ features: [{ properties: { name: 'Zqx Late Reply', city: 'Testville', state: 'Nevada', countrycode: 'US' }, geometry: { coordinates: [-115, 36] } }] }) }); });
+    await page.click('#home .routeEntry'); await page.waitForTimeout(500);
+    await page.fill('#rtToQ', 'zqx late'); await page.waitForTimeout(700);
+    await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(2000);
+    const late = await page.evaluate(() => /Zqx Late Reply/.test(document.getElementById('rtToList').textContent));
+    await ctx.close();
+    return { ok: !late, detail: late ? 'late reply was shown' : 'late reply discarded' };
+  });
   await test('M01c · malformed #route hash is rejected without a script error', async () => {
     const { ctx, page, errors } = await open(APP + '#route=%E0%A4%A~nyc~50');
     await ctx.close();

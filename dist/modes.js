@@ -6,9 +6,9 @@ function mi(a,b,c,d){let x=(c-a)*R,y=(d-b)*R,t=Math.sin(x/2)**2+Math.cos(a*R)*Ma
 function P(s){return s.trim().split(';').map(x=>{const [n,a,b]=x.split('|');return [n.trim(),+a,+b]})}
 
 // ---------- Online mode ----------
-window.lwOnline=()=>navigator.onLine!==false&&!(window.prefs&&prefs.online===false);
-function pill(){const el=$('netPill');if(!el)return;const on=lwOnline();el.textContent=on?'Online':'Offline';el.classList.toggle('off',!on);el.title=on?'Online mode: live maps, trail, bike and rail layers, weather, alerts and address search':'Offline: stories, saved photos and audio still work'}
-addEventListener('online',pill);addEventListener('offline',pill);
+function layerNote(){const el=$('modeLayerNote');if(!el)return;el.textContent=lwOnline()?{hike:'Topo map with every marked hiking trail',bike:'Marked bike routes shown in color',train:'Railway lines shown in orange',drive:''}[cur]:(navigator.onLine===false?'No connection':'Online mode is off')+': the map shows routes without a background. Stories and photos saved in the app still work.'}
+function pill(){const el=$('netPill');if(!el)return;const on=lwOnline();el.textContent=on?'Online':'Offline';el.dataset.reason=on?'':(navigator.onLine===false?'no-connection':'switched-off');el.classList.toggle('off',!on);el.title=on?'Online mode: live maps, trail, bike and rail layers, remote photos and address search':(navigator.onLine===false?'No connection':'Online mode is off')+': stories, saved photos and audio still work'}
+addEventListener('lw-online-change',()=>{pill();layerNote();if(mmap&&!$('modes').hidden)ensureMap()});
 
 // ---------- Routes ----------
 const M={
@@ -85,9 +85,9 @@ window.lwOverlay=overlayFor;
 function baseFor(mode){return mode==='hike'&&lwOnline()?L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:17,attribution:'© OpenTopoMap (CC-BY-SA), OpenStreetMap'}):L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'})}
 window.lwBase=baseFor;
 function ensureMap(){if(!window.L)return false;if(!mmap){mmap=L.map('modeMap',{zoomAnimation:false,fadeAnimation:false,scrollWheelZoom:true});mlayer=L.featureGroup().addTo(mmap)}
- if(mbase)mmap.removeLayer(mbase);mbase=baseFor(cur).addTo(mmap);mbase.bringToBack();if(mover)mmap.removeLayer(mover);mover=overlayFor(cur);if(mover)mover.addTo(mmap);setTimeout(()=>mmap.invalidateSize(),60);return true}
+ if(!mbase)mbase=lwBaseTiles(mmap,()=>baseFor(cur));else mbase.setMake(()=>baseFor(cur));if(mover)mmap.removeLayer(mover);mover=overlayFor(cur);if(mover)mover.addTo(mmap);setTimeout(()=>mmap.invalidateSize(),60);return true}
 function openMode(k){cur=k;if(typeof go==='function'&&!document.body.dataset.inModes)go('modes');history.replaceState(null,'','#mode='+k);tabs();const m=M[k];
- document.documentElement.style.setProperty('--modeC',m.color);$('modeTitle').textContent=m.label;$('modeIntro').textContent=m.intro;$('modeLayerNote').textContent=lwOnline()?{hike:'Topo map with every marked hiking trail',bike:'Marked bike routes shown in color',train:'Railway lines shown in orange',drive:''}[k]:'Offline: live trail, bike and rail layers return when you\'re online.';
+ document.documentElement.style.setProperty('--modeC',m.color);$('modeTitle').textContent=m.label;$('modeIntro').textContent=m.intro;layerNote();
  const list=$('modeList');list.replaceChildren();ensureMap();mlayer&&mlayer.clearLayers();$('modeDriveTools').hidden=k!=='drive';
   const bounds=[];
  m.routes.forEach(r=>{const w=r.width||m.width,miles=r.miles||routeMiles(r.stops)*1.15,n=storyCount(r,w);
@@ -114,7 +114,7 @@ function init(){pill();document.querySelectorAll('[data-ic]').forEach(e=>e.inner
  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{const k=b.dataset.mode;if(k==='near'){$('homeNear').click();return}window.lwOpenMode(k)});
  document.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>{const [k,id]=b.dataset.trip.split('-');if(k==='drive'&&id==='lanyc'){go('route');setTimeout(()=>window.routePlan&&window.routePlan('lax','nyc',50,''),50);return}window.lwTrip(k,id)});
  $('modePlan').onclick=()=>go('route');$('modeFollow').onclick=()=>{go('route');setTimeout(()=>$('rtFollow')&&$('rtFollow').click(),80)};
- const ot=$('onlineToggle');if(ot){ot.checked=!(window.prefs&&prefs.online===false);ot.onchange=()=>{try{prefs.online=ot.checked;save()}catch{}pill()}}
+ const ot=$('onlineToggle');if(ot){ot.checked=lwOnlinePref();ot.onchange=()=>lwSetOnline(ot.checked)}
  const h=location.hash;let m;if((m=h.match(/^#trip=(\w+)-(\w+)/)))setTimeout(()=>window.lwTrip(m[1],m[2]),50);else if(/^#mode=/.test(h))setTimeout(()=>go('modes'),0)}
 init();
 })();

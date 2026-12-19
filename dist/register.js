@@ -63,7 +63,7 @@ function addRegister(map){
    if(map.getZoom()<10){msg.textContent='Zoom closer to a town or enter a city and choose a state.';return}
    args.geometry=map.getBounds().toBBoxString();args.inSR=4326;args.geometryType='esriGeometryEnvelope'
   }
-  if(!navigator.onLine){msg.textContent='Offline. Reconnect for live listings. Saved guides remain available.';return}
+  if(!lwOnline()){msg.textContent=navigator.onLine===false?'Offline. Reconnect for live listings. Saved guides remain available.':'Historic places search needs Online mode (Settings). Saved guides remain available.';return}
   btn.disabled=true;msg.textContent='Searching National Register records…'
   let results=await Promise.allSettled([get(0,args),get(1,args)])
   if(seq!==token)return

@@ -17,7 +17,7 @@ function more(){
  if(d.children.length>1)return
  let lo=lore[id],say=lo?lo.story:desc
  pics=pics.concat(lo&&lo.pics||[])
- if(pics.length){let fig=add('figure','','usPic'),img=add('img','','',fig),credit=add('figcaption','','',fig),i=0;function drawPic(){let [u,t,c]=pics[i];img.hidden=false;img.alt=t;img.src=u;credit.textContent=(pics.length>1?(i+1)+' of '+pics.length+' · tap photo for next · ':'')+t+' · '+c}img.onerror=()=>{img.hidden=true;credit.textContent='Photo needs internet · '+pics[i][1]};img.onclick=()=>{i=(i+1)%pics.length;drawPic()};drawPic()}
+ if(pics.length){let fig=add('figure','','usPic'),img=add('img','','',fig),credit=add('figcaption','','',fig),i=0;function drawPic(){let [u,t,c]=pics[i];if(lwRemote(u)&&!lwOnline()){img.hidden=true;img.removeAttribute('src');credit.textContent=(pics.length>1?(i+1)+' of '+pics.length+' · ':'')+'Photo shows in Online mode · '+t;return}img.hidden=false;img.alt=t;img.src=u;credit.textContent=(pics.length>1?(i+1)+' of '+pics.length+' · tap photo for next · ':'')+t+' · '+c}img.onerror=()=>{img.hidden=true;credit.textContent='Photo needs internet · '+pics[i][1]};img.onclick=()=>{i=(i+1)%pics.length;drawPic()};drawPic()}
  const acts=add('div','','usActs')
  if(window.speechSynthesis){let b=add('button','▶ Listen','usListen',acts);b.onclick=()=>{let prev=speaking;stopUS();if(prev===b)return;const v=selectVoice();speaking=b;b.textContent='■ Stop';const reset=()=>{if(speaking===b){speaking=null;b.textContent='▶ Listen'}};speakSeq(title+'.\n\n'+say,{voice:v,rate:Number(prefs.speed||1)*.95,onend:reset,onerror:reset})}}
  let dir=add('a','Directions','usDir',acts);dir.href=(/iPhone|iPad|Macintosh/.test(navigator.userAgent)?'https://maps.apple.com/?dirflg=d&daddr='+x+','+y+'&q=':'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+x+','+y+'&q=')+encodeURIComponent(title);dir.target='_blank';dir.rel='noopener'
@@ -71,7 +71,7 @@ $('homeNear').onclick=()=>{window.__nearNext=true;go('america');setTimeout(()=>{
 window.openUS=async()=>{
  if(map){map.invalidateSize();return}
  try{if(window.PLACES){all=window.PLACES;lore=window.LORE||{}}else{all=await (await fetch('places.json')).json();try{lore=await (await fetch('lore.json')).json()}catch{}}}catch{$('usCount').textContent='Place list unavailable. Reconnect and reopen Explore.';return}
- map=L.map('usMap',{zoomAnimation:false,fadeAnimation:false,scrollWheelZoom:true,tap:true});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map);layer=L.featureGroup().addTo(map)
+ map=L.map('usMap',{zoomAnimation:false,fadeAnimation:false,scrollWheelZoom:true,tap:true});lwBaseTiles(map);layer=L.featureGroup().addTo(map)
  addRegister(map);const zc=()=>$('usMap').classList.toggle('far',map.getZoom()<5);map.on('zoomend',zc);zc();$("usMore").onclick=more;$('usState').onchange=$('usQ').oninput=filter;filter()
  $('usNear').onclick=findNear
  $('usFull').onclick=()=>{let on=$('usMap').classList.toggle('big');$('usFull').textContent=on?'⤡ Smaller map':'⤢ Bigger map';map.invalidateSize()}
