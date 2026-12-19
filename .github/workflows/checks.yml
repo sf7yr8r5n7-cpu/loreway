@@ -1,4 +1,5 @@
 # Loreway regression checks (see docs/TESTING.md). Runs on every pull request and on main.
+# Two jobs run side by side (M01e): the suite grew past one 25-minute job, and splitting also halves the wait.
 name: Loreway checks
 on:
   pull_request:
@@ -11,9 +12,10 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  checks:
+  file:
+    name: data + smoke (file://)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,6 +30,20 @@ jobs:
         run: npm install --no-save --no-package-lock playwright-core@1.63
       - name: Smoke test · file:// (double-click mode)
         run: node tests/smoke.js --chrome /usr/bin/google-chrome
+  localhost:
+    name: smoke (localhost + offline pack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install playwright-core (uses the runner's Google Chrome)
+        run: npm install --no-save --no-package-lock playwright-core@1.63
       - name: Smoke test · localhost (includes offline pack)
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 &
