@@ -44,10 +44,12 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   const browser = await chromium.launch(exe ? { executablePath: exe } : {});
   const external = new Set();
 
-  async function open(url, { width = 390, height = 844, geo = null, storage = null } = {}) {
+  async function open(url, { width = 390, height = 844, geo = null, storage = null, init = null, log = null } = {}) {
     const ctx = await browser.newContext({ viewport: { width, height }, ...(geo ? { geolocation: geo, permissions: ['geolocation'] } : {}) });
+    if (init) await ctx.addInitScript(init);
     const page = await ctx.newPage();
     const errors = [];
+    if (log) page.on('request', r => log.push(r.url()));
     page.on('pageerror', e => errors.push(e.message));
     page.on('request', r => { try { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) external.add(u.hostname); } catch {} });
     if (storage) {
@@ -62,7 +64,7 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     try {
       const r = await fn();
       if (r === true || (r && r.ok)) record('PASS', name, r.detail || '');
-      else record(known ? 'KNOWN' : 'FAIL', name, (r && r.detail) || '');
+      else record(known && !(r && r.hardFail) ? 'KNOWN' : 'FAIL', name, (r && r.detail) || '');
     } catch (e) { record(known ? 'KNOWN' : 'FAIL', name, e.message.split('\n')[0]); }
   }
 
@@ -150,15 +152,40 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     await ctx.close();
     return { ok: !errors.length, detail: errors.length ? 'uncaught: ' + errors[0] : '' };
   }, true);
-  await test('M01c · precise "My location" is not written to the URL or storage without a choice', async () => {
-    const { ctx, page } = await open(APP, { geo: { latitude: 36.7, longitude: -119.7 } });
+  // Location privacy. A distinctive test position makes leaks easy to spot.
+  const GEO = { latitude: 36.7123, longitude: -119.7456 };
+  const LEAK = /36\.712|-119\.745|-119%2C|36\.71%2C/;
+  const countGeo = () => { window.__geoCalls = 0; const g = navigator.geolocation; if (!g) return;
+    for (const f of ['getCurrentPosition', 'watchPosition']) { const orig = g[f].bind(g); g[f] = (...a) => { window.__geoCalls++; return orig(...a); }; } };
+  await test('M01c · opening the planner does not ask for location by itself', async () => {
+    const { ctx, page } = await open(APP, { geo: GEO, init: countGeo });
     await page.click('#home .routeEntry'); await page.waitForTimeout(1500);
-    await page.fill('#rtToQ', 'grand canyon'); await page.waitForTimeout(300);
-    const btn = await page.$('#rtToList li:first-child button'); if (btn) { await btn.click(); await page.waitForTimeout(800); }
-    const r = await page.evaluate(() => ({ hash: location.hash, saved: localStorage.getItem('lorewayRoute') || '', from: document.getElementById('rtFromQ').value }));
+    const calls = await page.evaluate(() => window.__geoCalls);
     await ctx.close();
-    const leaked = /36\.7/.test(r.hash) || /36\.7/.test(r.saved);
-    return { ok: !leaked, detail: `start box "${r.from}"; coordinates in hash: ${/36\.7/.test(r.hash)}, in localStorage: ${/36\.7/.test(r.saved)}` };
+    return { ok: calls === 0, detail: `location requested ${calls} time(s) with no tap on "Use my location"` };
+  }, true);
+  await test('M01c · "Use my location" route keeps precise coordinates out of links, storage and third parties', async () => {
+    const log = [];
+    const { ctx, page, errors } = await open(APP, { geo: GEO, log });
+    await page.click('#home .routeEntry'); await page.waitForTimeout(800);
+    await page.click('#rtHere'); await page.waitForTimeout(1200);
+    await page.fill('#rtToQ', 'grand canyon'); await page.waitForTimeout(300);
+    const pick = await page.$('#rtToList li:first-child button');
+    if (pick) { await page.click('#rtToList li:first-child button'); await page.waitForTimeout(1000); }
+    const r = await page.evaluate(() => ({
+      from: document.getElementById('rtFromQ').value,
+      shown: !document.getElementById('rtResult').hidden,
+      summary: document.getElementById('rtSummary').textContent,
+      stops: document.querySelectorAll('#rtList li').length,
+      hash: location.hash, saved: localStorage.getItem('lorewayRoute') || '' }));
+    await ctx.close();
+    // Precondition: a real route from the device location must exist, or the privacy check proves nothing.
+    const made = /^📍 My location/.test(r.from) && r.shown && /^My location.* to Grand Canyon National Park, AZ · about [\d,]+ miles · \d+ stor/.test(r.summary) && r.stops > 0 && /^#route=/.test(r.hash);
+    if (!made || errors.length) return { ok: false, hardFail: true, detail: `route not created, so privacy was not tested (start "${r.from}", result shown ${r.shown}, summary "${r.summary.slice(0, 70)}", ${r.stops} stops, hash "${r.hash.slice(0, 30)}")${errors.length ? ' · errors: ' + errors.join(' | ') : ''}` };
+    const third = [...new Set(log.filter(u => { try { const h = new URL(u).hostname; return /^https?:/.test(u) && !/^(localhost|127\.0\.0\.1)$/.test(h) && LEAK.test(u); } catch { return false; } }).map(u => new URL(u).hostname))];
+    const inHash = LEAK.test(r.hash), inStore = LEAK.test(r.saved);
+    return { ok: !inHash && !inStore && !third.length,
+      detail: `route made (${r.stops} stops); coordinates in link: ${inHash}, in localStorage: ${inStore}, sent to: ${third.join(', ') || 'none'}` };
   }, true);
 
   // ---- Responsive overflow at PLAN.md widths ----

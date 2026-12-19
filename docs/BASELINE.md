@@ -16,8 +16,8 @@ All data integrity checks pass: 475 places, numbers 1–475 unique and contiguou
 
 Warning: 18 places have no photo in `places.json` (chis, appa, deso, popo, roca, bica, pine, foun, …). Several may still have photos from `lore.json`; full media coverage belongs to M04.
 
-### `node tests/smoke.js` (file://) — 14 passed, 0 failed, 6 known, 1 skipped
-### `node tests/smoke.js --base http://127.0.0.1:8765` — 15 passed, 0 failed, 6 known
+### `node tests/smoke.js` (file://) — 14 passed, 0 failed, 7 known, 1 skipped
+### `node tests/smoke.js --base http://127.0.0.1:8765` — 15 passed, 0 failed, 7 known
 
 Passing on both: start-up with 475 places and no script errors; every main screen (California chapters, journal, settings, Explore, US guide, Drive/Train/Hike/Bike modes, road trip planner); deep links `?place=57`, `#route=lax-nyc-50`, `#route=lax-nyc-50-abq`, current `#route=@lat,lon,name~city~width~`, `#mode=train`, `#trip=train-zephyr`, `?tour=395#listen-0`, `?tour=ca#journey`; both entry redirects; no horizontal overflow at 768 and 1440 px.
 
@@ -31,8 +31,13 @@ Third-party hosts contacted during a run (all currently ungated, see M01b): tile
 |---|---|---|---|
 | **M01b** | Online mode switched off does not take effect. With `online:false` saved in `lorewayV2Prefs`, after reload `lwOnline()` returns `true` and the Settings switch shows on. `prefs` is a top-level `let` in `app.js`, so `window.prefs` is `undefined` and the check in `modes.js` never reads it. Map layers, address search and remote photos keep loading. | smoke: `lwOnline() = true, toggle checked = true, typeof window.prefs = undefined` | `dist/modes.js:9`, toggle init in `modes.js` `init()`; `dist/app.js:2` |
 | **M01c** | A malformed route link throws an uncaught `URIError: URI malformed` (`#route=%E0%A4%A~nyc~50`). | smoke: uncaught error | `dist/route.js:170` (`openRoute`), `:69` (`untok`) |
-| **M01c** | "Use my location" coordinates are written into the page URL hash and `localStorage['lorewayRoute']` as soon as a destination is chosen, and the planner asks for location automatically on first open. The start point is also sent to photon.komoot.io for a place name. | smoke: coordinates present in hash and localStorage | `dist/route.js:74` (`plan`), `:115` (`autoHere`), `useHere` |
+| **M01c** | Opening the road-trip planner asks for location by itself (first visit, or whenever permission is already granted), with no tap on "Use my location". | smoke: `getCurrentPosition` called once on open | `dist/route.js:115` (`autoHere`) |
+| **M01c** | A route started from "Use my location" leaks the precise position: it is written into the shareable URL hash and `localStorage['lorewayRoute']` as soon as a destination is chosen, and sent to photon.komoot.io for a place name, with no consent step. The test first confirms the route was really created (start box, summary, stop list, `#route=` hash) and fails outright if not, so a broken planner cannot make it pass. Verified: forcing a destination with no match turns this into a FAIL. | smoke: `route made (9 stops); coordinates in link: true, in localStorage: true, sent to: photon.komoot.io` | `dist/route.js:74` (`plan`), `useHere` |
 | **M01e** | On phones the road-trip page is wider than the screen: +101 px at 320, +46 at 375, +31 at 390. The overflowing elements are the stop-list buttons (`#rtList li > button`, ~404 px wide). Cause not yet diagnosed. | smoke overflow check; element scan | `dist/style.css` `.rtList` rules |
+
+## Agreed next order (architect, 18 Dec)
+
+M01b online/offline behavior → M01c location privacy and malformed route links → M01d GPS and playback reliability → M01e mobile layout (including the overflow above, unless it blocks a core mobile task). Each in its own PR from merged main.
 
 ## How to reproduce
 
