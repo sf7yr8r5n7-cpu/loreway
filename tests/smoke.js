@@ -139,6 +139,32 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
       await ctx.close();
       return { ok: reopened && !errors.length, detail: detail + (errors.length ? ' · errors: ' + errors.join(' | ') : '') };
     });
+    await test('M01e · a pack saved by an earlier version still opens offline, says so, and is replaced by the next save', async () => {
+      const { ctx, page, errors } = await open(APP);
+      await page.evaluate(() => go('trails')); await page.click('#downloadPack');
+      await page.waitForFunction(() => /^(Saved|Pack not confirmed)/.test(document.getElementById('cacheMsg').textContent), null, { timeout: 120000 });
+      const first = await page.textContent('#cacheMsg');
+      if (!/^Saved/.test(first)) { await ctx.close(); return { ok: false, hardFail: true, detail: 'pack did not save: ' + first.slice(0, 60) }; }
+      const cur = await page.evaluate(async () => { const cur = (await caches.keys()).find(n => /^loreway-pack-\d+$/.test(n)); const a = await caches.open(cur), b = await caches.open('loreway-pack-1');
+        for (const req of await a.keys()) await b.put(req, await a.match(req)); await caches.delete(cur); return cur; }); // now it looks like a pack saved by an older version
+      await ctx.setOffline(true); const opened = await page.goto(APP).then(() => true, () => false); await page.waitForTimeout(1500);
+      const off = !opened ? { n: 0, home: false, msg: 'the app did not open offline' } : await page.evaluate(() => ({ n: (window.PLACES || []).length, home: !document.getElementById('home').hidden, msg: document.getElementById('cacheMsg').textContent })).catch(e => ({ n: 0, home: false, msg: 'page did not open: ' + e.message.split('\n')[0] }));
+      await ctx.setOffline(false); await page.goto(APP); await page.waitForTimeout(800);
+      await page.evaluate(() => go('trails')); await page.click('#downloadPack');
+      await page.waitForFunction(() => /^(Saved|Pack not confirmed)/.test(document.getElementById('cacheMsg').textContent), null, { timeout: 120000 });
+      const again = await page.evaluate(async () => ({ msg: document.getElementById('cacheMsg').textContent, keys: (await caches.keys()).filter(n => /^loreway-pack-/.test(n)) }));
+      await ctx.close();
+      const ok = off.n === 475 && off.home && /earlier version/.test(off.msg) && /^Saved/.test(again.msg) && again.keys.length === 1 && again.keys[0] === cur && !errors.length;
+      return { ok, detail: `older pack, offline: ${off.n} places, Explore ${off.home ? 'shown' : 'missing'}, message "${off.msg.slice(0, 60)}"; saved again: "${again.msg.slice(0, 30)}", packs kept: ${again.keys.join(', ')}` };
+    });
+    await test('M01e · a full device gets a plain "not enough storage" message, and Save can be tried again', async () => {
+      const { ctx, page, errors } = await open(APP, { init: () => { Cache.prototype.put = () => Promise.reject(new DOMException('The quota has been exceeded.', 'QuotaExceededError')); } });
+      await page.evaluate(() => go('trails')); await page.click('#downloadPack');
+      await page.waitForFunction(() => /^(Saved|Pack not confirmed)/.test(document.getElementById('cacheMsg').textContent), null, { timeout: 60000 });
+      const r = await page.evaluate(() => ({ msg: document.getElementById('cacheMsg').textContent, can: !document.getElementById('downloadPack').disabled }));
+      await ctx.close();
+      return { ok: /Not enough free storage/.test(r.msg) && r.can && !errors.length, detail: `message "${r.msg.slice(0, 90)}"; button enabled again ${r.can}` };
+    });
   } else record('SKIP', 'offline pack test', 'run with --base http://localhost:PORT to include it');
 
   // ---- Known defects owned by later milestones (recorded, not fixed here) ----
@@ -921,6 +947,74 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !out.length, detail: out.join(' | ') || 'road trip GPS and Follow, mid-sentence and between sentences: no more internet-voice speech, button back to ▶, "Narration stopped" shown; the next stop then plays with the local voice' };
   });
 
+  // ---- M01e · mobile layout, tap targets, keyboard, offline pack versions ----
+  const SCREENS = [
+    ['home', '', null], ['US place', '?place=57', null], ['travel modes', '#mode=train', null], ['hike trip', '', "lwTrip('hike','jmt')"], ['bike trip', '', "lwTrip('bike','pacificbike')"],
+    ['planner', '', "go('route')"], ['road trip result', '#route=lax-nyc-50', null],
+    ['road trip player (passenger)', '#route=lax-nyc-50', "document.querySelector('[data-rtrole=Passenger]').click();document.querySelector('#rtList li button').click()"],
+    ['road trip player (driver)', '#route=lax-nyc-50', "document.querySelector('[data-rtrole=Driver]').click();document.getElementById('rtStart').click()"],
+    ['tour setup', '', "setupTour()"], ['tour player', '', "setupTour();setTimeout(()=>{document.querySelector('[data-role=Passenger]').click();document.getElementById('begin').click()},200)"],
+    ['chapters', '', "go('chapters')"], ['journal', '', "go('journal')"], ['settings', '', "go('settings')"], ['sources', '', "go('refs')"],
+    ['trail guide', '', "setupTour();setTimeout(()=>{document.querySelector('[data-role=Walking]').click();document.getElementById('openHike').click()},200)"], ['trivia', '', "challenge()"]];
+  async function screen(width, suffix, act) {
+    const o = await open(APP + suffix, { width, height: 800 });
+    if (act) { await o.page.evaluate(act); await o.page.waitForTimeout(900); }
+    return o;
+  }
+  await test('M01e · no horizontal overflow on every main screen at 320 and 390 px (players, travel modes, tour, trail guide, settings)', async () => {
+    const bad = [];
+    for (const width of [320, 390]) for (const [label, suffix, act] of SCREENS) {
+      const { ctx, page, errors } = await screen(width, suffix, act);
+      const r = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth, view: ([...document.querySelectorAll('.view')].find(v => !v.hidden) || {}).id }));
+      if (r.over > 1 || errors.length) bad.push(`${label} @${width}: +${r.over}px${errors.length ? ' (error ' + errors[0] + ')' : ''}`);
+      await ctx.close();
+    }
+    return { ok: !bad.length, detail: bad.join(', ') || `${SCREENS.length} screens × 2 widths: no overflow, no errors` };
+  });
+  await test('M01e · every tap target is at least 24 px (WCAG 2.2 AA), apart from links inside text', async () => {
+    const bad = [];
+    for (const width of [320, 768]) for (const [label, suffix, act] of SCREENS.filter(x => /US place|passenger|tour player|settings|trail guide/.test(x[0]))) {
+      const { ctx, page } = await screen(width, suffix, act);
+      const small = await page.evaluate(() => [...document.querySelectorAll('button,a[href],input,select,summary,textarea,[role=button]')].filter(e => {
+        if (!e.offsetParent || e.closest('.leaflet-container') || /^(checkbox|radio|range)$/.test(e.type)) return false;
+        const r = e.getBoundingClientRect(); if (!r.width || !r.height) return false;
+        if (e.tagName === 'A' && getComputedStyle(e).display === 'inline') return false; // inline links in a sentence are exempt
+        return r.height < 24 || r.width < 24; }).map(e => `"${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 20)}" ${Math.round(e.getBoundingClientRect().width)}×${Math.round(e.getBoundingClientRect().height)}`));
+      if (small.length) bad.push(`${label} @${width}: ${[...new Set(small)].slice(0, 4).join('; ')}`);
+      await ctx.close();
+    }
+    return { ok: !bad.length, detail: bad.join(' | ') || 'US place, road trip passenger, tour player, settings and trail guide at 320 and 768 px: all ≥ 24 px' };
+  });
+  await test('M01e · photos that change on tap can also be changed from the keyboard (US guide, road trip)', async () => {
+    const out = [];
+    { const { ctx, page } = await open(APP);
+      const num = await page.evaluate(() => (window.PLACES.find(r => r[7].length + (((window.LORE || {})[r[0]] || {}).pics || []).length > 1) || [])[8]);
+      await page.goto(APP + '?place=' + num); await page.waitForTimeout(1300);
+      const fig = '#usList details[open] figure.usPic';
+      const a = await page.evaluate(f => { const e = document.querySelector(f); return e ? { tab: e.tabIndex, role: e.getAttribute('role'), cap: e.querySelector('figcaption').textContent } : null; }, fig);
+      if (!a) out.push(`US guide place #${num}: no photo strip`);
+      else { await page.focus(fig); await page.keyboard.press('Enter'); const b = await page.textContent(fig + ' figcaption'); await page.keyboard.press(' '); const c = await page.textContent(fig + ' figcaption');
+        if (a.tab !== 0 || a.role !== 'button' || b === a.cap || c === b) out.push(`US guide place #${num}: tabindex ${a.tab}, role ${a.role}, Enter changed photo ${b !== a.cap}, Space changed photo ${c !== b}`); }
+      await ctx.close(); }
+    { const { ctx, page } = await open(APP + '#route=lax-nyc-50');
+      await page.click('[data-rtrole=Passenger]'); await page.click('#rtList li button');
+      let found = false;
+      for (let k = 0; k < 12 && !found; k++) { found = await page.evaluate(() => document.getElementById('rtImg').getAttribute('role') === 'button' && !document.getElementById('rtImg').hidden); if (!found) await page.click('#rtNext'); }
+      if (!found) out.push('road trip: no stop with several photos in the first 12');
+      else { const a = await page.textContent('#rtCap'); await page.focus('#rtImg'); await page.keyboard.press('Enter'); const b = await page.textContent('#rtCap'); if (a === b) out.push('road trip: Enter did not change the photo'); }
+      await ctx.close(); }
+    return { ok: !out.length, detail: out.join(' | ') || 'US guide photo strip and road-trip photo: focusable buttons; Enter and Space show the next photo' };
+  });
+  if (!/^https?:/.test(BASE)) {
+    await test('M01e · in the double-click (file) copy, "Save offline pack" explains it already works offline', async () => {
+      const { ctx, page, errors } = await open(APP);
+      await page.evaluate(() => go('trails')); await page.click('#downloadPack'); await page.waitForTimeout(200);
+      const msg = await page.textContent('#cacheMsg');
+      await ctx.close();
+      return { ok: /already works without internet/.test(msg) && !errors.length, detail: `message "${msg.slice(0, 90)}"` };
+    });
+  }
+
   // ---- Map feel (owner request: smoother, less sensitive, like Apple Maps) ----
   const paneXY = page => page.evaluate(sel => { const p = document.querySelector(sel + ' .leaflet-map-pane'); const m = new DOMMatrix(getComputedStyle(p).transform); return [m.m41, m.m42]; }, page.__sel);
   for (const [label, suffix, sel] of [['US guide', '?place=1', '#usMap'], ['travel modes', '#mode=train', '#modeMap'], ['road trip', '#route=lax-nyc-50', '#rtMap']]) {
@@ -994,9 +1088,8 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   });
 
   // ---- Responsive overflow at PLAN.md widths ----
-  // Baseline finding (M01e owns the fix): on phones the road trip stop list
-  // (#rtList buttons) is wider than the screen. Remove this flag once fixed.
-  const KNOWN_OVERFLOW = true;
+  // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
+  const KNOWN_OVERFLOW = false;
   for (const width of [320, 375, 390, 768, 1440]) {
     await test(`${width < 768 && KNOWN_OVERFLOW ? 'M01e · ' : ''}no horizontal overflow at ${width}px (home, US guide, train mode, road trip)`, async () => {
       const bad = [];

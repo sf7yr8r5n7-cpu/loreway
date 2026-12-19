@@ -77,3 +77,14 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - `begin()` renders before playback. Without geolocation, Follow shows `nogps` and GPS trips fall back to a labelled simulated drive.
   - Cache `loreway-pack-32`. 5 new tests.
 - M01d review round 2 (Mike at `7da105c`): in round 1, adding a comment to the `window.stopRoute` line had commented out `window.stopRouteVoice`, so switching Online mode off during internet-voice road-trip narration left `playingNow` stuck. The export is now on its own line again. New test: road trip GPS and Follow, mid-sentence and between sentences, followed by a local-voice control. Every inline comment added in this PR was re-checked for code after it on the same line. Cache `loreway-pack-33`.
+
+## M01e mobile layout and offline pack (branch feature/m01e-mobile)
+- Phone overflow cause: `.rtList` is a grid whose auto column sized to the longest stop name ("Santa Monica Mountains National Recreation Area" → 404 px at 320). Fix: `grid-template-columns:minmax(0,1fr)`, `min-width:0` on the row parts, and `overflow-wrap:anywhere` on names. The three overflow tests are required again (`KNOWN_OVERFLOW=false`). There's also a new overflow test over 17 screens at 320 and 390.
+- Tap targets: everything is ≥ 24 px (WCAG 2.2 AA). Source-link lists, the photo credit and the small disclosure rows were padded, and `.usPic[role=button]` has a 44 px minimum. Header and back buttons are 32–39 px (≥ 24, under the 44 px guideline); changing them would be a redesign, so they're left for #13.
+- Keyboard: `lwTapKeys(el,n)` makes tap-to-advance photos (US guide strip, road-trip photo) focusable buttons that work with Enter and Space. The California route canvas isn't focusable, but the chapter list below it gives the same choices.
+- Offline pack:
+  - `sw.js` serves from the newest complete `loreway-pack-*` cache (`pack-ok`), so a pack saved before an update keeps working offline. Before, the new cache name found nothing and the app didn't open offline while the Trail guide claimed "Pack saved".
+  - `savePack` deletes older packs after a confirmed save, gives a plain message when storage is full, and in the file:// copy explains it already works offline.
+  - Opening the Trail guide reports a current or earlier pack honestly.
+  - Cache `loreway-pack-34`.
+- `docs/OFFLINE.md`: what genuinely works offline (all 3,053 US place photos are remote; California photos and recordings are bundled), plus how pack updates work.

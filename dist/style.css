@@ -124,3 +124,16 @@ body.sosOpen{overflow:hidden}
 .rtMode{display:inline-block;max-width:100%;margin:2px 0 8px;padding:5px 11px;border-radius:50px;font-size:13px;font-weight:700;background:var(--line);color:var(--muted)}
 .rtMode.live{background:#e3f4e8;color:#1d6b37}
 body.rtDriver .rtMode{font-size:16px}
+
+/* M01e: long place names wrap inside the road-trip stop list instead of widening the page on phones.
+   An auto grid column sizes to the longest name; minmax(0,1fr) keeps it to the screen width. */
+.rtList{grid-template-columns:minmax(0,1fr)}
+.rtList li,.rtList button,.rtList span{min-width:0}
+.rtList strong,.rtList small{overflow-wrap:anywhere}
+/* M01e: every tappable row is at least 24 px tall (WCAG 2.2 AA, 2.5.8). Source-link lists and the small
+   disclosure rows (story & sources, ask about this chapter, more historic places, natural voice) were 15–22 px. */
+.usSrc a,.rtRefs a{display:block;padding:8px 0}
+#credit{padding:6px 0}
+#register>summary,.panel.details>summary,details.note>summary{padding:12px 0}
+/* the photo strip stays an easy target even when only its caption shows (photo not loaded offline) */
+.usPic[role=button]{min-height:44px}
