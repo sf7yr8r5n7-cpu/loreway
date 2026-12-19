@@ -1,0 +1,35 @@
+# Loreway regression checks (see docs/TESTING.md). Runs on every pull request and on main.
+name: Loreway checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Data integrity (stdlib only)
+        run: python3 tests/check_data.py
+      - name: Install playwright-core (uses the runner's Google Chrome)
+        run: npm install --no-save --no-package-lock playwright-core@1.63
+      - name: Smoke test · file:// (double-click mode)
+        run: node tests/smoke.js --chrome /usr/bin/google-chrome
+      - name: Smoke test · localhost (includes offline pack)
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8000/dist/index.html >/dev/null && break; sleep 0.5; done
+          node tests/smoke.js --base http://127.0.0.1:8000 --chrome /usr/bin/google-chrome
