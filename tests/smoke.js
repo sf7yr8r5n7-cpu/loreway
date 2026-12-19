@@ -401,6 +401,29 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
       detail: `route made (${r.stops} stops); coordinates in link: ${inHash}, in localStorage: ${inStore}, sent to: ${third.join(', ') || 'none'}` };
   }, true);
 
+  // ---- Map feel (owner request: smoother, less sensitive, like Apple Maps) ----
+  const paneXY = page => page.evaluate(sel => { const p = document.querySelector(sel + ' .leaflet-map-pane'); const m = new DOMMatrix(getComputedStyle(p).transform); return [m.m41, m.m42]; }, page.__sel);
+  for (const [label, suffix, sel] of [['US guide', '?place=1', '#usMap'], ['travel modes', '#mode=train', '#modeMap'], ['road trip', '#route=lax-nyc-50', '#rtMap']]) {
+    await test(`maps · ${label}: one scroll notch zooms half a level or less, and a quick flick doesn't fly across the country`, async () => {
+      const { ctx, page, errors } = await open(APP + suffix, { width: 390, height: 844 });
+      await page.evaluate(sel => document.querySelector(sel).scrollIntoView({ block: 'center' }), sel); await page.waitForTimeout(400);
+      const b = await page.locator(sel).boundingBox(); const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+      const z0 = await page.evaluate(sel => !!document.querySelector(sel + ' .leaflet-control-zoom'), sel);
+      page.__sel = sel;
+      const zoom = () => page.evaluate(sel => { const m = (window.lwMaps || []).find(m => m.getContainer() === document.querySelector(sel)); return m ? m.getZoom() : NaN; }, sel);
+      const zA = await zoom(); await page.mouse.move(cx, cy); await page.mouse.wheel(0, -100); await page.waitForTimeout(900); const zB = await zoom();
+      const levels = zB - zA;
+      await page.click(sel + ' .leaflet-control-zoom-in'); await page.waitForTimeout(700); const zC = await zoom(); const button = zC - zB;
+      // flick: 160 px in about 60 ms, then let it coast
+      const p0 = await paneXY(page);
+      await page.mouse.move(cx, cy); await page.mouse.down(); for (let i = 1; i <= 4; i++) { await page.mouse.move(cx - 40 * i, cy, { steps: 1 }); await page.waitForTimeout(15); } await page.mouse.up();
+      await page.waitForTimeout(1600); const p1 = await paneXY(page); const moved = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      await ctx.close();
+      return { ok: !errors.length && z0 && levels > 0.1 && levels <= 0.55 && Math.abs(button - 0.5) < 0.01 && moved >= 120 && moved <= 480,
+        detail: `one notch = ${levels.toFixed(2)} zoom levels; + button = ${button.toFixed(2)}; 160 px flick moved the map ${Math.round(moved)} px in total; zoom buttons ${z0 ? 'present' : 'missing'}` };
+    });
+  }
+
   // ---- Responsive overflow at PLAN.md widths ----
   // Baseline finding (M01e owns the fix): on phones the road trip stop list
   // (#rtList buttons) is wider than the screen. Remove this flag once fixed.

@@ -72,7 +72,7 @@ addEventListener('lw-online-change',()=>document.querySelectorAll('#usList detai
 window.openUS=async()=>{
  if(map){map.invalidateSize();return}
  try{if(window.PLACES){all=window.PLACES;lore=window.LORE||{}}else{all=await (await fetch('places.json')).json();try{lore=await (await fetch('lore.json')).json()}catch{}}}catch{$('usCount').textContent='Place list unavailable. Reconnect and reopen Explore.';return}
- map=L.map('usMap',{zoomAnimation:false,fadeAnimation:false,scrollWheelZoom:true,tap:true});lwBaseTiles(map);layer=L.featureGroup().addTo(map)
+ map=L.map('usMap',lwMapFeel({scrollWheelZoom:true,tap:true}));lwBaseTiles(map);layer=L.featureGroup().addTo(map)
  addRegister(map);const zc=()=>$('usMap').classList.toggle('far',map.getZoom()<5);map.on('zoomend',zc);zc();$("usMore").onclick=more;$('usState').onchange=$('usQ').oninput=filter;filter()
  $('usNear').onclick=findNear
  $('usFull').onclick=()=>{let on=$('usMap').classList.toggle('big');$('usFull').textContent=on?'⤡ Smaller map':'⤢ Bigger map';map.invalidateSize()}
