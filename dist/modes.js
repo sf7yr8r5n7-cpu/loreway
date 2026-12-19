@@ -84,7 +84,7 @@ function overlayFor(mode){if(!lwOnline())return null;
 window.lwOverlay=overlayFor;
 function baseFor(mode){return mode==='hike'&&lwOnline()?L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:17,attribution:'© OpenTopoMap (CC-BY-SA), OpenStreetMap'}):L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'})}
 window.lwBase=baseFor;
-function ensureMap(){if(!window.L)return false;if(!mmap){mmap=L.map('modeMap',{zoomAnimation:false,fadeAnimation:false,scrollWheelZoom:true});mlayer=L.featureGroup().addTo(mmap)}
+function ensureMap(){if(!window.L)return false;if(!mmap){mmap=L.map('modeMap',lwMapFeel({scrollWheelZoom:true}));mlayer=L.featureGroup().addTo(mmap)}
  if(!mbase)mbase=lwBaseTiles(mmap,()=>baseFor(cur));else mbase.setMake(()=>baseFor(cur));if(mover)mmap.removeLayer(mover);mover=overlayFor(cur);if(mover)mover.addTo(mmap);setTimeout(()=>mmap.invalidateSize(),60);return true}
 function openMode(k){cur=k;if(typeof go==='function'&&!document.body.dataset.inModes)go('modes');history.replaceState(null,'','#mode='+k);tabs();const m=M[k];
  document.documentElement.style.setProperty('--modeC',m.color);$('modeTitle').textContent=m.label;$('modeIntro').textContent=m.intro;layerNote();

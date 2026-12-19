@@ -28,7 +28,7 @@ function fix(c,focus=false){
 function mapWalk(ids,el){
  if(!window.L)return;
  if(!fieldMap){
- fieldMap=L.map('terrain',{preferCanvas:true,minZoom:7,maxZoom:18});
+ fieldMap=L.map('terrain',lwMapFeel({preferCanvas:true,minZoom:7,maxZoom:18}));
  fieldMap.attributionControl.addAttribution('© OpenStreetMap contributors · NPS · Mapzen');
  baseLayer=L.imageOverlay('relief.webp',[[36.31512515,-120.234375],[38.27268854,-117.773438]]).addTo(fieldMap);
  fieldMap.on('zoomend',()=>baseLayer.setOpacity(fieldMap.getZoom()>13?.26:.92));
@@ -47,7 +47,7 @@ function mapWalk(ids,el){
 function roadMap(){
  if(!$('roadPanel').open||!window.L)return;
  if(!road){
- road=L.map('roadMap');lwBaseTiles(road);
+ road=L.map('roadMap',lwMapFeel());lwBaseTiles(road);
  stories.forEach((s,i)=>L.marker([s.lat,s.lon],{icon:L.divIcon({className:'pinNo',html:String(i+1),iconSize:[28,28]}),title:s.place}).addTo(road).bindPopup(s.place))
  }
  road.invalidateSize().fitBounds(stories.map(s=>[s.lat,s.lon]),{padding:[24,24]})
@@ -73,7 +73,7 @@ async function savePack(){
  const reg=await navigator.serviceWorker.register('./sw.js');
  const ready=await Promise.race([navigator.serviceWorker.ready,new Promise((_,fail)=>setTimeout(()=>fail(Error('Offline storage could not start.')),12000))]);
  const urls=await (await fetch('pack.json')).json();
- const c=await caches.open('loreway-pack-29');let n=0;
+ const c=await caches.open('loreway-pack-30');let n=0;
  for(let j=0;j<urls.length;j+=5){await Promise.all(urls.slice(j,j+5).map(async u=>{const res=await fetch(u,{cache:'reload'});if(!res.ok||(!['./','index.html'].includes(u)&&res.headers.get('content-type')?.includes('text/html')))throw Error('Incomplete download. Reconnect and retry.');await c.put(u,res);n++;msg.textContent='Saving '+n+' / '+urls.length} ))}
  await c.put('pack-ok',new Response('ready'));msg.textContent='Saved on this device. Open the main Loreway link in airplane mode to test before departure. External sites require internet.';
  }catch(e){msg.textContent='Pack not confirmed. '+e.message}finally{b.disabled=false}
