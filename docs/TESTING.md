@@ -33,6 +33,10 @@ Use `--chrome /path/to/chrome` or `CHROME_PATH` if Chrome is not in a standard l
 
 Results are **PASS**, **FAIL** or **KNOWN**. KNOWN marks a documented defect owned by a later milestone (see `docs/BASELINE.md`); it is printed but does not fail the run. When a milestone fixes one, flip its test from known to required in `tests/smoke.js`. The script also lists every third-party host the app contacted during the run.
 
+## Continuous checks
+
+`.github/workflows/checks.yml` runs the data check and both smoke tests (file:// and localhost, including the offline pack) on every pull request and every push to `main`. A red check means an unexpected FAIL; KNOWN issues do not fail it. Results are under the pull request's **Checks** tab.
+
 ## 3. Manual checklist (things automation cannot cover)
 
 Run on at least one iPhone (Safari) and one Android phone (Chrome), plus a desktop browser. Record device, browser, URL and result.
