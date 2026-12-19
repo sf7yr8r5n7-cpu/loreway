@@ -260,6 +260,50 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     await ctx.close();
     return { ok: r.on === 'net-v' && r.off === 'local-v' && /needs internet/.test(r.label), detail: `chosen online voice: ${r.on} → with Online mode off: ${r.off}; list label "${r.label}"` };
   });
+  // Speech stub (browser voices can't be faked, so the utterance class is replaced too): records utterances, simulates speaking (onstart, onend after 400 ms) and cancel. Installed before the app's own gate wraps speak().
+  const speechStub = voices => `(() => { const V = ${JSON.stringify(voices)}; const S = window.speechSynthesis; if (!S) return;
+    window.__spk = []; window.__cancel = 0; window.__cur = null; S.getVoices = () => V;
+    window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; this.voice = null; this.lang = ''; this.rate = 1; this.pitch = 1; } }; // real class rejects plain voice objects
+    Object.defineProperty(S, 'speaking', { get: () => !!window.__cur, configurable: true }); Object.defineProperty(S, 'pending', { get: () => false, configurable: true });
+    S.speak = u => { window.__spk.push(u.voice ? u.voice.voiceURI : null); window.__cur = u; setTimeout(() => u.onstart && u.onstart(), 10); setTimeout(() => { if (window.__cur === u) { window.__cur = null; u.onend && u.onend(); } }, 400); };
+    S.cancel = () => { window.__cancel++; window.__cur = null; }; })()`;
+  const NET = [{ name: 'Google US English', lang: 'en-US', localService: false, voiceURI: 'net-v', default: true }];
+  const LOCAL = [{ name: 'Samantha (Enhanced)', lang: 'en-US', localService: true, voiceURI: 'local-v', default: true }];
+  const listenPlace = async page => { await page.click('#usList details[open] .usListen'); await page.waitForTimeout(150); };
+  await test('M01b · only online voices on the device: nothing is spoken with Online mode off', async () => {
+    const { ctx, page } = await open(APP + '?place=57', { init: speechStub(NET) });
+    await page.evaluate(() => { loadVoices(); lwSetOnline(false); });
+    await listenPlace(page);
+    const place = await page.evaluate(() => ({ n: window.__spk.length, btn: document.querySelector('#usList details[open] .usListen').textContent, toast: document.getElementById('toast').textContent }));
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300); await page.evaluate(() => window.routePlan('lax', 'nyc', 50, '')); await page.waitForTimeout(300);
+    await page.click('[data-rtrole=Passenger]'); await page.click('#rtList li:first-child button'); await page.click('#rtPlay'); await page.waitForTimeout(200);
+    const trip = await page.evaluate(() => window.__spk.length);
+    await page.evaluate(() => go('settings')); await page.waitForTimeout(200); await page.click('#sampleSettings'); await page.waitForTimeout(300);
+    const sample = await page.evaluate(() => ({ n: window.__spk.length, toast: document.getElementById('toast').textContent }));
+    const direct = await page.evaluate(() => new Promise(res => { const u = new SpeechSynthesisUtterance('test'); u.onerror = e => res(e.error); speechSynthesis.speak(u); setTimeout(() => res('no error'), 300); }));
+    await ctx.close();
+    return { ok: place.n === 0 && /Listen/.test(place.btn) && /offline voice/.test(place.toast) && trip === 0 && sample.n === 0 && /recorded sample/.test(sample.toast) && direct === 'lw-offline',
+      detail: `place Listen spoke ${place.n} (button "${place.btn}", message "${place.toast.slice(0, 40)}"); trip player spoke ${trip - place.n}; voice sample spoke ${sample.n - trip} ("${sample.toast.slice(0, 36)}"); direct speak() with no voice → ${direct}` };
+  });
+  await test('M01b · online narration in progress stops when Online mode is switched off', async () => {
+    const { ctx, page } = await open(APP + '?place=57', { init: speechStub(NET) });
+    await page.evaluate(() => loadVoices());
+    await listenPlace(page);
+    const during = await page.evaluate(() => ({ n: window.__spk.length, btn: document.querySelector('#usList details[open] .usListen').textContent }));
+    await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(1200);
+    const after = await page.evaluate(() => ({ n: window.__spk.length, cancel: window.__cancel, btn: document.querySelector('#usList details[open] .usListen').textContent, toast: document.getElementById('toast').textContent }));
+    await ctx.close();
+    return { ok: during.n >= 1 && /Stop/.test(during.btn) && after.n === during.n && after.cancel >= 1 && after.btn === '▶ Listen' && /Narration stopped/.test(after.toast),
+      detail: `utterances before ${during.n} → after 1.2 s ${after.n} (no queued sentences); cancel() ${after.cancel}; button "${during.btn}" → "${after.btn}"; message "${after.toast.slice(0, 40)}"` };
+  });
+  await test('M01b · control: a downloaded (local) voice keeps narrating with Online mode off', async () => {
+    const { ctx, page } = await open(APP + '?place=57', { init: speechStub(LOCAL) });
+    await page.evaluate(() => { loadVoices(); lwSetOnline(false); });
+    await listenPlace(page); await page.waitForTimeout(3000);
+    const r = await page.evaluate(() => ({ n: window.__spk.length, cancel: window.__cancel }));
+    await ctx.close();
+    return { ok: r.n >= 2, detail: `local voice spoke ${r.n} sentence(s) offline; cancel() ${r.cancel}` };
+  });
   await test('M01b · "My location" place-name lookup in flight is dropped when switched off', async () => {
     const { ctx, page } = await open(APP, { geo: { latitude: 36.7123, longitude: -119.7456 } });
     const st = await delayed(ctx, 'https://photon.komoot.io/reverse**', JSON.stringify({ features: [{ properties: { name: 'Zqx Reverse', city: 'Zqx City', state: 'Nevada' } }] }));

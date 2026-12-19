@@ -156,7 +156,7 @@ function render(){const s=trip.list[cur],row=s.row,lo=(window.LORE||{})[row[0]];
  $('rtProgress').style.width='0%';$('rtPlay').textContent='▶'}
 function play(chain){stopVoice();if(!('speechSynthesis' in window)||typeof speakSeq!=='function'){toastR('This browser can\'t read stories aloud. Try Safari or Chrome.');return}
  const s=trip.list[cur],row=s.row,intro=trip.follow?row[1]+', about '+Math.round(s.d)+' miles from you.\n\n':(cur===0?'Your road trip begins. ':'')+'Stop '+(cur+1)+'. '+row[1]+', '+(s.d<3?'right along your route.':'about '+Math.round(s.d)+' miles off the route.')+'\n\n';
- let v=null;try{v=selectVoice()}catch{}playingNow=true;$('rtPlay').textContent='❚❚';
+ let v=null;try{v=selectVoice()}catch{}if(!v&&!lwOnline()){toastR('No offline voice on this device. Turn on Online mode, or download a voice in your device settings.');return}playingNow=true;$('rtPlay').textContent='❚❚';
  ctl=speakSeq(intro+storyOf(row),{voice:v,rate:(Number(prefs&&prefs.speed)||1)*.95,onprogress:f=>{$('rtProgress').style.width=Math.min(100,f*100)+'%'},onend:()=>{playingNow=false;$('rtPlay').textContent='▶';heard.add(cur);
   if(chain&&$('rtRun').value!=='gps'&&cur<trip.list.length-1){$('rtStatus').textContent='Next stop shortly';simT=setTimeout(()=>{cur++;render();play(true)},2500)}else if(chain&&cur>=trip.list.length-1){$('rtStatus').textContent='Road trip complete';toastR('You made it! Road trip complete.')}},onerror:()=>{playingNow=false;$('rtPlay').textContent='▶';toastR('The voice couldn\'t start. Try another voice in Guide settings.')}})}
 function stopVoice(){clearTimeout(simT);if(ctl){ctl.cancel();ctl=null}try{speechSynthesis.cancel()}catch{}playingNow=false;if($('rtPlay'))$('rtPlay').textContent='▶'}
@@ -168,7 +168,7 @@ function startGPS(){if(!navigator.geolocation){toastR('Location isn\'t available
   if(best.d<=Math.max(15,trip.list[best.i].d+5)&&!playingNow){cur=best.i;render();play(false)}},
   ()=>{$('rtStatus').textContent='Couldn\'t get your location. Tap play to listen anyway.'},{enableHighAccuracy:false,maximumAge:30000,timeout:20000})}
 function stopAll(){stopVoice();if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}document.body.classList.remove('rtDriver')}
-window.stopRoute=stopAll;
+window.stopRoute=stopAll;window.stopRouteVoice=()=>stopVoice();
 window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}uncustom();cityOptions();let saved=null;const h=decodeURIComponent(location.hash);const m=h.match(/^#route=(\w+)-(\w+)-(\d+)(?:-(\w+))?$/);
  if(m)saved={A:cityEnd(m[1]),B:cityEnd(m[2]),w:m[3],v:m[4]||''};else if(/^#route=/.test(location.hash)){const p=location.hash.slice(7).split('~');saved={A:untok(p[0]),B:untok(p[1]),w:p[2]||50,v:p[3]||''}}
  else{try{const o=JSON.parse(localStorage.getItem('lorewayRoute')||'null');if(o)saved=o.A?o:{A:cityEnd(o.f),B:cityEnd(o.t),w:o.w,v:o.v}}catch{}}

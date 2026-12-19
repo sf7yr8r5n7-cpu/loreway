@@ -68,3 +68,13 @@ Executed: `check_data.py` 25 / 0 / 1 warning · smoke file:// **27 passed / 0 fa
 Delayed-reply tests are deterministic (1.5 s stubbed replies) and assert the request actually began; each has an Online-mode-**on** control that shows the same late reply, so the cancel tests cannot pass vacuously.
 
 **Coverage limits (do not over-read the request logs):** Playwright's request log and routing do not see requests made from the historic-search sandboxed `srcdoc` iframe, so that test simulates the reply inside the frame and checks the app's gating and cleanup instead. Requests made by the operating system or browser outside the page (online speech voices, OS geolocation services, service-worker update checks) are not visible in the logs either; speech is handled by voice selection, not by logging.
+
+### M01b second review fix — speech (architect re-review of `abcbaf2`)
+
+- **Central speech gate** (`app.js`): `speechSynthesis.speak` is wrapped once, so every utterance in the app (story narration, place Listen, trip player, voice sample, trivia) is checked. With Online mode off only a voice the browser reports as `localService === true` may speak; anything else (including an utterance with no voice, which would use the browser default) fails with error `lw-offline`, and callers fall back: California tours and the voice sample play the bundled recorded audio; place Listen and the trip player show "No offline voice on this device…".
+- **Transition off:** if online narration is in progress it is cancelled (current sentence, queued sentences via the sentence sequencer, voice sample), Listen/Play buttons reset, and a message explains why.
+- Tests (speech stubbed, including the utterance class): remote-only voices + off → nothing spoken in place Listen, trip player or voice sample, direct `speak()` rejected; active remote narration + switch off → no further sentences, `cancel()` called, button reset; control: a local voice keeps narrating offline.
+
+Executed: data 25 / 0 / 1 warning · smoke file:// **30 passed / 0 failed / 6 known** / 1 skipped · localhost **31 / 0 / 6** (offline pack OK). Cache `loreway-pack-25`.
+
+Limit: the app can only choose which voice speaks and cancel speech through the Web Speech API. How a browser or operating system implements a voice, and any traffic it makes outside the page, cannot be controlled or observed by the app.
