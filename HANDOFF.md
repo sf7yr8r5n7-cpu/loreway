@@ -48,3 +48,6 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
 - Routes are waypoint lines through main stops/stations (approximate); JMT draws the real OSM trail from lines.js. Mileages are typical published figures.
 - Online mode (Settings toggle + header pill): live overlay layers - Waymarked Trails hiking/cycling, OpenRailwayMap, OpenSnowMap pistes, OpenTopoMap base; Open-Meteo weather; NWS alerts. NOTE: these free tile servers have usage policies; a commercial launch needs a paid tile provider (MapTiler, Stadia, Thunderforest).
 - Removed at the user's request: the SOS emergency sheet, the Ski mode, the Mammoth ski guide card and screen. (The John Muir Trail field guide keeps its own emergency panel.)
+
+## M01a baseline (branch feature/m01a-baseline)
+- Added `tests/check_data.py` (stdlib data integrity + build reproducibility), `tests/smoke.js` (Playwright smoke test: start-up, screens, deep links, overflow, offline pack on localhost), `docs/TESTING.md` (ZIP / localhost / hosted instructions + manual checklist) and `docs/BASELINE.md` (results at 1f72879 and known issues for M01b, M01c, M01e). No app code changed.
