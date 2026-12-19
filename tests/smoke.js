@@ -12,8 +12,9 @@
  * Options: --chrome /path/to/chrome   (or env CHROME_PATH)
  *
  * Results: PASS / FAIL / KNOWN. KNOWN marks a documented defect that a later
- * milestone owns (see PLAN.md M01b/M01c); it is reported but does not fail
- * the run. Exit code 1 means at least one unexpected FAIL.
+ * milestone owns (see PLAN.md M01b/M01c/M01e); it is reported but does not fail
+ * the run. An exception thrown inside any test, or a broken precondition
+ * (hardFail), is always FAIL, never KNOWN. Exit code 1 means at least one FAIL.
  */
 const path = require('path');
 const fs = require('fs');
@@ -65,7 +66,7 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
       const r = await fn();
       if (r === true || (r && r.ok)) record('PASS', name, r.detail || '');
       else record(known && !(r && r.hardFail) ? 'KNOWN' : 'FAIL', name, (r && r.detail) || '');
-    } catch (e) { record(known ? 'KNOWN' : 'FAIL', name, e.message.split('\n')[0]); }
+    } catch (e) { record('FAIL', name, 'unexpected exception: ' + e.message.split('\n')[0]); } // never KNOWN: a crash is not the documented defect
   }
 
   console.log('Loreway smoke test · ' + APP);

@@ -23,6 +23,8 @@ Passing on both: start-up with 475 places and no script errors; every main scree
 
 Localhost only: the offline pack saved, and with the browser set offline the app reopened with 475 places and Explore shown.
 
+Test rules: KNOWN is used only when a test runs to completion and observes the documented defect. A broken precondition (e.g. no route created) or any exception thrown inside a test is always FAIL. Both were verified with temporary negative copies of the test (not committed).
+
 Third-party hosts contacted during a run (all currently ungated, see M01b): tile.openstreetmap.org, tile.opentopomap.org, tiles.openrailwaymap.org, tile.waymarkedtrails.org, photon.komoot.io, www.nps.gov.
 
 ## Known issues (captured, not fixed — owned by later milestones)
