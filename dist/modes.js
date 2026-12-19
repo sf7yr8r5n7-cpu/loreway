@@ -77,7 +77,8 @@ const ICON={drive:'<svg viewBox="0 0 24 24"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5
  ski:'<svg viewBox="0 0 24 24"><circle cx="15" cy="4.5" r="2"/><path d="M4 18l16 4M8 9l5-2 2 4-3 3 2 4M7 13l4-1"/></svg>',
  near:'<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>'};
 window.LW_ICON=ICON;
-function tabs(){const t=$('modeTabs');t.replaceChildren();for(const k of Object.keys(M)){const b=document.createElement('button');b.className='modeTab'+(k===cur?' on':'');b.style.setProperty('--c',M[k].color);b.innerHTML=ICON[k]+'<span></span>';b.querySelector('span').textContent=M[k].label;b.onclick=()=>openMode(k);t.append(b)}}
+const MODEIMG={"drive": "sierra.webp", "train": "photos/d57a883fd4316f.webp", "hike": "hike-cover.webp", "bike": "photos/23-2.webp", "ski": "ski-cover.webp", "near": "photos/23-8.webp"};
+function tabs(){const t=$('modeTabs');t.replaceChildren();for(const k of Object.keys(M)){const b=document.createElement('button');b.className='modeTab'+(k===cur?' on':'');b.style.setProperty('--c',M[k].color);b.innerHTML='<i></i><span></span>';b.querySelector('span').textContent=M[k].label;b.onclick=()=>openMode(k);t.append(b)}}
 function overlayFor(mode){if(!lwOnline())return null;
  if(mode==='hike')return L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png',{attribution:'Trails © waymarkedtrails.org, OpenStreetMap',opacity:.85});
  if(mode==='bike')return L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png',{attribution:'Bike routes © waymarkedtrails.org, OpenStreetMap',opacity:.85});
@@ -95,7 +96,8 @@ function openMode(k){cur=k;if(typeof go==='function'&&!document.body.dataset.inM
  const bounds=[];
  m.routes.forEach(r=>{const w=r.width||m.width,miles=r.miles||routeMiles(r.stops)*1.15,n=storyCount(r,w);
   const card=document.createElement('button');card.className='routeCard';card.style.setProperty('--c',m.color);
-  card.innerHTML='<span class="rcIcon">'+ICON[k]+'</span><span class="rcBody"><strong></strong><small class="rcSub"></small><small class="rcInfo"></small><span class="rcMeta"></span></span><span class="rcGo">›</span>';
+  const pl=window.routePlacesFor?window.routePlacesFor(r.stops,w):[];const pick=pl.find(x=>/National Park\b/.test(x[1])&&x[7]&&x[7].length)||pl.find(x=>x[7]&&x[7].length);const bg=(pick&&lwOnline()?'url("'+pick[7][0][0]+'"),':'')+'url('+MODEIMG[k]+')';
+  card.innerHTML='<span class="rcIcon" style=\'background-image:'+bg+'\'></span><span class="rcBody"><strong></strong><small class="rcSub"></small><small class="rcInfo"></small><span class="rcMeta"></span></span><span class="rcGo">›</span>';
   card.querySelector('strong').textContent=r.name;card.querySelector('.rcSub').textContent=r.sub;card.querySelector('.rcInfo').textContent=r.info;card.querySelector('.rcMeta').innerHTML='<b>~'+fmt(Math.round(miles/10)*10)+' mi</b><b>'+n+' stories</b>'+(r.guide?'<b class="pro">Field guide</b>':'');
   card.onclick=()=>startRoute(k,r);list.append(card);
   if(mlayer){const ll=r.stops.map(s=>[s[1],s[2]]);const line=L.polyline(ll,{color:m.color,weight:4,opacity:.85}).addTo(mlayer).bindTooltip(r.name);line.on('click',()=>startRoute(k,r));bounds.push(...ll)}});
@@ -150,7 +152,7 @@ function sosClose(){$('sos').hidden=true;document.body.classList.remove('sosOpen
 window.openModes=()=>{document.body.dataset.inModes='1';const m=(location.hash.match(/^#mode=(\w+)/)||[])[1];openMode(M[m]?m:cur);delete document.body.dataset.inModes};
 window.lwOpenMode=k=>{cur=k;history.replaceState(null,'','#mode='+k);if(typeof go==='function')go('modes')};
 window.lwTrip=(k,id)=>{const r=M[k]&&M[k].routes&&M[k].routes.find(x=>x.id===id);if(r)startRoute(k,r);return !!r};
-function init(){pill();document.querySelectorAll('[data-ic]').forEach(e=>e.innerHTML=ICON[e.dataset.ic]||'');document.querySelectorAll('.carousel [data-trip]').forEach(b=>{const k=b.dataset.trip.split('-')[0];const i=document.createElement('span');i.className='mIc';i.innerHTML=ICON[k];b.prepend(i)});
+function init(){pill();document.querySelectorAll('[data-ic]').forEach(e=>e.innerHTML=ICON[e.dataset.ic]||'');document.querySelectorAll('.carousel [data-trip]').forEach(b=>{const k=b.dataset.trip.split('-')[0];const i=document.createElement('span');i.className='cPic';i.style.backgroundImage='url('+MODEIMG[k]+')';b.prepend(i)});
  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{const k=b.dataset.mode;if(k==='near'){$('homeNear').click();return}window.lwOpenMode(k)});
  document.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>{const [k,id]=b.dataset.trip.split('-');if(k==='drive'&&id==='lanyc'){go('route');setTimeout(()=>window.routePlan&&window.routePlan('lax','nyc',50,''),50);return}window.lwTrip(k,id)});
  $('skiQ').oninput=()=>{mlayer&&mlayer.clearLayers();skiList()};
