@@ -4,8 +4,9 @@ function addRegister(map){
  box.innerHTML='<summary>More historic places nearby</summary><p>Search the National Register of Historic Places, which lists thousands of historic buildings and sites. Zoom the map in, or type a city and pick its state above. Needs internet.</p><input type="search" id="nrCity" aria-label="City for historic places" placeholder="City (optional)" maxlength="60"><button id="nrGo">Search this area</button><p id="nrMsg" role="status"></p><input type="search" id="nrFind" hidden placeholder="Filter these landmarks" aria-label="Filter these landmarks"><div id="nrRows"></div><small>Approximate locations only. Listings can include private property and former sites. <a href="https://www.nps.gov/orgs/1094/nrhp_spatialdata.htm" target="_blank" rel="noopener">NPS spatial records ↗</a></small>'
  $('usMore').after(box)
  const layer=L.featureGroup().addTo(map),city=$('nrCity'),btn=$('nrGo'),msg=$('nrMsg'),find=$('nrFind'),rows=$('nrRows')
- let items=[],seq=0,note=''
- function clear(){seq++;layer.clearLayers();items=[];rows.replaceChildren();find.hidden=true;find.value='';msg.textContent='';btn.disabled=false}
+ let items=[],seq=0,note='';const pending=new Set()
+ function cancelAll(){for(const f of [...pending])f()}
+ function clear(){seq++;cancelAll();layer.clearLayers();items=[];rows.replaceChildren();find.hidden=true;find.value='';msg.textContent='';btn.disabled=false}
  city.oninput=()=>{clear();btn.textContent=city.value.trim()?'Search city':'Search this area'}
  $('usState').addEventListener('change',clear)
  $('usQ').addEventListener('input',clear)
@@ -15,8 +16,9 @@ function addRegister(map){
    const f=document.createElement('iframe')
    f.hidden=true;f.setAttribute('sandbox','allow-scripts');f.referrerPolicy='no-referrer'
    const url='https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer/'+id+'/query?'+new URLSearchParams({...args,f:'json',callback:'receive',outSR:4326,outFields:'RESNAME,NRIS_Refnum,City,State,ResType,CertDate,NARA_URL',resultRecordCount:100,orderByFields:'RESNAME,OBJECTID',maxAllowableOffset:0.0002,geometryPrecision:6})
-   const timer=setTimeout(()=>finish(),16000)
-   function finish(d){clearTimeout(timer);window.removeEventListener('message',got);f.remove();Array.isArray(d?.features)?resolve(d):reject(Error('unavailable'))}
+   const timer=setTimeout(()=>finish(),16000),gen=lwGeneration()
+   function finish(d){clearTimeout(timer);window.removeEventListener('message',got);f.remove();pending.delete(finish);Array.isArray(d?.features)&&gen===lwGeneration()&&lwOnline()?resolve(d):reject(Error('unavailable'))}
+   pending.add(finish)
    function got(e){if(e.source===f.contentWindow&&e.origin==='null')finish(e.data)}
    window.addEventListener('message',got)
    f.srcdoc='<script>function receive(d){parent.postMessage(d,"*")}<\/script><script referrerpolicy="no-referrer" src="'+url.replaceAll('&','&amp;')+'" onerror="receive(null)"><\/script>'
@@ -52,6 +54,8 @@ function addRegister(map){
  }
  find.oninput=render
  city.onkeydown=e=>{if(e.key==='Enter')btn.click()}
+ // Switching Online mode off cancels searches in progress and removes their frames, timers and listeners.
+ addEventListener('lw-online-change',()=>{if(!lwOnline()&&(pending.size||btn.disabled||items.length)){clear();msg.textContent=navigator.onLine===false?'Offline. Reconnect for live listings. Saved guides remain available.':'Historic places search needs Online mode (Settings). Saved guides remain available.'}})
  btn.onclick=async()=>{
   clear();const token=seq,place=city.value.trim(),state=$('usState'),args={}
   if(place){
@@ -66,7 +70,7 @@ function addRegister(map){
   if(!lwOnline()){msg.textContent=navigator.onLine===false?'Offline. Reconnect for live listings. Saved guides remain available.':'Historic places search needs Online mode (Settings). Saved guides remain available.';return}
   btn.disabled=true;msg.textContent='Searching National Register records…'
   let results=await Promise.allSettled([get(0,args),get(1,args)])
-  if(seq!==token)return
+  if(seq!==token||!lwOnline())return
   btn.disabled=false
   const data=results.filter(r=>r.status==='fulfilled').map(r=>r.value)
   if(!data.length){msg.textContent='Live search unavailable. Retry or browse the saved park guides below.';return}

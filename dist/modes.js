@@ -8,7 +8,7 @@ function P(s){return s.trim().split(';').map(x=>{const [n,a,b]=x.split('|');retu
 // ---------- Online mode ----------
 function layerNote(){const el=$('modeLayerNote');if(!el)return;el.textContent=lwOnline()?{hike:'Topo map with every marked hiking trail',bike:'Marked bike routes shown in color',train:'Railway lines shown in orange',drive:''}[cur]:(navigator.onLine===false?'No connection':'Online mode is off')+': the map shows routes without a background. Stories and photos saved in the app still work.'}
 function pill(){const el=$('netPill');if(!el)return;const on=lwOnline();el.textContent=on?'Online':'Offline';el.dataset.reason=on?'':(navigator.onLine===false?'no-connection':'switched-off');el.classList.toggle('off',!on);el.title=on?'Online mode: live maps, trail, bike and rail layers, remote photos and address search':(navigator.onLine===false?'No connection':'Online mode is off')+': stories, saved photos and audio still work'}
-addEventListener('lw-online-change',()=>{pill();layerNote();if(mmap&&!$('modes').hidden)ensureMap()});
+addEventListener('lw-online-change',()=>{pill();layerNote();if(mmap&&mover&&!lwOnline()){mmap.removeLayer(mover);mover=null}if(mmap&&!$('modes').hidden)ensureMap()});
 
 // ---------- Routes ----------
 const M={

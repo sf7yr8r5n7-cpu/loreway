@@ -7,14 +7,20 @@ function save(){try{localStorage.setItem("lorewayV2Prefs",JSON.stringify(prefs))
 // ---- Online mode (M01b): one accessor for every network feature. prefs.online===false means the user switched it off. ----
 function lwOnlinePref(){return prefs.online!==false}
 function lwOnline(){return lwOnlinePref()&&navigator.onLine!==false}
-function lwNotify(){window.dispatchEvent(new CustomEvent('lw-online-change',{detail:{online:lwOnline()}}))}
+// Every change (off, on, connection lost/back) starts a new generation: replies to older requests are discarded, and requests still running are aborted when going offline.
+let lwGen=0;const lwPending=new Set();
+function lwNotify(){lwGen++;if(!lwOnline()){for(const c of lwPending)c.abort();lwPending.clear()}window.dispatchEvent(new CustomEvent('lw-online-change',{detail:{online:lwOnline()}}))}
+function lwGeneration(){return lwGen}
+// fetch JSON from a third-party service, only in Online mode; rejects if aborted, failed or stale.
+function lwFetchJSON(url){if(!lwOnline())return Promise.reject(Error('offline'));const gen=lwGen,c=new AbortController();lwPending.add(c);
+ return fetch(url,{signal:c.signal}).then(r=>r.json()).then(j=>{if(gen!==lwGen||!lwOnline())throw Error('stale');return j}).finally(()=>lwPending.delete(c))}
 function lwSetOnline(v){prefs.online=!!v;save();lwNotify()}
 function lwRemote(u){return /^https?:\/\//i.test(u||'')&&!(location.origin!=='null'&&String(u).startsWith(location.origin+'/'))}
 // Keeps a Leaflet map's background tiles in step with Online mode. make() builds the tile layer; default is OpenStreetMap.
 function lwBaseTiles(map,make){let layer=null,mk=make||(()=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}));
  const sync=()=>{const on=lwOnline();if(on&&!layer){layer=mk();layer.addTo(map);layer.bringToBack&&layer.bringToBack()}else if(!on&&layer){map.removeLayer(layer);layer=null}map.getContainer().classList.toggle('lwNoTiles',!on)};
  addEventListener('lw-online-change',sync);sync();return{sync,setMake(f){mk=f;if(layer){map.removeLayer(layer);layer=null}sync()}}}
-Object.assign(window,{lwOnline,lwOnlinePref,lwSetOnline,lwRemote,lwBaseTiles});addEventListener('online',lwNotify);addEventListener('offline',lwNotify);
+Object.assign(window,{lwOnline,lwOnlinePref,lwSetOnline,lwRemote,lwBaseTiles,lwFetchJSON,lwGeneration});addEventListener('online',lwNotify);addEventListener('offline',lwNotify);
 let toastTimer;function toast(s){$("toast").textContent=s;$("toast").style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").style.display="none",4500)}
 function safe(){return prefs.role==="Driver"||prefs.role==="Cycling"}
 let tripEpoch=0;function go(target){if(view==="america")window.stopUS?.();if(target==="america")setTimeout(()=>window.openUS?.(),0);if(view==="route"&&target!=="route")window.stopRoute?.();if(target==="route")setTimeout(()=>window.openRoute?.(),0);if(target==="modes")setTimeout(()=>window.openModes?.(),0);if(target==="home"&&location.hash==="#journey")history.replaceState(null,"",location.pathname+location.search);if(active&&safe()&&target!=="tour"){toast("End the tour when safely stopped.");return}if(view==="journal"&&target!=="journal")viewAlbum("");if((view==="setup"||view==="settings")&&target!==view)stopSound();if(view==="trails"&&target!=="trails"){stopWalk();$("camp").querySelectorAll("video").forEach(v=>v.pause())}cancelMic();if(target!=="tour"&&!(active&&safe()))clearMedia();if(view==="practice"&&target!=="practice"){$("trivia").hidden=true;$("visuals").prepend($("trivia"))}if(view==="tour"&&target!=="tour"&&!safe())endSession(false);if(active&&safe()&&target!=="tour"){toast("End the tour when safely stopped before using visual features.");return}view=target;document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==target);document.querySelectorAll(".nav").forEach(v=>v.classList.toggle("active",v.dataset.view===target));document.body.classList.toggle("safety",safe()&&target==="tour");window.scrollTo({top:0,behavior:"instant"});if(target==="chapters")requestAnimationFrame(()=>{draw();roadMap()});if(target==="tour")renderStory()}
@@ -56,9 +62,10 @@ function speakSeq(text,o={}){if(seqCtl)seqCtl.cancel();const parts=sentenceParts
   speech=u;window.speechSynthesis.speak(u)};
  next();return ctl}
 window.speakSeq=speakSeq;window.stopSeq=()=>{if(seqCtl)seqCtl.cancel()};
-function selectVoice(){return voices.find(v=>v.voiceURI===prefs.voice)||voices[0]||null}
+// Voices with localService===false send text to an online speech service: skip them when Online mode is off.
+function selectVoice(){const ok=v=>lwOnline()||v.localService!==false;const pick=voices.find(v=>v.voiceURI===prefs.voice);if(pick&&ok(pick))return pick;return voices.find(ok)||null}
 function loadVoices(){voices=curated(window.speechSynthesis?.getVoices()||[]);
-micUI();let en=voices;for(let id of ["voiceSettings","voiceSetup"]){let s=$(id);s.replaceChildren();let opt=(val,txt)=>{let o=document.createElement("option");o.value=val;o.textContent=txt;s.append(o)};if(en.length)opt("auto","Automatic · "+en[0].name+"");en.forEach(v=>opt(v.voiceURI,v.name+" · "+v.lang));if(!en.length)opt("recorded",statewide?"Backup audio · synthetic":"Recorded preview · synthetic");s.value=[...s.options].some(o=>o.value===prefs.voice)?prefs.voice:s.options[0].value}$("voiceNote").textContent=en.length?"Voices marked Premium, Enhanced or Natural sound the most human. Loreway picks the best one installed automatically.":statewide?"A synthetic recording plays when device narration is unavailable.":"No matching device voices yet. Only synthetic preview audio is available."}
+micUI();let en=voices;for(let id of ["voiceSettings","voiceSetup"]){let s=$(id);s.replaceChildren();let opt=(val,txt)=>{let o=document.createElement("option");o.value=val;o.textContent=txt;s.append(o)};if(en.length)opt("auto","Automatic · "+en[0].name+"");en.forEach(v=>opt(v.voiceURI,v.name+" · "+v.lang+(v.localService===false?" · needs internet":"")));if(!en.length)opt("recorded",statewide?"Backup audio · synthetic":"Recorded preview · synthetic");s.value=[...s.options].some(o=>o.value===prefs.voice)?prefs.voice:s.options[0].value}$("voiceNote").textContent=en.length?"Voices marked Premium, Enhanced or Natural sound the most human. Loreway picks the best one installed automatically.":statewide?"A synthetic recording plays when device narration is unavailable.":"No matching device voices yet. Only synthetic preview audio is available."}
 for(let id of ["voiceSettings","voiceSetup"])$(id).onchange=e=>{prefs.voice=e.target.value;save();loadVoices();stopSound()}
 if("speechSynthesis" in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}else loadVoices();
 $("speed").value=prefs.speed;$("speedLabel").textContent=Number(prefs.speed).toFixed(1)+"×";$("speed").oninput=e=>{prefs.speed=e.target.value;$("speedLabel").textContent=Number(prefs.speed).toFixed(1)+"×";save()};$("depth").value=prefs.depth;$("depth").onchange=e=>{prefs.depth=e.target.value;save();renderStory()};

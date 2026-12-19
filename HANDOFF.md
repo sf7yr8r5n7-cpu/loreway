@@ -54,3 +54,4 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
 
 ## M01b Online mode (branch feature/m01b-online-mode)
 - `dist/app.js`: `lwOnline/lwOnlinePref/lwSetOnline/lwRemote/lwBaseTiles` + `lw-online-change` event. All maps use `lwBaseTiles(map[,make])`; modes.js uses `setMake` to switch topo/OSM per mode. Remote photos, photon search/reverse and NRHP search check `lwOnline()`. CSS `.lwNoTiles` shows the no-background state. Settings text corrected (no weather/alerts since ski/SOS removal). Cache name bumped to loreway-pack-23.
+- M01b review fixes: `lwFetchJSON()` + generations (abort on off, discard stale), register search cancellation/cleanup, overlays removed when hidden, photo redraw on change, network voices skipped offline. Cache loreway-pack-24.

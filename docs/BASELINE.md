@@ -54,3 +54,17 @@ Results (executed): `check_data.py` 25 passed / 0 failed / 1 warning · smoke fi
 New required tests: off survives reload; Settings switch off → reload → on; **no third-party requests across 10 flows with Online mode off** (home, US guide with photos, historic search, all four modes, JMT player, road-trip player, planner with Use my location, address typing and a route); tiles return without reload when switched on; browser offline/online events; late reply ignored. Sanity check: the same 10-flow test with Online mode **on** fails and lists all 10 hosts, so it is not passing vacuously.
 
 Not changed (outside M01b): automatic location request and coordinates in links/storage (M01c, still KNOWN); with Online mode **on**, "My location" is still sent to photon.komoot.io (M01c). External links the user taps (Google Maps, sources) are user-initiated navigation and are not gated.
+
+### M01b review fixes (architect review of `b1906ba`)
+
+- **In-flight requests:** new `lwFetchJSON()` in `app.js` registers an `AbortController` per request; switching Online mode off (or losing the connection) aborts them, and every change of state starts a new generation so a reply from an older generation is discarded even after off→on. Used for address search and the "My location" place-name lookup.
+- **Historic-places search:** pending JSONP frames are tracked; switching off settles them (removes frame, timer and message listener), resets the button and message, and late results are ignored (generation + Online check).
+- **Hidden screens:** trail/bike/rail overlays are removed from the travel-mode and road-trip maps as soon as Online mode goes off, even if those screens are hidden; base tiles were already handled by `lwBaseTiles`.
+- **Photos:** open US place cards and the trip player redraw on change, so remote photos hide (and stop loading) when going off and come back when going on. The photo caption now cycles through photos too, so captions stay browsable offline.
+- **Speech:** voices with `localService === false` (they send text to an online speech service) are skipped when Online mode is off and are labelled "needs internet" in Settings.
+
+Executed: `check_data.py` 25 / 0 / 1 warning · smoke file:// **27 passed / 0 failed / 6 known** / 1 skipped · smoke localhost **28 / 0 / 6** (offline pack passes).
+
+Delayed-reply tests are deterministic (1.5 s stubbed replies) and assert the request actually began; each has an Online-mode-**on** control that shows the same late reply, so the cancel tests cannot pass vacuously.
+
+**Coverage limits (do not over-read the request logs):** Playwright's request log and routing do not see requests made from the historic-search sandboxed `srcdoc` iframe, so that test simulates the reply inside the frame and checks the app's gating and cleanup instead. Requests made by the operating system or browser outside the page (online speech voices, OS geolocation services, service-worker update checks) are not visible in the logs either; speech is handled by voice selection, not by logging.
