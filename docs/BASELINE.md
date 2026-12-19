@@ -31,7 +31,7 @@ Third-party hosts contacted during a run (all currently ungated, see M01b): tile
 
 | ID | Finding | Evidence | Where |
 |---|---|---|---|
-| **M01b** | Online mode switched off does not take effect. With `online:false` saved in `lorewayV2Prefs`, after reload `lwOnline()` returns `true` and the Settings switch shows on. `prefs` is a top-level `let` in `app.js`, so `window.prefs` is `undefined` and the check in `modes.js` never reads it. Map layers, address search and remote photos keep loading. | smoke: `lwOnline() = true, toggle checked = true, typeof window.prefs = undefined` | `dist/modes.js:9`, toggle init in `modes.js` `init()`; `dist/app.js:2` |
+| ~~**M01b**~~ (fixed in M01b, see below) | Online mode switched off does not take effect. With `online:false` saved in `lorewayV2Prefs`, after reload `lwOnline()` returns `true` and the Settings switch shows on. `prefs` is a top-level `let` in `app.js`, so `window.prefs` is `undefined` and the check in `modes.js` never reads it. Map layers, address search and remote photos keep loading. | smoke: `lwOnline() = true, toggle checked = true, typeof window.prefs = undefined` | `dist/modes.js:9`, toggle init in `modes.js` `init()`; `dist/app.js:2` |
 | **M01c** | A malformed route link throws an uncaught `URIError: URI malformed` (`#route=%E0%A4%A~nyc~50`). | smoke: uncaught error | `dist/route.js:170` (`openRoute`), `:69` (`untok`) |
 | **M01c** | Opening the road-trip planner asks for location by itself (first visit, or whenever permission is already granted), with no tap on "Use my location". | smoke: `getCurrentPosition` called once on open | `dist/route.js:115` (`autoHere`) |
 | **M01c** | A route started from "Use my location" leaks the precise position: it is written into the shareable URL hash and `localStorage['lorewayRoute']` as soon as a destination is chosen, and sent to photon.komoot.io for a place name, with no consent step. The test first confirms the route was really created (start box, summary, stop list, `#route=` hash) and fails outright if not, so a broken planner cannot make it pass. Verified: forcing a destination with no match turns this into a FAIL. | smoke: `route made (9 stops); coordinates in link: true, in localStorage: true, sent to: photon.komoot.io` | `dist/route.js:74` (`plan`), `useHere` |
@@ -44,3 +44,37 @@ M01b online/offline behavior → M01c location privacy and malformed route links
 ## How to reproduce
 
 See `docs/TESTING.md`. In short: `python3 tests/check_data.py`, then `node tests/smoke.js` and `node tests/smoke.js --base http://localhost:8000` with `python3 -m http.server 8000` running from the repository root.
+
+## M01b update — Online mode (branch feature/m01b-online-mode, from main `d03bbbe`)
+
+Fixed: one accessor in `dist/app.js` (`lwOnline()`, `lwOnlinePref()`, `lwSetOnline()`, `lwRemote()`, `lwBaseTiles()`) replaces the broken `window.prefs` check. Every network feature is gated by it: map backgrounds on all four maps (US guide, road trip, travel modes, California road map), trail/bike/rail overlay layers, remote photos (US place cards, trip player, route thumbnails), address search and "My location" place names (photon.komoot.io), and historic-places search (mapservices.nps.gov). Maps keep working with no background and say so; the planner explains that addresses need Online mode. A change of setting or connection takes effect immediately (`lw-online-change` event), and a late address-search reply is discarded once Online mode is off.
+
+Results (executed): `check_data.py` 25 passed / 0 failed / 1 warning · smoke file:// 20 passed / 0 failed / 6 known / 1 skipped · smoke localhost 21 passed / 0 failed / 6 known (offline pack still saves and reopens offline).
+
+New required tests: off survives reload; Settings switch off → reload → on; **no third-party requests across 10 flows with Online mode off** (home, US guide with photos, historic search, all four modes, JMT player, road-trip player, planner with Use my location, address typing and a route); tiles return without reload when switched on; browser offline/online events; late reply ignored. Sanity check: the same 10-flow test with Online mode **on** fails and lists all 10 hosts, so it is not passing vacuously.
+
+Not changed (outside M01b): automatic location request and coordinates in links/storage (M01c, still KNOWN); with Online mode **on**, "My location" is still sent to photon.komoot.io (M01c). External links the user taps (Google Maps, sources) are user-initiated navigation and are not gated.
+
+### M01b review fixes (architect review of `b1906ba`)
+
+- **In-flight requests:** new `lwFetchJSON()` in `app.js` registers an `AbortController` per request; switching Online mode off (or losing the connection) aborts them, and every change of state starts a new generation so a reply from an older generation is discarded even after off→on. Used for address search and the "My location" place-name lookup.
+- **Historic-places search:** pending JSONP frames are tracked; switching off settles them (removes frame, timer and message listener), resets the button and message, and late results are ignored (generation + Online check).
+- **Hidden screens:** trail/bike/rail overlays are removed from the travel-mode and road-trip maps as soon as Online mode goes off, even if those screens are hidden; base tiles were already handled by `lwBaseTiles`.
+- **Photos:** open US place cards and the trip player redraw on change, so remote photos hide (and stop loading) when going off and come back when going on. The photo caption now cycles through photos too, so captions stay browsable offline.
+- **Speech:** voices with `localService === false` (they send text to an online speech service) are skipped when Online mode is off and are labelled "needs internet" in Settings.
+
+Executed: `check_data.py` 25 / 0 / 1 warning · smoke file:// **27 passed / 0 failed / 6 known** / 1 skipped · smoke localhost **28 / 0 / 6** (offline pack passes).
+
+Delayed-reply tests are deterministic (1.5 s stubbed replies) and assert the request actually began; each has an Online-mode-**on** control that shows the same late reply, so the cancel tests cannot pass vacuously.
+
+**Coverage limits (do not over-read the request logs):** Playwright's request log and routing do not see requests made from the historic-search sandboxed `srcdoc` iframe, so that test simulates the reply inside the frame and checks the app's gating and cleanup instead. Requests made by the operating system or browser outside the page (online speech voices, OS geolocation services, service-worker update checks) are not visible in the logs either; speech is handled by voice selection, not by logging.
+
+### M01b second review fix — speech (architect re-review of `abcbaf2`)
+
+- **Central speech gate** (`app.js`): `speechSynthesis.speak` is wrapped once, so every utterance in the app (story narration, place Listen, trip player, voice sample, trivia) is checked. With Online mode off only a voice the browser reports as `localService === true` may speak; anything else (including an utterance with no voice, which would use the browser default) fails with error `lw-offline`, and callers fall back: California tours and the voice sample play the bundled recorded audio; place Listen and the trip player show "No offline voice on this device…".
+- **Transition off:** if online narration is in progress it is cancelled (current sentence, queued sentences via the sentence sequencer, voice sample), Listen/Play buttons reset, and a message explains why.
+- Tests (speech stubbed, including the utterance class): remote-only voices + off → nothing spoken in place Listen, trip player or voice sample, direct `speak()` rejected; active remote narration + switch off → no further sentences, `cancel()` called, button reset; control: a local voice keeps narrating offline.
+
+Executed: data 25 / 0 / 1 warning · smoke file:// **30 passed / 0 failed / 6 known** / 1 skipped · localhost **31 / 0 / 6** (offline pack OK). Cache `loreway-pack-25`.
+
+Limit: the app can only choose which voice speaks and cancel speech through the Web Speech API. How a browser or operating system implements a voice, and any traffic it makes outside the page, cannot be controlled or observed by the app.

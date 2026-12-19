@@ -4,7 +4,7 @@ for(let n of names)$('usState').add(new Option(n.slice(3),n.slice(0,2)))
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 $('chapSearch').oninput=e=>document.querySelectorAll('.chapter-row').forEach((b,i)=>b.hidden=!norm(b.textContent+' '+stories[i].text).includes(norm(e.target.value)))
 let lore={},all,map,layer,list,n,speaking
-window.stopUS=()=>{if(speaking){window.stopSeq&&stopSeq();speechSynthesis.cancel();speaking.textContent='Listen';speaking=null}}
+window.stopUS=()=>{if(speaking){window.stopSeq&&stopSeq();speechSynthesis.cancel();speaking.textContent='▶ Listen';speaking=null}}
 let near=null
 const R=Math.PI/180,dist=(a,b,c,d)=>{let x=(c-a)*R,y=(d-b)*R,t=Math.sin(x/2)**2+Math.cos(a*R)*Math.cos(c*R)*Math.sin(y/2)**2;return 3959*2*Math.atan2(Math.sqrt(t),Math.sqrt(1-t))}
 function more(){
@@ -17,9 +17,9 @@ function more(){
  if(d.children.length>1)return
  let lo=lore[id],say=lo?lo.story:desc
  pics=pics.concat(lo&&lo.pics||[])
- if(pics.length){let fig=add('figure','','usPic'),img=add('img','','',fig),credit=add('figcaption','','',fig),i=0;function drawPic(){let [u,t,c]=pics[i];img.hidden=false;img.alt=t;img.src=u;credit.textContent=(pics.length>1?(i+1)+' of '+pics.length+' · tap photo for next · ':'')+t+' · '+c}img.onerror=()=>{img.hidden=true;credit.textContent='Photo needs internet · '+pics[i][1]};img.onclick=()=>{i=(i+1)%pics.length;drawPic()};drawPic()}
+ if(pics.length){let fig=add('figure','','usPic'),img=add('img','','',fig),credit=add('figcaption','','',fig),i=0;function drawPic(){let [u,t,c]=pics[i];if(lwRemote(u)&&!lwOnline()){img.hidden=true;img.removeAttribute('src');credit.textContent=(pics.length>1?(i+1)+' of '+pics.length+' · ':'')+'Photo shows in Online mode · '+t;return}img.hidden=false;img.alt=t;img.src=u;credit.textContent=(pics.length>1?(i+1)+' of '+pics.length+' · tap photo for next · ':'')+t+' · '+c}img.onerror=()=>{img.hidden=true;credit.textContent='Photo needs internet · '+pics[i][1]};fig.onclick=()=>{if(pics.length>1){i=(i+1)%pics.length;drawPic()}};d.lwPic=drawPic;drawPic()}
  const acts=add('div','','usActs')
- if(window.speechSynthesis){let b=add('button','▶ Listen','usListen',acts);b.onclick=()=>{let prev=speaking;stopUS();if(prev===b)return;const v=selectVoice();speaking=b;b.textContent='■ Stop';const reset=()=>{if(speaking===b){speaking=null;b.textContent='▶ Listen'}};speakSeq(title+'.\n\n'+say,{voice:v,rate:Number(prefs.speed||1)*.95,onend:reset,onerror:reset})}}
+ if(window.speechSynthesis){let b=add('button','▶ Listen','usListen',acts);b.onclick=()=>{let prev=speaking;stopUS();if(prev===b)return;const v=selectVoice();if(!v&&!lwOnline()){toast('No offline voice on this device. Turn on Online mode, or download a voice in your device settings.');return}speaking=b;b.textContent='■ Stop';const reset=()=>{if(speaking===b){speaking=null;b.textContent='▶ Listen'}};speakSeq(title+'.\n\n'+say,{voice:v,rate:Number(prefs.speed||1)*.95,onend:reset,onerror:reset})}}
  let dir=add('a','Directions','usDir',acts);dir.href=(/iPhone|iPad|Macintosh/.test(navigator.userAgent)?'https://maps.apple.com/?dirflg=d&daddr='+x+','+y+'&q=':'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+x+','+y+'&q=')+encodeURIComponent(title);dir.target='_blank';dir.rel='noopener'
  let share=add('button','Share','usShare',acts);share.onclick=()=>{let u=location.origin+location.pathname+'?place='+num;if(navigator.share&&location.protocol!=='file:')navigator.share({title:'Loreway · '+title,url:u}).catch(()=>{});else navigator.clipboard?.writeText(u).then(()=>{share.textContent='Link copied'},()=>prompt('Copy this link',u))}
  for(let para of say.split('\n\n'))add('p',para)
@@ -68,10 +68,11 @@ function findNear(){if(near){near=null;nearBtn(false);filter();return}
   e=>{$('usNear').disabled=false;nearBtn(false);$('usCount').textContent=e.code===1?'Location is turned off for Loreway. Allow it in your browser settings, or search by city or state.':'Couldn\'t find your location. Try again, or search by city or state.'},{maximumAge:120000,timeout:15000})}
 window.usNearMe=()=>{if(!near)findNear()}
 $('homeNear').onclick=()=>{window.__nearNext=true;go('america');setTimeout(()=>{if(window.__nearNext&&map){window.__nearNext=false;findNear()}},400)}
+addEventListener('lw-online-change',()=>document.querySelectorAll('#usList details').forEach(d=>d.lwPic&&d.lwPic()));
 window.openUS=async()=>{
  if(map){map.invalidateSize();return}
  try{if(window.PLACES){all=window.PLACES;lore=window.LORE||{}}else{all=await (await fetch('places.json')).json();try{lore=await (await fetch('lore.json')).json()}catch{}}}catch{$('usCount').textContent='Place list unavailable. Reconnect and reopen Explore.';return}
- map=L.map('usMap',{zoomAnimation:false,fadeAnimation:false,scrollWheelZoom:true,tap:true});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map);layer=L.featureGroup().addTo(map)
+ map=L.map('usMap',{zoomAnimation:false,fadeAnimation:false,scrollWheelZoom:true,tap:true});lwBaseTiles(map);layer=L.featureGroup().addTo(map)
  addRegister(map);const zc=()=>$('usMap').classList.toggle('far',map.getZoom()<5);map.on('zoomend',zc);zc();$("usMore").onclick=more;$('usState').onchange=$('usQ').oninput=filter;filter()
  $('usNear').onclick=findNear
  $('usFull').onclick=()=>{let on=$('usMap').classList.toggle('big');$('usFull').textContent=on?'⤡ Smaller map':'⤢ Bigger map';map.invalidateSize()}

@@ -12,7 +12,7 @@
  * Options: --chrome /path/to/chrome   (or env CHROME_PATH)
  *
  * Results: PASS / FAIL / KNOWN. KNOWN marks a documented defect that a later
- * milestone owns (see PLAN.md M01b/M01c/M01e); it is reported but does not fail
+ * milestone owns (see PLAN.md M01c/M01e); it is reported but does not fail
  * the run. An exception thrown inside any test, or a broken precondition
  * (hardFail), is always FAIL, never KNOWN. Exit code 1 means at least one FAIL.
  */
@@ -142,12 +142,224 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   } else record('SKIP', 'offline pack test', 'run with --base http://localhost:PORT to include it');
 
   // ---- Known defects owned by later milestones (recorded, not fixed here) ----
+  // ---- M01b: Online mode switch (required since M01b) ----
+  const OFF = { lorewayV2Prefs: JSON.stringify({ role: 'Passenger', voice: 'auto', speed: '1', depth: 'full', online: false }) };
+  const thirdParty = log => [...new Set(log.filter(u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(x.hostname); } catch { return false; } }).map(u => new URL(u).hostname))];
   await test('M01b · Online mode switched off stays off after reload', async () => {
-    const { ctx, page } = await open(APP, { storage: { lorewayV2Prefs: JSON.stringify({ role: 'Passenger', voice: 'auto', speed: '1', depth: 'full', online: false }) } });
-    const r = await page.evaluate(() => ({ online: window.lwOnline(), toggle: document.getElementById('onlineToggle').checked, windowPrefs: typeof window.prefs }));
+    const { ctx, page } = await open(APP, { storage: OFF });
+    const r = await page.evaluate(() => ({ online: window.lwOnline(), toggle: document.getElementById('onlineToggle').checked, pill: document.getElementById('netPill').textContent }));
     await ctx.close();
-    return { ok: r.online === false && r.toggle === false, detail: `lwOnline() = ${r.online}, toggle checked = ${r.toggle}, typeof window.prefs = ${r.windowPrefs}` };
-  }, true);
+    return { ok: r.online === false && r.toggle === false && r.pill === 'Offline', detail: `lwOnline() = ${r.online}, toggle checked = ${r.toggle}, badge "${r.pill}"` };
+  });
+  await test('M01b · Settings switch turns Online mode off, survives reload, and back on', async () => {
+    const { ctx, page } = await open(APP);
+    await page.click('header [data-view=settings]'); await page.waitForTimeout(300);
+    await page.click('label.onlineRow'); await page.waitForTimeout(200);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lorewayV2Prefs') || '{}').online);
+    await page.reload(); await page.waitForTimeout(1000);
+    const after = await page.evaluate(() => ({ online: lwOnline(), toggle: document.getElementById('onlineToggle').checked }));
+    await page.click('header [data-view=settings]'); await page.waitForTimeout(300);
+    await page.click('label.onlineRow'); await page.waitForTimeout(200);
+    const back = await page.evaluate(() => lwOnline());
+    await ctx.close();
+    return { ok: saved === false && after.online === false && after.toggle === false && back === true, detail: `saved ${saved}; after reload online ${after.online}, toggle ${after.toggle}; switched back on → ${back}` };
+  });
+  await test('M01b · with Online mode off, no third-party requests in any main flow', async () => {
+    const log = [];
+    const { ctx, page, errors } = await open(APP, { storage: OFF, log, geo: { latitude: 36.7123, longitude: -119.7456 } });
+    const steps = []; let regMsg = '';
+    const visit = async (suffix, then) => { await page.goto('about:blank'); await page.goto(APP + suffix); await page.waitForTimeout(900); if (then) await then(); steps.push(suffix || 'home'); };
+    await visit('');
+    let photo = { before: '', after: '' };
+    await visit('?place=57', async () => {
+      const cap = '#usList details[open] .usPic figcaption';
+      photo.before = await page.textContent(cap);
+      await page.click(cap); await page.waitForTimeout(200);
+      photo.after = await page.textContent(cap);
+    });
+    await visit('?place=1', async () => { await page.click('#register > summary'); await page.fill('#nrCity', 'Juneau'); await page.selectOption('#usState', 'AK'); await page.click('#nrGo'); await page.waitForTimeout(500); regMsg = await page.textContent('#nrMsg'); });
+    for (const m of ['drive', 'train', 'hike', 'bike']) await visit('#mode=' + m);
+    await visit('#trip=hike-jmt', async () => { await page.click('[data-rtrole=Passenger]'); await page.click('#rtList li:first-child button'); await page.waitForTimeout(500); });
+    await visit('#route=lax-nyc-50', async () => { await page.click('[data-rtrole=Passenger]'); await page.click('#rtList li:nth-child(3) button'); await page.waitForTimeout(500); });
+    await page.goto(APP); await page.waitForTimeout(600); await page.click('#home .routeEntry'); await page.waitForTimeout(600);
+    await page.click('#rtHere'); await page.waitForTimeout(800);
+    await page.fill('#rtToQ', '1600 Pennsylvania Ave'); await page.waitForTimeout(1200);
+    const note = await page.evaluate(() => (document.querySelector('#rtToList .rtSugNote') || {}).textContent || '');
+    await page.fill('#rtToQ', 'grand canyon'); await page.waitForTimeout(300); await page.click('#rtToList li:first-child button'); await page.waitForTimeout(900);
+    const tiles = await page.evaluate(() => !!document.querySelector('#rtMap.lwNoTiles'));
+    steps.push('planner');
+    const hosts = thirdParty(log); await ctx.close();
+    const photoOk = /^1 of \d+ · Photo shows in Online mode/.test(photo.before) && /^2 of \d+ · Photo shows in Online mode/.test(photo.after);
+    return { ok: !hosts.length && !errors.length && tiles && /Online mode/.test(note) && /Online mode/.test(regMsg) && photoOk, detail: `${steps.length} flows; photo caption "${photo.before.slice(0, 32)}" → "${photo.after.slice(0, 10)}"; third-party hosts: ${hosts.join(', ') || 'none'}; historic search says "${regMsg.slice(0, 50)}"; map shows no-background state: ${tiles}; address hint shown: ${/Online mode/.test(note)}${errors.length ? '; errors: ' + errors.join(' | ') : ''}` };
+  });
+  await test('M01b · switching Online mode back on restores map tiles without reload', async () => {
+    const log = [];
+    const { ctx, page } = await open(APP + '?place=57', { storage: OFF, log });
+    const before = thirdParty(log).length;
+    await page.evaluate(() => lwSetOnline(true)); await page.waitForTimeout(1200);
+    const hosts = thirdParty(log), cls = await page.evaluate(() => document.getElementById('usMap').classList.contains('lwNoTiles'));
+    await ctx.close();
+    return { ok: before === 0 && hosts.includes('tile.openstreetmap.org') && !cls, detail: `requests before ${before}; after switching on: ${hosts.join(', ') || 'none'}; no-background state still shown: ${cls}` };
+  });
+  await test('M01b · browser offline/online events update Online mode', async () => {
+    const { ctx, page } = await open(APP);
+    await ctx.setOffline(true); await page.waitForTimeout(300);
+    const off = await page.evaluate(() => ({ on: lwOnline(), pill: document.getElementById('netPill').textContent, reason: document.getElementById('netPill').dataset.reason }));
+    await ctx.setOffline(false); await page.waitForTimeout(300);
+    const on = await page.evaluate(() => lwOnline());
+    await ctx.close();
+    return { ok: off.on === false && off.pill === 'Offline' && off.reason === 'no-connection' && on === true, detail: `offline → ${off.on}, badge "${off.pill}" (${off.reason}); online → ${on}` };
+  });
+  // Deterministic delayed replies: each stub records that the request really began, then answers late.
+  async function delayed(ctx, pattern, body, type = 'application/json') {
+    const st = { began: 0, failed: 0 };
+    await ctx.route(pattern, async r => { st.began++; await new Promise(t => setTimeout(t, 1500)); try { await r.fulfill({ contentType: type, body }); } catch { st.failed++; } });
+    return st;
+  }
+  const PHOTON = JSON.stringify({ features: [{ properties: { name: 'Zqx Late Reply', city: 'Zqx Town', state: 'Nevada', countrycode: 'US' }, geometry: { coordinates: [-115, 36] } }] });
+  await test('M01b · address search in flight is cancelled when Online mode is switched off', async () => {
+    const { ctx, page } = await open(APP);
+    const st = await delayed(ctx, 'https://photon.komoot.io/api/**', PHOTON);
+    const aborted = []; page.on('requestfailed', r => { if (/photon\.komoot\.io/.test(r.url())) aborted.push(r.failure() && r.failure().errorText); });
+    await page.click('#home .routeEntry'); await page.waitForTimeout(500);
+    await page.fill('#rtToQ', 'zqx late');
+    await page.waitForFunction(() => true, null, { timeout: 100 }); for (let t = 0; t < 30 && !st.began; t++) await page.waitForTimeout(100);
+    await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(2200);
+    const late = await page.evaluate(() => /Zqx/.test(document.getElementById('rtToList').textContent));
+    await ctx.close();
+    return { ok: st.began === 1 && !late && aborted.length === 1, detail: `request began: ${st.began}; aborted in browser: ${aborted.join(', ') || 'no'}; late reply shown: ${late}` };
+  });
+  await test('M01b · switching off then on before the reply arrives still discards the old reply', async () => {
+    const { ctx, page } = await open(APP);
+    const st = await delayed(ctx, 'https://photon.komoot.io/api/**', PHOTON);
+    await page.click('#home .routeEntry'); await page.waitForTimeout(500);
+    await page.fill('#rtToQ', 'zqx late'); for (let t = 0; t < 30 && !st.began; t++) await page.waitForTimeout(100);
+    await page.evaluate(() => { lwSetOnline(false); lwSetOnline(true); }); await page.waitForTimeout(2200);
+    const late = await page.evaluate(() => /Zqx/.test(document.getElementById('rtToList').textContent));
+    await ctx.close();
+    return { ok: st.began >= 1 && !late, detail: `request began: ${st.began}; old reply shown after off→on: ${late}` };
+  });
+  await test('M01b · control: with Online mode on, the same late address and place-name replies are shown', async () => {
+    const { ctx, page } = await open(APP, { geo: { latitude: 36.7123, longitude: -119.7456 } });
+    await delayed(ctx, 'https://photon.komoot.io/api/**', PHOTON);
+    await delayed(ctx, 'https://photon.komoot.io/reverse**', JSON.stringify({ features: [{ properties: { name: 'Zqx Reverse', city: 'Zqx City', state: 'Nevada' } }] }));
+    await page.click('#home .routeEntry'); await page.waitForTimeout(400);
+    await page.click('#rtHere'); await page.waitForTimeout(2200);
+    const from = await page.inputValue('#rtFromQ');
+    await page.fill('#rtToQ', 'zqx late'); await page.waitForTimeout(2600);
+    const sug = await page.evaluate(() => document.getElementById('rtToList').textContent);
+    await ctx.close();
+    return { ok: /Zqx City/.test(from) && /Zqx Late Reply/.test(sug), detail: `start box "${from}"; suggestions include late reply: ${/Zqx Late Reply/.test(sug)} (proves the cancel tests are not passing vacuously)` };
+  });
+  await test('M01b · voices that need the internet are skipped when Online mode is off', async () => {
+    const fakeVoices = () => { const V = [{ name: 'Samantha (Enhanced)', lang: 'en-US', localService: true, voiceURI: 'local-v', default: false }, { name: 'Google US English', lang: 'en-US', localService: false, voiceURI: 'net-v', default: false }];
+      if (window.speechSynthesis) speechSynthesis.getVoices = () => V; };
+    const { ctx, page } = await open(APP, { init: fakeVoices });
+    const r = await page.evaluate(() => { loadVoices(); prefs.voice = 'net-v'; const on = (selectVoice() || {}).voiceURI; lwSetOnline(false); const off = (selectVoice() || {}).voiceURI;
+      const label = [...document.getElementById('voiceSettings').options].map(o => o.textContent).find(t => /Google US English/.test(t)) || ''; lwSetOnline(true); return { on, off, label }; });
+    await ctx.close();
+    return { ok: r.on === 'net-v' && r.off === 'local-v' && /needs internet/.test(r.label), detail: `chosen online voice: ${r.on} → with Online mode off: ${r.off}; list label "${r.label}"` };
+  });
+  // Speech stub (browser voices can't be faked, so the utterance class is replaced too): records utterances, simulates speaking (onstart, onend after 400 ms) and cancel. Installed before the app's own gate wraps speak().
+  const speechStub = voices => `(() => { const V = ${JSON.stringify(voices)}; const S = window.speechSynthesis; if (!S) return;
+    window.__spk = []; window.__cancel = 0; window.__cur = null; S.getVoices = () => V;
+    window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; this.voice = null; this.lang = ''; this.rate = 1; this.pitch = 1; } }; // real class rejects plain voice objects
+    Object.defineProperty(S, 'speaking', { get: () => !!window.__cur, configurable: true }); Object.defineProperty(S, 'pending', { get: () => false, configurable: true });
+    S.speak = u => { window.__spk.push(u.voice ? u.voice.voiceURI : null); window.__cur = u; setTimeout(() => u.onstart && u.onstart(), 10); setTimeout(() => { if (window.__cur === u) { window.__cur = null; u.onend && u.onend(); } }, 400); };
+    S.cancel = () => { window.__cancel++; window.__cur = null; }; })()`;
+  const NET = [{ name: 'Google US English', lang: 'en-US', localService: false, voiceURI: 'net-v', default: true }];
+  const LOCAL = [{ name: 'Samantha (Enhanced)', lang: 'en-US', localService: true, voiceURI: 'local-v', default: true }];
+  const listenPlace = async page => { await page.click('#usList details[open] .usListen'); await page.waitForTimeout(150); };
+  await test('M01b · only online voices on the device: nothing is spoken with Online mode off', async () => {
+    const { ctx, page } = await open(APP + '?place=57', { init: speechStub(NET) });
+    await page.evaluate(() => { loadVoices(); lwSetOnline(false); });
+    await listenPlace(page);
+    const place = await page.evaluate(() => ({ n: window.__spk.length, btn: document.querySelector('#usList details[open] .usListen').textContent, toast: document.getElementById('toast').textContent }));
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300); await page.evaluate(() => window.routePlan('lax', 'nyc', 50, '')); await page.waitForTimeout(300);
+    await page.click('[data-rtrole=Passenger]'); await page.click('#rtList li:first-child button'); await page.click('#rtPlay'); await page.waitForTimeout(200);
+    const trip = await page.evaluate(() => window.__spk.length);
+    await page.evaluate(() => go('settings')); await page.waitForTimeout(200); await page.click('#sampleSettings'); await page.waitForTimeout(300);
+    const sample = await page.evaluate(() => ({ n: window.__spk.length, toast: document.getElementById('toast').textContent }));
+    const direct = await page.evaluate(() => new Promise(res => { const u = new SpeechSynthesisUtterance('test'); u.onerror = e => res(e.error); speechSynthesis.speak(u); setTimeout(() => res('no error'), 300); }));
+    await ctx.close();
+    return { ok: place.n === 0 && /Listen/.test(place.btn) && /offline voice/.test(place.toast) && trip === 0 && sample.n === 0 && /recorded sample/.test(sample.toast) && direct === 'lw-offline',
+      detail: `place Listen spoke ${place.n} (button "${place.btn}", message "${place.toast.slice(0, 40)}"); trip player spoke ${trip - place.n}; voice sample spoke ${sample.n - trip} ("${sample.toast.slice(0, 36)}"); direct speak() with no voice → ${direct}` };
+  });
+  await test('M01b · online narration in progress stops when Online mode is switched off', async () => {
+    const { ctx, page } = await open(APP + '?place=57', { init: speechStub(NET) });
+    await page.evaluate(() => loadVoices());
+    await listenPlace(page);
+    const during = await page.evaluate(() => ({ n: window.__spk.length, btn: document.querySelector('#usList details[open] .usListen').textContent }));
+    await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(1200);
+    const after = await page.evaluate(() => ({ n: window.__spk.length, cancel: window.__cancel, btn: document.querySelector('#usList details[open] .usListen').textContent, toast: document.getElementById('toast').textContent }));
+    await ctx.close();
+    return { ok: during.n >= 1 && /Stop/.test(during.btn) && after.n === during.n && after.cancel >= 1 && after.btn === '▶ Listen' && /Narration stopped/.test(after.toast),
+      detail: `utterances before ${during.n} → after 1.2 s ${after.n} (no queued sentences); cancel() ${after.cancel}; button "${during.btn}" → "${after.btn}"; message "${after.toast.slice(0, 40)}"` };
+  });
+  await test('M01b · control: a downloaded (local) voice keeps narrating with Online mode off', async () => {
+    const { ctx, page } = await open(APP + '?place=57', { init: speechStub(LOCAL) });
+    await page.evaluate(() => { loadVoices(); lwSetOnline(false); });
+    await listenPlace(page); await page.waitForTimeout(3000);
+    const r = await page.evaluate(() => ({ n: window.__spk.length, cancel: window.__cancel }));
+    await ctx.close();
+    return { ok: r.n >= 2, detail: `local voice spoke ${r.n} sentence(s) offline; cancel() ${r.cancel}` };
+  });
+  await test('M01b · "My location" place-name lookup in flight is dropped when switched off', async () => {
+    const { ctx, page } = await open(APP, { geo: { latitude: 36.7123, longitude: -119.7456 } });
+    const st = await delayed(ctx, 'https://photon.komoot.io/reverse**', JSON.stringify({ features: [{ properties: { name: 'Zqx Reverse', city: 'Zqx City', state: 'Nevada' } }] }));
+    await page.click('#home .routeEntry'); await page.waitForTimeout(400);
+    await page.click('#rtHere'); for (let t = 0; t < 40 && !st.began; t++) await page.waitForTimeout(100);
+    await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(2200);
+    const from = await page.inputValue('#rtFromQ');
+    await ctx.close();
+    return { ok: st.began >= 1 && !/Zqx/.test(from) && /My location/.test(from), detail: `lookup began: ${st.began}; start box "${from}"` };
+  });
+  // The historic-places search runs inside a sandboxed srcdoc iframe; its requests are not visible to Playwright's
+  // request logs or routing, so this test swaps the frame's content for a deterministic late reply (1.5 s).
+  const fakeRegister = () => { window.__nr = 0; const orig = Element.prototype.append;
+    Element.prototype.append = function (...nodes) { for (const n of nodes) if (n && n.tagName === 'IFRAME' && /mapservices\.nps\.gov/.test(n.srcdoc || '')) { window.__nr++;
+      n.srcdoc = '<script>setTimeout(function(){parent.postMessage({features:[{attributes:{RESNAME:"Zqx Hall",NRIS_Refnum:"99000001",City:"Juneau",State:"Alaska"},geometry:{x:-134.41,y:58.3}}]},"*")},1500)<\/script>'; }
+      return orig.apply(this, nodes); }; };
+  await test('M01b · historic-places search in flight is cancelled and cleaned up when switched off', async () => {
+    const { ctx, page } = await open(APP + '?place=1', { init: fakeRegister });
+    await page.click('#register > summary'); await page.selectOption('#usState', 'AK'); await page.fill('#nrCity', 'Juneau'); await page.click('#nrGo');
+    await page.waitForTimeout(300);
+    const during = await page.evaluate(() => ({ began: window.__nr, frames: document.querySelectorAll('iframe[sandbox]').length, disabled: document.getElementById('nrGo').disabled }));
+    await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(200);
+    const after = await page.evaluate(() => ({ frames: document.querySelectorAll('iframe[sandbox]').length, disabled: document.getElementById('nrGo').disabled, msg: document.getElementById('nrMsg').textContent }));
+    await page.waitForTimeout(2000);
+    const rows = await page.evaluate(() => document.getElementById('nrRows').textContent);
+    await ctx.close();
+    return { ok: during.began === 2 && during.frames === 2 && during.disabled && after.frames === 0 && !after.disabled && /Online mode/.test(after.msg) && !/Zqx/.test(rows),
+      detail: `searches began ${during.began}; frames during ${during.frames} → after ${after.frames}; button disabled ${during.disabled} → ${after.disabled}; "${after.msg.slice(0, 45)}"; late rows shown: ${/Zqx/.test(rows)}` };
+  });
+  await test('M01b · historic-places search control: with Online mode on, the same late reply is shown', async () => {
+    const { ctx, page } = await open(APP + '?place=1', { init: fakeRegister });
+    await page.click('#register > summary'); await page.selectOption('#usState', 'AK'); await page.fill('#nrCity', 'Juneau'); await page.click('#nrGo');
+    await page.waitForTimeout(2200);
+    const rows = await page.evaluate(() => document.getElementById('nrRows').textContent);
+    await ctx.close();
+    return { ok: /Zqx Hall/.test(rows), detail: `late reply rendered while online: ${/Zqx Hall/.test(rows)} (proves the cancel test is not passing vacuously)` };
+  });
+  await test('M01b · maps opened earlier make no requests after switching off (revisit and pan)', async () => {
+    const log = [];
+    const { ctx, page } = await open(APP + '#mode=hike', { log });
+    await page.evaluate(() => go('america')); await page.waitForTimeout(800);
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+    await page.evaluate(() => window.routePlan('lax', 'nyc', 50, '')); await page.waitForTimeout(800);
+    await page.evaluate(() => go('home')); await page.waitForTimeout(200);
+    const before = thirdParty(log);
+    await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(300);
+    log.length = 0;
+    const drag = async sel => { const b = await page.locator(sel).boundingBox(); if (!b) return; await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 - 120, b.y + b.height / 2 + 60, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(400); };
+    await page.evaluate(() => go('modes')); await page.waitForTimeout(600); await page.click('.modeTab:nth-child(3)'); await page.waitForTimeout(400); await drag('#modeMap');
+    await page.click('.modeTab:nth-child(2)'); await page.waitForTimeout(400); await drag('#modeMap');
+    await page.evaluate(() => go('america')); await page.waitForTimeout(500); await drag('#usMap');
+    await page.evaluate(() => go('route')); await page.waitForTimeout(800); await drag('#rtMap');
+    const after = thirdParty(log);
+    await ctx.close();
+    return { ok: before.length > 0 && !after.length, detail: `while on: ${before.length} hosts; after switching off and revisiting/panning 3 maps: ${after.join(', ') || 'none'}` };
+  });
   await test('M01c · malformed #route hash is rejected without a script error', async () => {
     const { ctx, page, errors } = await open(APP + '#route=%E0%A4%A~nyc~50');
     await ctx.close();
