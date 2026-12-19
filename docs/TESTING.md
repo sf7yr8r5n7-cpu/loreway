@@ -35,7 +35,7 @@ Results are **PASS**, **FAIL** or **KNOWN**. KNOWN marks a documented defect own
 
 ## Continuous checks
 
-`.github/workflows/checks.yml` runs the data check and both smoke tests (file:// and localhost, including the offline pack) on every pull request and every push to `main`. A red check means an unexpected FAIL; KNOWN issues do not fail it. Results are under the pull request's **Checks** tab.
+`.github/workflows/checks.yml` runs the data check and both smoke tests on every pull request and every push to `main`. They run as two parallel jobs: “data + smoke (file://)” and “smoke (localhost + offline pack)”, each with a 30-minute limit. A red check means an unexpected FAIL; KNOWN issues do not fail it. Results are under the pull request's **Checks** tab.
 
 ## 3. Manual checklist (things automation cannot cover)
 

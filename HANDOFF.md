@@ -88,3 +88,4 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - Opening the Trail guide reports a current or earlier pack honestly.
   - Cache `loreway-pack-34`.
 - `docs/OFFLINE.md`: what genuinely works offline (all 3,053 US place photos are remote; California photos and recordings are bundled), plus how pack updates work.
+- CI: the single 25-minute job was cancelled at 25:06 after all tests passed (the M01e tests made the suite longer). `checks.yml` now runs two parallel jobs, `file` (data + file://) and `localhost` (localhost + offline pack), each with a 30-minute limit. `main` has no branch protection, so no required-check name changes.
