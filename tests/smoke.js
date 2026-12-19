@@ -12,7 +12,7 @@
  * Options: --chrome /path/to/chrome   (or env CHROME_PATH)
  *
  * Results: PASS / FAIL / KNOWN. KNOWN marks a documented defect that a later
- * milestone owns (see PLAN.md M01c/M01e); it is reported but does not fail
+ * milestone owns (see PLAN.md M01e); it is reported but does not fail
  * the run. An exception thrown inside any test, or a broken precondition
  * (hardFail), is always FAIL, never KNOWN. Exit code 1 means at least one FAIL.
  */
@@ -239,17 +239,14 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     await ctx.close();
     return { ok: st.began >= 1 && !late, detail: `request began: ${st.began}; old reply shown after off→on: ${late}` };
   });
-  await test('M01b · control: with Online mode on, the same late address and place-name replies are shown', async () => {
-    const { ctx, page } = await open(APP, { geo: { latitude: 36.7123, longitude: -119.7456 } });
+  await test('M01b · control: with Online mode on, the same late address reply is shown', async () => {
+    const { ctx, page } = await open(APP);
     await delayed(ctx, 'https://photon.komoot.io/api/**', PHOTON);
-    await delayed(ctx, 'https://photon.komoot.io/reverse**', JSON.stringify({ features: [{ properties: { name: 'Zqx Reverse', city: 'Zqx City', state: 'Nevada' } }] }));
     await page.click('#home .routeEntry'); await page.waitForTimeout(400);
-    await page.click('#rtHere'); await page.waitForTimeout(2200);
-    const from = await page.inputValue('#rtFromQ');
     await page.fill('#rtToQ', 'zqx late'); await page.waitForTimeout(2600);
     const sug = await page.evaluate(() => document.getElementById('rtToList').textContent);
     await ctx.close();
-    return { ok: /Zqx City/.test(from) && /Zqx Late Reply/.test(sug), detail: `start box "${from}"; suggestions include late reply: ${/Zqx Late Reply/.test(sug)} (proves the cancel tests are not passing vacuously)` };
+    return { ok: /Zqx Late Reply/.test(sug), detail: `suggestions include late reply: ${/Zqx Late Reply/.test(sug)} (proves the cancel tests are not passing vacuously)` };
   });
   await test('M01b · voices that need the internet are skipped when Online mode is off', async () => {
     const fakeVoices = () => { const V = [{ name: 'Samantha (Enhanced)', lang: 'en-US', localService: true, voiceURI: 'local-v', default: false }, { name: 'Google US English', lang: 'en-US', localService: false, voiceURI: 'net-v', default: false }];
@@ -304,15 +301,14 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     await ctx.close();
     return { ok: r.n >= 2, detail: `local voice spoke ${r.n} sentence(s) offline; cancel() ${r.cancel}` };
   });
-  await test('M01b · "My location" place-name lookup in flight is dropped when switched off', async () => {
+  await test('M01c · "Use my location" makes no place-name lookup (Online mode on)', async () => {
     const { ctx, page } = await open(APP, { geo: { latitude: 36.7123, longitude: -119.7456 } });
-    const st = await delayed(ctx, 'https://photon.komoot.io/reverse**', JSON.stringify({ features: [{ properties: { name: 'Zqx Reverse', city: 'Zqx City', state: 'Nevada' } }] }));
+    const st = await delayed(ctx, 'https://photon.komoot.io/reverse**', '{"features":[]}');
     await page.click('#home .routeEntry'); await page.waitForTimeout(400);
-    await page.click('#rtHere'); for (let t = 0; t < 40 && !st.began; t++) await page.waitForTimeout(100);
-    await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(2200);
+    await page.click('#rtHere'); await page.waitForTimeout(1500);
     const from = await page.inputValue('#rtFromQ');
     await ctx.close();
-    return { ok: st.began >= 1 && !/Zqx/.test(from) && /My location/.test(from), detail: `lookup began: ${st.began}; start box "${from}"` };
+    return { ok: st.began === 0 && /^📍 My location \(near Fresno, CA\)$/.test(from), detail: `reverse lookups ${st.began}; start box "${from}" (name from the built-in city list; replaces the M01b late-lookup test)` };
   });
   // The historic-places search runs inside a sandboxed srcdoc iframe; its requests are not visible to Playwright's
   // request logs or routing, so this test swaps the frame's content for a deterministic late reply (1.5 s).
@@ -360,23 +356,46 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     await ctx.close();
     return { ok: before.length > 0 && !after.length, detail: `while on: ${before.length} hosts; after switching off and revisiting/panning 3 maps: ${after.join(', ') || 'none'}` };
   });
-  await test('M01c · malformed #route hash is rejected without a script error', async () => {
-    const { ctx, page, errors } = await open(APP + '#route=%E0%A4%A~nyc~50');
-    await ctx.close();
-    return { ok: !errors.length, detail: errors.length ? 'uncaught: ' + errors[0] : '' };
-  }, true);
+  // ---- M01c: trip links and location privacy (required since M01c) ----
   // Location privacy. A distinctive test position makes leaks easy to spot.
   const GEO = { latitude: 36.7123, longitude: -119.7456 };
   const LEAK = /36\.712|-119\.745|-119%2C|36\.71%2C/;
   const countGeo = () => { window.__geoCalls = 0; const g = navigator.geolocation; if (!g) return;
     for (const f of ['getCurrentPosition', 'watchPosition']) { const orig = g[f].bind(g); g[f] = (...a) => { window.__geoCalls++; return orig(...a); }; } };
+  const BAD_LINKS = ['%E0%A4%A~nyc~50', '@999,0,x~nyc~50', '@NaN,1,x~nyc~50', '@36.1,-115.1,ok~nyc~13', 'lax~zzz~50', 'lax-nyc-50-zzz', 'lax-nyc-7', 'nyc~here~50',
+    '@36.1,-115.1,' + 'A'.repeat(700) + '~nyc~50', 'lax~nyc~50~abq~extra', '~~', ''];
+  await test('M01c · malformed trip links are rejected cleanly (' + BAD_LINKS.length + ' cases)', async () => {
+    const bad = [];
+    for (const h of BAD_LINKS) {
+      const { ctx, page, errors } = await open(APP + '#route=' + h);
+      const r = await page.evaluate(() => ({ route: !document.getElementById('route').hidden, msg: document.getElementById('rtLinkMsg').hidden ? '' : document.getElementById('rtLinkMsg').textContent, result: !document.getElementById('rtResult').hidden, hash: location.hash }));
+      if (errors.length || !r.route || !/isn’t valid/.test(r.msg) || r.result || r.hash) bad.push(`${h.slice(0, 24)}: ${errors[0] || (r.route ? '' : 'planner not shown; ') + (r.msg ? '' : 'no message; ') + (r.result ? 'route shown; ' : '') + (r.hash ? 'hash kept' : '')}`);
+      await ctx.close();
+    }
+    return { ok: !bad.length, detail: bad.length ? bad.join(' | ') : 'all rejected with a message, no script errors, link cleared, no route shown' };
+  });
+  await test('M01c · place names in links are shown as plain text', async () => {
+    const { ctx, page, errors } = await open(APP + '#route=@36.1,-115.1,' + encodeURIComponent('<img src=x onerror="window.__x=1">Zqx') + '~nyc~50');
+    const r = await page.evaluate(() => ({ x: window.__x, imgs: document.querySelectorAll('#rtSummary img, #rtFromQ img').length, sum: document.getElementById('rtSummary').textContent }));
+    await ctx.close();
+    return { ok: !errors.length && r.x === undefined && !r.imgs && /Zqx to New York/.test(r.sum) && !/[<>]/.test(r.sum), detail: `summary "${r.sum.slice(0, 50)}"; injected code ran: ${r.x !== undefined}` };
+  });
+  await test('M01c · a link that starts from "here" asks the viewer to tap Use my location (no automatic request)', async () => {
+    const { ctx, page, errors } = await open(APP + '#route=here~nyc~50', { geo: { latitude: 36.7123, longitude: -119.7456 }, init: countGeo });
+    const r = await page.evaluate(() => ({ calls: window.__geoCalls, to: document.getElementById('rtToQ').value, from: document.getElementById('rtFromQ').value, msg: document.getElementById('rtLinkMsg').textContent }));
+    await page.click('#rtHere'); await page.waitForTimeout(800);
+    const after = await page.evaluate(() => ({ calls: window.__geoCalls, sum: document.getElementById('rtSummary').textContent }));
+    await ctx.close();
+    return { ok: !errors.length && r.calls === 0 && r.to === 'New York, NY' && !r.from && /Use my location/.test(r.msg) && after.calls === 1 && /^My location.* to New York, NY/.test(after.sum),
+      detail: `location requests on open ${r.calls}; destination "${r.to}"; after tapping: ${after.calls} request, "${after.sum.slice(0, 40)}"` };
+  });
   await test('M01c · opening the planner does not ask for location by itself', async () => {
     const { ctx, page } = await open(APP, { geo: GEO, init: countGeo });
     await page.click('#home .routeEntry'); await page.waitForTimeout(1500);
     const calls = await page.evaluate(() => window.__geoCalls);
     await ctx.close();
     return { ok: calls === 0, detail: `location requested ${calls} time(s) with no tap on "Use my location"` };
-  }, true);
+  });
   await test('M01c · "Use my location" route keeps precise coordinates out of links, storage and third parties', async () => {
     const log = [];
     const { ctx, page, errors } = await open(APP, { geo: GEO, log });
@@ -399,7 +418,32 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     const inHash = LEAK.test(r.hash), inStore = LEAK.test(r.saved);
     return { ok: !inHash && !inStore && !third.length,
       detail: `route made (${r.stops} stops); coordinates in link: ${inHash}, in localStorage: ${inStore}, sent to: ${third.join(', ') || 'none'}` };
-  }, true);
+  });
+
+  await test('M01c · sharing an approximate start is opt-in, and storage never keeps it', async () => {
+    const { ctx, page } = await open(APP, { geo: GEO });
+    await page.click('#home .routeEntry'); await page.waitForTimeout(400); await page.click('#rtHere'); await page.waitForTimeout(800);
+    await page.fill('#rtToQ', 'new york'); await page.waitForTimeout(300); await page.click('#rtToList li:first-child button'); await page.waitForTimeout(800);
+    const off = await page.evaluate(() => ({ hash: location.hash, box: !document.getElementById('rtShareWrap').hidden, checked: document.getElementById('rtShare').checked }));
+    await page.check('#rtShare'); await page.waitForTimeout(200);
+    const on = await page.evaluate(() => ({ hash: decodeURIComponent(location.hash), saved: localStorage.getItem('lorewayRoute') }));
+    await ctx.close();
+    return { ok: off.box && !off.checked && /^#route=here~/.test(off.hash) && /^#route=@36\.71,-119\.75,Shared start point~/.test(on.hash) && !LEAK.test(on.hash) && !/36\.7/.test(on.saved) && /"a":"here"/.test(on.saved),
+      detail: `default link "${off.hash.slice(0, 20)}"; with consent "${on.hash.slice(0, 44)}"; saved ${on.saved}` };
+  });
+  await test('M01c · older saved trips with a device location are cleaned up on open', async () => {
+    const old = JSON.stringify({ A: { name: 'My location (near Fresno, CA)', lat: 36.7123, lon: -119.7456, here: true }, B: { key: 'nyc', name: 'New York, NY', lat: 40.71, lon: -74.01 }, w: 50, v: '' });
+    const { ctx, page } = await open(APP, { storage: { lorewayRoute: old }, init: countGeo, geo: GEO });
+    await page.click('#home .routeEntry'); await page.waitForTimeout(800);
+    const r = await page.evaluate(() => ({ saved: localStorage.getItem('lorewayRoute'), calls: window.__geoCalls, to: document.getElementById('rtToQ').value, msg: document.getElementById('rtLinkMsg').textContent }));
+    await ctx.close();
+    return { ok: !/36\.7|119\.7/.test(r.saved) && r.calls === 0 && r.to === 'New York, NY' && /current location/.test(r.msg), detail: `saved now ${r.saved}; location requests ${r.calls}` };
+  });
+  await test('M01c · links from older versions that carry "My location" open as a "Shared start point"', async () => {
+    const { ctx, page, errors } = await open(APP + '#route=@36.7500,-119.7700,My%20location%20(near%20Fresno%2C%20CA)~@36.0001,-112.1215,Grand%20Canyon~50~');
+    const sum = await page.textContent('#rtSummary'); await ctx.close();
+    return { ok: !errors.length && /^Shared start point to Grand Canyon/.test(sum), detail: `"${sum.slice(0, 48)}"` };
+  });
 
   // ---- Responsive overflow at PLAN.md widths ----
   // Baseline finding (M01e owns the fix): on phones the road trip stop list

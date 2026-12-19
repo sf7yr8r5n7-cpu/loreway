@@ -56,3 +56,6 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
 - `dist/app.js`: `lwOnline/lwOnlinePref/lwSetOnline/lwRemote/lwBaseTiles` + `lw-online-change` event. All maps use `lwBaseTiles(map[,make])`; modes.js uses `setMake` to switch topo/OSM per mode. Remote photos, photon search/reverse and NRHP search check `lwOnline()`. CSS `.lwNoTiles` shows the no-background state. Settings text corrected (no weather/alerts since ski/SOS removal). Cache name bumped to loreway-pack-23.
 - M01b review fixes: `lwFetchJSON()` + generations (abort on off, discard stale), register search cancellation/cleanup, overlays removed when hidden, photo redraw on change, network voices skipped offline. Cache loreway-pack-24.
 - M01b speech gate: `speechSynthesis.speak` wrapped in app.js; offline requires `localService===true` voice; remote narration cancelled on switch-off; fallbacks to bundled recordings. Cache loreway-pack-25.
+
+## M01c location privacy and trip links (branch feature/m01c-location-privacy)
+- `route.js`: `parseRoute()/untok()/tok(e,forLink)/saveTrip()/loadSaved()/linkHash()/linkMsg()`; device start stored/linked as `here`; opt-in `#rtShare` adds approximate start; reverse lookup and `autoHere` removed; malformed links show `#rtLinkMsg`. Cache loreway-pack-26.
