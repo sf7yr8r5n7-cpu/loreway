@@ -181,7 +181,7 @@ body.jmDrive #tour .controls .play{width:72px;height:72px}
 .hsList{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
 .hsRow{width:100%;min-height:48px;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:8px 14px;border-radius:14px;border:1px solid #dce6e6;background:#fff;color:#153344}
 .hsRow:hover{background:#f2f8f8}.hsName{font-weight:700;overflow-wrap:anywhere}.hsNum{color:#516975;font-size:14px;text-align:right;flex:none}
-.hsAll{margin-top:8px;min-height:46px}.hsAll[hidden]{display:none}
+.hsAll{margin-top:8px;min-height:46px;width:100%;max-width:100%;white-space:normal;line-height:1.3;padding:8px 14px}.hsAll[hidden]{display:none}
 .hsTiles{display:none}
 @media(min-width:600px){.hsTiles{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:repeat(8,40px);gap:5px;margin:4px 0 14px}
  .hsTile{border:0;border-radius:8px;font:700 12px system-ui,sans-serif;padding:0}.hsTile.t1{background:#e3f0f2;color:#14404c}.hsTile.t2{background:#a9d6dd;color:#0b2f38}.hsTile.t3{background:#5fb0bd;color:#082a33}.hsTile.t4{background:#126d80;color:#fff}}
