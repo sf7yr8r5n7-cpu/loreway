@@ -126,3 +126,14 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - **Driver/Cycling compact screen:** `body.jmDrive` hides the header, cover, pill and legend, pins End at the top and fixes the ▶ |◀ ▶| bar at the bottom with safe-area insets.
   - **P2:** first-frame camera guarded by session generation; solid line only between consecutive reached stories; Laws labelled optional; legend with the northbound rule.
   - 6 new tests (fail on `921c969`); 5 more mutation checks caught. Cache `loreway-pack-39`.
+
+## M02 · 1A nationwide home (branch m02-1a-national-home)
+- Built from the approved #40 design with Mike's 1A conditions.
+  - Header: Explore / My journeys / Passport. California is a state choice, and the guided-tour cards stay on Explore.
+  - Passport is a new screen holding the existing trip stamps, albums and keepsakes.
+  - "Plan a journey" hands over to the planner (`routeFromHome`), picking a name only when it's unambiguous.
+  - The state list: 56 rows with catalog counts and search; the tile overview appears from 600 px.
+  - The resume button appears only for a saved trip (`routeSavedLabel`).
+  - Hero numbers come from the catalog.
+- 5 "M02 · 1A home" tests; the main-screens test now uses the new header. Cache `loreway-pack-41`; `home.js` added to the pack.
+- Docs: `docs/NATIONAL-HOME.md`.

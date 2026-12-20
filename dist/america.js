@@ -40,9 +40,14 @@ function filter(){
  if(/^#?\d{1,3}$/.test(raw)){let num=+raw.replace('#','');let r=all.find(r=>r[8]===num);if(r){list=[r];$('usCount').textContent='Place #'+num;draw(true);let d=$('park-'+r[0]);if(d)d.open=true;return}}
  list=all.filter(r=>(!state||r[2].split(',').includes(state))&&norm(r[1]+' '+r[5]+' '+names.filter(a=>r[2].split(',').includes(a.slice(0,2)))).includes(q))
  if(near)list=list.slice().sort((a,b)=>dist(near[0],near[1],a[3],a[4])-dist(near[0],near[1],b[3],b[4]))
- $('usCount').textContent=(list.length===1?'1 place':list.length+' places')+(near?' · closest to you first':'')+(list.length?'':' · try a different word')
+ $('usCount').textContent=(state&&!q?stateNames(state)+' · ':'')+(list.length===1?'1 place':list.length+' places')+(near?' · closest to you first':'')+(list.length?'':' · try a different word')
  let matches=state&&state!=='CA'||near?[]:tours.filter(([p,t,k])=>norm(p+' '+t+' California '+(k==='395'?'Highway 395':'')).includes(q))
  $('usTours').replaceChildren()
+ if(state==='CA'&&!q&&!near){const box=document.createElement('div');box.className='usCaTours';box.innerHTML='<h2>California guided journeys</h2>';
+  for(const [href,title,sub] of [['?tour=ca#journey','California','Tule Lake to San Diego · 35 stories'],['?tour=395#journey','Highway 395','Los Angeles to Bishop · 14 stories'],['#trails','High Sierra','John Muir Trail & El Capitan · 12 stories']]){
+   const a=document.createElement('a');a.href=href;a.className='usCaTour';const b=document.createElement('strong');b.textContent=title;const m=document.createElement('small');m.textContent=sub;a.append(b,m);
+   if(href==='#trails')a.onclick=e=>{e.preventDefault();$('trailEntry').click()};box.append(a)}
+  $('usTours').append(box)}
  if(matches.length&&q){
  let group=document.createElement('details'),head=document.createElement('summary');head.textContent='Also in the California tours: '+matches.length;group.append(head);group.open=matches.length<8
  for(let [p,t,k,i] of matches){let a=document.createElement('a');a.textContent=p+' · '+t;a.href='?tour='+k+'#listen-'+i;a.style.cssText='display:block;padding:10px 0';group.append(a)}
@@ -70,6 +75,7 @@ function findNear(){if(near){near=null;nearBtn(false);filter();return}
 window.usNearMe=()=>{if(!near)findNear()}
 $('homeNear').onclick=()=>{window.__nearNext=true;go('america');setTimeout(()=>{if(window.__nearNext&&map){window.__nearNext=false;findNear()}},400)}
 addEventListener('lw-online-change',()=>document.querySelectorAll('#usList details').forEach(d=>d.lwPic&&d.lwPic()));
+window.openState=code=>{$('usQ').value='';near=null;$('usState').value=code;if(map)filter()}; // call right after go('america')
 window.openUS=async()=>{
  if(map){map.invalidateSize();return}
  try{if(window.PLACES){all=window.PLACES;lore=window.LORE||{}}else{all=await (await fetch('places.json')).json();try{lore=await (await fetch('lore.json')).json()}catch{}}}catch{$('usCount').textContent='Place list unavailable. Reconnect and reopen Explore.';return}

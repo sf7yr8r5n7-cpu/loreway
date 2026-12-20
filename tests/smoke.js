@@ -86,7 +86,9 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   await test('every main screen opens without script errors', async () => {
     const { ctx, page, errors } = await open(APP, { width: 1280, height: 900 });
     const seen = [];
-    for (const v of ['chapters', 'journal', 'settings', 'home']) { await page.click(`header [data-view=${v}]`); await page.waitForTimeout(250); if (await visible(page, '#' + v)) seen.push(v); }
+    // 1A: the header is Explore / My journeys / Passport; the California chapters open from the California tour (and the state list)
+    for (const v of ['journal', 'passbook', 'settings', 'home']) { await page.click(`header [data-view=${v}]`); await page.waitForTimeout(250); if (await visible(page, '#' + v)) seen.push(v); }
+    await page.evaluate(() => go('chapters')); await page.waitForTimeout(250); if (await visible(page, '#chapters')) seen.push('chapters'); await page.click('header [data-view=home]');
     await page.click('#home [data-view=america]'); await page.waitForTimeout(900); if (await visible(page, '#america')) seen.push('america');
     for (const m of ['drive', 'train', 'hike', 'bike']) {
       await page.click('header [data-view=home]'); await page.click(`[data-mode=${m}]`); await page.waitForTimeout(500);
@@ -94,7 +96,7 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     }
     await page.click('header [data-view=home]'); await page.click('#home .routeEntry'); await page.waitForTimeout(600); if (await visible(page, '#route')) seen.push('route');
     await ctx.close();
-    return { ok: !errors.length && seen.length === 10, detail: seen.join(', ') + (errors.length ? ' · errors: ' + errors.join(' | ') : '') };
+    return { ok: !errors.length && seen.length === 11, detail: seen.join(', ') + (errors.length ? ' · errors: ' + errors.join(' | ') : '') };
   });
 
   // ---- Deep links that must keep working (PLAN.md section 3) ----
@@ -1511,6 +1513,92 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     const ok = !errors.length && p1.spk === p0.spk && !held && near(p1.me, { lat: 36.7284, lon: -118.1478 }, 1e-6) && p1.queue.includes(9) && p1.next > p0.next && resumed
       && !ended.on && again.state === 'waiting' && !again.me && !again.queue.length && !again.highlighted.length && watches === 1 && /offline/i.test(off1) && !/offline/i.test(on1) && /offline/i.test(off2) && !/offline/i.test(on2);
     return { ok, detail: `paused: new fix moved the marker ${near(p1.me, { lat: 36.7284, lon: -118.1478 }, 1e-6)}, next story ${p0.next + 1} → ${p1.next + 1}, story 10 queued ${p1.queue.includes(9)}, ${p1.spk - p0.spk} new sentences, audible ${held}; ▶ → speaking again ${resumed}; End → session ${ended.on}; restart → "${again.state}", marker ${!!again.me}, queue [${again.queue}], watches ${watches}; Online off "${off1}", on "${on1}"; browser offline "${off2}", back "${on2}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+
+
+  // ---- M02 · 1A nationwide home (PR #40 design, Mike's 1A conditions) ----
+  const homeInfo = page => page.evaluate(() => { const g = id => document.getElementById(id);
+    return { nav: [...document.querySelectorAll('header nav button')].map(b => b.textContent.trim()), rows: [...document.querySelectorAll('#hsList .hsRow')].map(b => ({ code: b.dataset.code, text: b.textContent, h: b.getBoundingClientRect().height })),
+      count: g('hsCount').textContent, stats: document.querySelector('.heroStats').textContent, resume: g('homeResume').hidden ? '' : g('homeResume').textContent }; });
+  await test('M02 · 1A home · navigation is Explore, My journeys and Passport (no California tab), each opening a real screen; California tours stay reachable', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    const h = await homeInfo(page);
+    const r = {};
+    await page.click('header [data-view=journal]'); r.journal = await page.evaluate(() => !document.getElementById('journal').hidden && /chapters/.test(document.getElementById('journalCount').textContent));
+    await page.click('header [data-view=passbook]'); r.pass = await page.evaluate(() => !document.getElementById('passbook').hidden && !!document.querySelector('#passbook #tripForm') && !!document.querySelector('#passbook #collection strong') && document.querySelector('header .nav.active').dataset.view === 'passbook');
+    await page.click('header [data-view=home]'); r.tours = await page.evaluate(() => [...document.querySelectorAll('#home .catalog strong')].map(e => e.textContent).join(','));
+    r.keys = await page.evaluate(() => [...document.querySelectorAll('header nav button')].every(b => b.tabIndex >= 0));
+    await ctx.close();
+    const ok = !errors.length && h.nav.join('|') === 'Explore|My journeys|Passport' && r.journal && r.pass && r.tours === 'California,Highway 395,High Sierra' && r.keys;
+    return { ok, detail: `nav "${h.nav.join(' · ')}"; My journeys shows progress ${r.journal}; Passport shows trip albums and keepsakes ${r.pass}; guided tours "${r.tours}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1A home · state list: real catalog counts, search with a zero-result message, all 56 states and territories, 44 px rows; California opens with its three guided tours, Texas without them', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    const want = await page.evaluate(() => { const c = {}; for (const r of window.PLACES) for (const s of r[2].split(',')) c[s] = (c[s] || 0) + 1; return c; });
+    const first = await homeInfo(page);
+    await page.click('#hsAll'); const all = await homeInfo(page);
+    const shownCounts = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#hsList .hsRow')].map(b => [b.dataset.code, b.querySelector('.hsNum').textContent])));
+    const wrong = all.rows.filter(r => { const t = shownCounts[r.code] || '', n = want[r.code] || 0; return n ? !t.startsWith(n + (n === 1 ? ' place' : ' places')) : !/^no places yet/i.test(t); });
+    await page.fill('#hsQ', 'zzq'); const zero = await homeInfo(page);
+    await page.fill('#hsQ', 'cali'); const cali = await homeInfo(page);
+    await page.keyboard.press('Enter'); await page.waitForTimeout(1000);
+    const ca = await page.evaluate(() => ({ view: !document.getElementById('america').hidden, state: document.getElementById('usState').value, count: document.getElementById('usCount').textContent, tours: [...document.querySelectorAll('#usTours .usCaTour strong')].map(e => e.textContent).join(','), pins: document.querySelectorAll('#usMap .numPin').length }));
+    await page.click('header [data-view=home]'); await page.fill('#hsQ', 'texas'); await page.click('#hsList [data-code=TX]'); await page.waitForTimeout(800);
+    const tx = await page.evaluate(() => ({ state: document.getElementById('usState').value, count: document.getElementById('usCount').textContent, tours: document.querySelectorAll('#usTours .usCaTour').length }));
+    await ctx.close();
+    const ok = !errors.length && first.rows.length === 6 && first.rows.some(r => r.code === 'CA' && /34 places · 3 guided tours/.test(r.text)) && all.rows.length === 56 && !wrong.length && all.rows.every(r => r.h >= 44)
+      && zero.rows.length === 0 && /no state or territory matches/i.test(zero.count) && cali.rows.length === 1 && ca.view && ca.state === 'CA' && /^California · 34 places/.test(ca.count) && ca.tours === 'California,Highway 395,High Sierra' && ca.pins === 34
+      && tx.state === 'TX' && /^Texas · 18 places/.test(tx.count) && tx.tours === 0;
+    return { ok, detail: `featured rows ${first.rows.length}; all rows ${all.rows.length} (counts wrong: ${wrong.map(r => r.code).join(',') || 'none'}; smallest row ${Math.round(Math.min(...all.rows.map(r => r.h)))} px); "zzq" → "${zero.count.slice(0, 50)}"; "cali" + Enter → US guide "${ca.count}", ${ca.pins} pins, tours "${ca.tours}"; Texas → "${tx.count}", tours ${tx.tours}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1A home · From/To: home → planner → route preview → role → start; ambiguous names show choices; empty boxes say so; swap; no location request unless "Use my location" is tapped', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844, init: inits(fakeGeo, playStub(LOCAL, { dur: 5 })) });
+    const geo0 = await page.evaluate(() => window.__geo.ever.length + window.__geo.pending.length);
+    await page.click('#hpGo'); const empty = { msg: await txt(page, 'hpMsg'), home: await visible(page, '#home') };
+    await page.fill('#hpFrom', 'New York'); await page.fill('#hpTo', 'Los Angeles'); await page.click('#hpSwap');
+    const swapped = await page.evaluate(() => [hpFrom.value, hpTo.value].join('→'));
+    await page.click('#hpGo'); await page.waitForTimeout(800);
+    const planned = await page.evaluate(() => ({ route: !document.getElementById('route').hidden, sum: document.getElementById('rtSummary').textContent }));
+    await page.click('[data-rtrole=Passenger]'); await page.selectOption('#rtRun', 'sim'); const can = await page.evaluate(() => !document.getElementById('rtStart').disabled); await page.click('#rtStart'); await page.waitForTimeout(300);
+    const started = await page.evaluate(() => ({ player: !document.getElementById('rtPlayer').hidden, mode: document.getElementById('rtMode').textContent }));
+    await page.click('#rtEnd'); await page.click('header [data-view=home]'); await page.waitForTimeout(150);
+    await page.fill('#hpFrom', 'Springfield'); await page.fill('#hpTo', 'Chicago'); await page.click('#hpGo'); await page.waitForTimeout(600);
+    const amb = await page.evaluate(() => ({ chosen: rtFromQ.classList.contains('chosen'), sugs: document.querySelectorAll('#rtFromList li').length, result: !document.getElementById('rtResult').hidden, focus: document.activeElement.id }));
+    await page.click('header [data-view=home]'); await page.fill('#hpFrom', ''); await page.fill('#hpTo', 'Denver'); await page.click('#hpGo'); await page.waitForTimeout(400);
+    const half = await page.evaluate(() => ({ focus: document.activeElement.id, to: rtToQ.value }));
+    const geo1 = await page.evaluate(() => window.__geo.ever.length + window.__geo.pending.length);
+    await page.click('header [data-view=home]'); await page.click('#hpHere'); await page.waitForTimeout(300);
+    const geo2 = await page.evaluate(() => window.__geo.pending.length);
+    await ctx.close();
+    const ok = !errors.length && empty.home && /type where/i.test(empty.msg) && swapped === 'Los Angeles→New York' && planned.route && /^Los Angeles, CA to New York, NY/.test(planned.sum) && can && started.player && /simulat/i.test(started.mode)
+      && !amb.chosen && amb.sugs >= 2 && !amb.result && amb.focus === 'rtFromQ' && half.focus === 'rtFromQ' && /^Denver/.test(half.to) && geo0 === 0 && geo1 === 0 && geo2 === 1;
+    return { ok, detail: `empty → "${empty.msg}"; swap → ${swapped}; preview → "${planned.sum.slice(0, 60)}"; role + start → "${started.mode}"; "Springfield" → ${amb.sugs} choices, nothing picked, focus ${amb.focus}; only To filled → focus ${half.focus}, To "${half.to}"; location requests before the tap ${geo0 + geo1}, after "Use my location" ${geo2}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1A home · resume appears only for a really saved road trip and opens it; hero counts come from the catalog', async () => {
+    const a = await open(APP); const none = await homeInfo(a.page); await a.ctx.close();
+    const { ctx, page, errors } = await open(APP, { storage: { lorewayRoute: JSON.stringify({ a: 'lax', b: 'nyc', w: '50', v: '' }) } });
+    const h = await homeInfo(page);
+    await page.click('#homeResume'); await page.waitForTimeout(800);
+    const sum = await page.evaluate(() => document.getElementById('rtSummary').textContent);
+    const n = await page.evaluate(() => window.PLACES.length);
+    await ctx.close();
+    return { ok: !errors.length && !none.resume && /Los Angeles, CA → New York, NY/.test(h.resume) && /^Los Angeles, CA to New York, NY/.test(sum) && h.stats.startsWith(n + 'places') && /50states \+ DC/.test(h.stats),
+      detail: `no saved trip → resume shown ${!!none.resume}; saved trip → "${h.resume}" → "${sum.slice(0, 50)}"; hero "${h.stats}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1A home · 320, 375, 390, 768 and 1440 px: no overflow, new controls at least 44 px, map overview only on wider screens; no outside requests with Online mode off', async () => {
+    const bad = [];
+    for (const width of [320, 375, 390, 768, 1440]) {
+      const log = [];
+      const { ctx, page, errors } = await open(APP, { width, height: 900, log, storage: { lorewayV2Prefs: JSON.stringify({ role: 'Passenger', voice: 'auto', speed: '1', depth: 'full', online: false }) } });
+      const r = await page.evaluate(() => { const sz = sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null).map(e => { const q = e.getBoundingClientRect(); return Math.min(q.width, q.height); });
+        return { o: document.documentElement.scrollWidth - document.documentElement.clientWidth, small: sz('#homePlan input, #homePlan button:not([hidden]), #hsQ, .hsRow, #hsAll, header nav button').filter(x => x < 44).length, tiles: !!document.getElementById('hsTiles').offsetParent }; });
+      await page.fill('#hsQ', 'cal'); await page.keyboard.press('Enter'); await page.waitForTimeout(600); await page.click('header [data-view=home]');
+      await page.fill('#hpFrom', 'Boston'); await page.fill('#hpTo', 'Chica'); await page.click('#hpGo'); await page.waitForTimeout(900);
+      const hosts = thirdParty(log);
+      if (errors.length || r.o > 1 || r.small || r.tiles !== (width >= 600) || hosts.length) bad.push(`${width}px: overflow ${r.o}, controls under 44 px ${r.small}, map overview ${r.tiles}, outside hosts ${hosts.join(',') || 'none'}${errors.length ? ', error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    return { ok: !bad.length, detail: bad.join(' | ') || 'all widths: no overflow; plan, state and nav controls ≥ 44 px; map overview from 600 px; with Online mode off, using the state list and planner contacted no outside host' };
   });
 
   // ---- Responsive overflow at PLAN.md widths ----

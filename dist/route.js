@@ -237,6 +237,17 @@ window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}r
  choose('from',saved.A,true);plan()};
 window.routePlan=(f,t,w,v)=>{choose('from',typeof f==='string'?cityEnd(f):f,true);choose('to',typeof t==='string'?cityEnd(t):t,true);$('rtVia').value=v||'';$('rtWidth').value=String(w||50);plan();return trip};
 window.routeSearch=q=>localMatches(q);
+// Home page entry (1A): the From/To boxes on Explore hand over to this planner. A typed place is chosen only when it's
+// unambiguous (one match, or an exact name); otherwise the planner shows its suggestions so the person picks. Location is
+// used only when they tapped "Use my location" on the home page.
+window.routeFromHome=(f,t,here)=>{resetPlanner();clearResult();linkMsg('');
+ const pickOne=(w,q)=>{const inp=$(w==='from'?'rtFromQ':'rtToQ');inp.value=q;if(!q)return false;const m=localMatches(q),exact=m.filter(e=>norm(e.name)===norm(q)||norm(e.name.split(',')[0])===norm(q));
+  if(m.length===1||exact.length===1){choose(w,m.length===1?m[0]:exact[0],true);return true}onType(w);return false};
+ const a=here?false:pickOne('from',f),b=pickOne('to',t);
+ if(here)useHere(false);
+ if(a&&b){plan();return 'planned'}
+ const first=!here&&!a?'rtFromQ':!b?'rtToQ':null;if(first)setTimeout(()=>$(first).focus(),0);return 'choose'};
+window.routeSavedLabel=()=>{const s=loadSaved();return s&&s.A&&s.B&&!s.A.needHere?s.A.name+' → '+s.B.name:null};
 function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{cancelHere();const a=ends.from,b=ends.to,qa=$('rtFromQ').value,qb=$('rtToQ').value;
   if(a&&a.here){ends.from=b;$('rtFromQ').value=qb;$('rtFromQ').classList.toggle('chosen',!!b);ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();history.replaceState(null,'',location.pathname+location.search);linkMsg('“My location” can only be the starting point, so the destination was cleared. Type where you’re headed.');$('rtToQ').focus();return}
   ends.from=b;ends.to=a;$('rtFromQ').value=qb;$('rtToQ').value=qa;if(a&&b)plan()};
