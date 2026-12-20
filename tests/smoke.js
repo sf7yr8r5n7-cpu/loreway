@@ -1513,6 +1513,30 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok, detail: `paused: new fix moved the marker ${near(p1.me, { lat: 36.7284, lon: -118.1478 }, 1e-6)}, next story ${p0.next + 1} → ${p1.next + 1}, story 10 queued ${p1.queue.includes(9)}, ${p1.spk - p0.spk} new sentences, audible ${held}; ▶ → speaking again ${resumed}; End → session ${ended.on}; restart → "${again.state}", marker ${!!again.me}, queue [${again.queue}], watches ${watches}; Online off "${off1}", on "${on1}"; browser offline "${off2}", back "${on2}"${errors.length ? '; error ' + errors[0] : ''}` };
   });
 
+
+  // ---- M02 · 1B field-test prep (Mike's nonblocking follow-ups on PR #41 at 3a405e1) ----
+  await test('M02 · 1B field prep · after an off-corridor fix, or at the last stop, weak, lost and last-known GPS say the next story is unknown (never "no more stories"); the northbound rule shows before starting and on the driver screen', async () => {
+    const { ctx, page, errors } = await open395();
+    await page.evaluate(() => setupTour()); await page.waitForTimeout(150); await page.click('[data-role=Passenger]'); await page.selectOption('#runMode', 'gps');
+    const setup = await page.evaluate(() => { const e = document.getElementById('gpsHelp'); return { shown: !e.hidden && e.offsetParent !== null, text: e.textContent }; });
+    await page.click('#begin'); await page.waitForTimeout(200);
+    const r = {};
+    await fixAt(page, { lat: 36.4612, lon: -116.8723 }); r.off = await gpsScreen(page);
+    await page.evaluate(() => window.__geo.fail(3)); r.lost = await gpsScreen(page);
+    await fixAt(page, { lat: 36.4612, lon: -116.8723 }, 5000); r.weak = await gpsScreen(page);
+    await page.evaluate(() => lwJourney.tick(Date.now() + 60000)); r.stale = await gpsScreen(page);
+    await fixAt(page, { lat: 37.4005, lon: -118.346 }); r.end = await gpsScreen(page); // at the Laws museum: really the last stop
+    await page.evaluate(() => window.__geo.fail(3)); r.endLost = await gpsScreen(page);
+    await ctx.close();
+    const d = await open395(); await tourStart(d.page, { role: 'Driver', run: 'gps' });
+    const drv = await d.page.evaluate(() => { const e = document.querySelector('#jmap .jmLabels'); return { shown: !!e && e.offsetParent !== null, text: e ? e.textContent : '' }; });
+    await d.ctx.close();
+    const unknown = x => /unknown/i.test(x.nextText) && !/no more stories/i.test(x.nextText) && !x.highlighted.length;
+    const ok = !errors.length && !d.errors.length && setup.shown && /northbound/i.test(setup.text) && r.off.state === 'off' && unknown(r.lost) && unknown(r.weak) && r.stale.state === 'stale' && unknown(r.stale)
+      && r.end.state === 'live' && /no more stories/i.test(r.end.nextText) && unknown(r.endLost) && drv.shown && /northbound/i.test(drv.text);
+    return { ok, detail: `setup note "${setup.text.slice(-60)}"; after off-corridor → lost "${r.lost.nextText}", weak "${r.weak.nextText.slice(0, 50)}", last known "${r.stale.nextText.slice(0, 50)}"; at Laws (live) "${r.end.nextText}", then lost "${r.endLost.nextText}"; driver labels "${drv.text}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;

@@ -126,3 +126,7 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - **Driver/Cycling compact screen:** `body.jmDrive` hides the header, cover, pill and legend, pins End at the top and fixes the ▶ |◀ ▶| bar at the bottom with safe-area insets.
   - **P2:** first-frame camera guarded by session generation; solid line only between consecutive reached stories; Laws labelled optional; legend with the northbound rule.
   - 6 new tests (fail on `921c969`); 5 more mutation checks caught. Cache `loreway-pack-39`.
+- Field-test prep (branch m02-1b-field-prep, after #41 merged as 8e47567):
+  - Mike's nonblocking follow-ups: weak, lost or stale GPS after an off-corridor fix (or past the last stop) now says the next story is unknown, never "No more stories". "No more stories" needs a live fix.
+  - "Northbound: Los Angeles → Bishop" shows on every journey screen, including Driver, and in the setup note.
+  - `docs/FIELD-TEST-395.md` is the iPhone checklist. Cache `loreway-pack-40`. 1 new test (fails on 8e47567).
