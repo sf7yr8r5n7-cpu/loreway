@@ -45,6 +45,10 @@ This checklist is for real-world testing of the journey map pilot (M02 · 1B; `d
 - [ ] **Never twice:** no story plays twice in one trip, and two never play over each other.
 - [ ] **Pause holds:** pause, then drive past the next stop as a passenger. The story stays paused. ▶ continues mid-story, then the waiting story plays.
 - [ ] **Voice:** note which voice played (device voice or backup recording) and any gaps or cut-offs.
+- [ ] **Which narration plays:** on iPhone, with Settings → Voice set to "Automatic · …" (the default), the app should play the **recording**; the status says "Playing recording". Then pick a device voice in Settings, start a story, and note whether the **device voice** starts. If it doesn't start within a few seconds, the app should switch to the recording. Note what you saw both ways.
+- [ ] **Pause and resume:** pause mid-story and resume, with the recording and then the device voice. Note whether it resumes where it stopped, or near it, without the story starting over or two voices overlapping.
+- [ ] **When audio fails:** with Online mode off (and again in Airplane Mode, if the offline pack is saved), start a story. Note whether narration plays from the pack, or whether the screen says plainly that audio is unavailable ("Audio unavailable · Retry recording") instead of looking as if it's playing.
+- [ ] **Quick highlights:** in Settings, set Story detail to "Quick highlights" and play one story. Note whether it plays, then set it back to "Full story".
 
 ## 4. Route progress
 
@@ -80,4 +84,4 @@ This checklist is for real-world testing of the journey map pilot (M02 · 1B; `d
 
 ## Recording results
 
-For each section, write: pass / problem, plus what you saw, where (nearest town), the time, and a screenshot if useful. Send the notes to Steve, or paste them into a GitHub issue titled "Field test 395 · <date>". Don't include your exact home address or coordinates.
+For each section, write: pass / problem, plus what you saw, where (nearest town), the time, and a screenshot if useful. The narration results decide when the passenger story view (1C) can start being built: it waits for these notes. Send the notes to Steve, or paste them into a GitHub issue titled "Field test 395 · <date>". Don't include your exact home address or coordinates, and leave out screenshots that show where you are (the map position, street signs) from anything posted publicly. Test only while parked or as a passenger, never by looking at the phone while driving.

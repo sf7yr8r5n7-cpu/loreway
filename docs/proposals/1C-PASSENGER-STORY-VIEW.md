@@ -1,180 +1,237 @@
-# 1C · Passenger story view: proposal for review
+# 1C · Passenger story view: proposal (revised after Mike's review)
 
-**Status:** proposal for Mike's review. It is **not authorized for implementation**.
+**Status:** revised on 20 Dec 2026 after Mike's **conditional design-direction approval** on #45. Mike reviewed `042e053`, and his comment of 20 Dec answers the five questions. It is **not authorized for implementation**.
 
-- Edward approves the scope and then the mockups before any code is written.
-- This document changes no app code.
-- **Sources:** issue #13 (part B), ROADMAP.md phase 1, and PLAN.md §5 "1C — Passenger story view".
-- **Prepared:** 20 Dec 2026 by Steve, after 1A (#43) merged as `78387f6`.
+- **Edward decides:** whether to merge this planning PR, and whether to authorize **1C-0 design-only** mockups.
+- **1C-0 review:** the mockups get their own draft PR, reviewed by Mike and Edward.
+- **1C-1 code waits** until the first real-iPhone **GPS and narration** results have been reviewed, and any blocking 1B fixes are merged. This is Edward's instruction, and matches Mike's answer 4.
+- **Excluded:** no new media, purchases, providers or AI, and no change to location privacy.
+- **Sources:** issue #13 (part B), ROADMAP.md phase 1, PLAN.md §5 "1C — Passenger story view", and Mike's review on #45.
 
 ## Why 1C next
 
-- **Roadmap order:** 1A (nationwide home, #43) and the 1B live map pilot (#41, with field-test prep #42) are merged. Phase 1 continues with 1C, then 1D.
-- **Edward's priority:** issue #13 names the live map **and** an immersive passenger experience as the priority after stabilization. 1B delivered the map half; 1C is the story half.
-- **Builds on the merged pilot:** 1C stays on the same Highway 395 tour and the same journey session, so it adds no new location, network or provider behaviour.
+- **Roadmap order:** 1A (#43) and the 1B pilot (#41, with field-test prep #42) are merged. Phase 1 continues with 1C, then 1D.
+- **Edward's priority:** issue #13 names the live map **and** an immersive passenger experience. 1B delivered the map; 1C is the story half.
+- **Small and contained:** 1C stays on the same Highway 395 tour and journey session. It adds no location, network or provider behaviour.
 
 ## What exists today (Highway 395 tour, 14 stops)
 
-Audited at `78387f6`:
+Audited at `78387f6`.
 
-- **Narration:** the device voice reads each story sentence by sentence (`speakSeq` in `app.js`), and the app always knows which sentence is playing (`at()`).
-  - The 395 stories have no recorded narration. Only the statewide California tour has recordings.
+### Narration (corrected after Mike's review)
+
+The first draft said the 395 stories had no recorded narration. **That was wrong.**
+
+- **Recordings exist for all 14 stories**, full and short versions, as `dist/voice/v2-<n>-full.js` and `v2-<n>-short.js` (28 files, about 5 MB, in the offline pack).
+- **Which path plays:**
+  - **Device voice:** used when the Voice setting names a device voice, or on a desktop or Android browser with "Automatic". It reads sentence by sentence (`speakSeq`). If a device voice never starts within 3.2 s, the app falls back to the recording.
+  - **Recording:** on an **iPhone or iPad with "Automatic"** (the default), `playStory()` plays the recording, not the device voice. It also plays the recording when no device voice is available.
+- **Consequence for 1C:** Edward's default iPhone narration has **no per-sentence start events**, only the audio element's playback position. See question A below.
+- **How the device voice splits text** (`app.js`):
+  - `sentenceParts()` splits on sentence ends and **joins short sentences** (under 40 characters) with the next one.
+  - `at()` moves to the next part before the gap, so it doesn't prove that the next utterance has started.
+
+### Story data, photos and the screen today
+
 - **Story data per stop** (`stories.js`):
-  - a title and place;
+  - title and place;
   - a one-sentence summary (`short`);
-  - the narration (5–8 sentences, about 70–140 words, roughly 30–60 seconds);
+  - the narration (5–8 sentences, about 70–140 words);
   - two questions and answers;
   - one or two source links;
   - a year on only 5 stops.
-- **Photos** (`photos.js`): 68 shipped image files, unevenly spread across stops.
+- **Photos** (`photos.js`): 68 local image files, unevenly spread.
 
   | Photos | Stops |
   |---|---|
-  | 22 | Los Angeles (aqueduct, mostly Library of Congress HABS/HAER); Bishop (mostly Library of Congress, Carol Highsmith 2012) |
-  | 3–4 | Owens Lake; Mojave Desert; Cerro Gordo; Lone Pine |
+  | 22 | Los Angeles; Bishop |
+  | 3–4 | Owens Lake; Mojave; Cerro Gordo; Lone Pine |
   | 2 | Red Rock Canyon; Fossil Falls; Laws |
   | 1 | Agua Dulce; Indian Wells; Manzanar (both stops); Big Pine |
 
-  - Every photo has a free-text credit line. The credits name public domain, CC0, CC BY and CC BY-SA, plus Library of Congress items whose rights statement still needs confirming item by item.
-  - There's **no structured licence field**. Dates appear for only one stop's photos, and there are **no verified historic/current pairs**.
+  - Credits are **free text**. They name public domain, CC0, CC BY and CC BY-SA, plus Library of Congress items without a confirmed rights statement.
+  - **No photo is verified as cleared** to the standard below.
+  - There are no verified historic/current pairs.
 - **Passenger screen today:**
-  - The journey map sits at the top, with the chapter text below it.
-  - A slideshow changes every 6.5 s **whatever the narration is saying**, with a caption, credit and pause/previous/next.
+  - The 1B map sits on top, with the chapter text below it.
+  - A slideshow changes every 6.5 s whatever the narration says, with a caption, credit and pause/previous/next.
   - With Reduce Motion, the slideshow starts paused.
-  - Driver and Cycling see no media at all (`safe()`).
-- **Gaps against #13 B:**
-  - There's no Map/Story choice.
-  - Pictures aren't tied to the narration.
-  - The default view is a wall of text.
-  - Half the stops have one or two photos.
-  - Credits aren't checked against a rights record.
+  - Driver and Cycling see no media.
 
-## Proposed pilot (1C-1): Highway 395, Passenger role only
+## Decisions from Mike's review (binding for 1C-0 and 1C-1)
 
-1. **Map ↔ Story switch (passenger only).**
-   - These are two views of **one** session.
-   - Switching never restarts or duplicates narration, the GPS watch, the story cursor or the picture position.
-   - Story view keeps a compact map strip: live or simulated chip, next story and straight-line distance.
-   - "Map" returns to the full 1B map. Its Recenter, follow and pan behaviour are unchanged.
+### 1. Reduce Motion and Hide pictures
+
+- **Reduce Motion on** (read live, including changes during a session): pictures are **still**, and browsing is manual.
+  - The passenger may explicitly turn on **Follow narration**. Pictures then change instantly, with no transition, zoom, parallax or animation.
+- **Normal mode:** pictures follow the cues with a restrained transition.
+  - Manual browsing holds the picture until the next chapter, or until the passenger taps **Resume following**.
+  - Pausing holds the picture.
+- **Screen readers:** focus never jumps, and cues aren't announced over the narration.
+- **Hide pictures:** saved on the device. It hides pictures, credits and gallery controls in **both** Map and Story views, **including the existing gallery**. Nothing overrides it.
+
+### 2. Rights: a limited G8 decision with an eligible-media allowlist
+
+- **What doesn't count as clearance:** "already shipped" or a free-text Library of Congress credit. A structured record is necessary but not sufficient.
+- **The allowlist:** 1C uses only an **owner-approved eligible-media allowlist**. Each entry records:
+  - exact item ID and path;
+  - canonical source/item URL;
+  - creator;
+  - licence or rights statement, with its URL;
+  - required attribution and changes (for example "resized");
+  - date **only if the source states one**;
+  - verification date and status;
+  - allowed use.
+- **Edward approves the evidenced subset** before it is reused in the pilot. This is a scoped G8 decision, not blanket G8 clearance.
+- **Anything not on the list stays out:** unknown or restricted items are excluded from every 1C display, cue and fallback. If no item is cleared for a stop, it shows a respectful "Picture not cleared for this view" state.
+- **Mockups (1C-0)** use only previously verified local media or **neutral placeholders**. No new downloads.
+- **The existing gallery** isn't expanded. Its old inclusion isn't treated as approval. Any doubts about it go to a separate rights audit under #12 / 2A, not part of 1C.
+- **Not in 1C:** new media, comparison pairs, paid services, commitments to institutions, and audio-licence decisions.
+
+### 3. Picture cues tied to real speech
+
+- **Scope:** a small, truthful, reviewed set of cues covering all 14 chapters. Not one new picture per sentence: one relevant picture may hold across many parts.
+- **What a cue holds:**
+  - the stable story ID;
+  - the narration version (a hash of the exact text, plus full or short);
+  - the **spoken part number** as produced by the player's own splitter (`sentenceParts`);
+  - a short text anchor from that part;
+  - a picture ID from the allowlist.
+- **When pictures change:**
+  - **Device voice:** on a read-only, token-guarded **actual utterance start** event for each part.
+  - **Never** on a wall-clock interval, browser word-boundary offsets, or a guess from elapsed progress.
+- **Fallbacks** hold one eligible, relevant still or a manual-only panel:
+  - one-picture stops;
+  - uncued, unverified or short-summary chapters;
+  - no audio;
+  - recordings, unless question A decides otherwise.
+
+  The screen never implies that an evenly spread slideshow is synchronized or historically matched.
+- **Validation:** tests check each cue against exactly the player's splitter for both full and short text. They also check the caption against the cue, that the picture belongs to the right stop, and that the picture is on the allowlist.
+  - The narration hash means an edit to a story can't silently shift its cues: a changed story drops its cues until they're re-reviewed.
+
+### 4. Order and the iPhone field test
+
+- **After Edward approves the scope,** the 1C-0 mockups may proceed **in parallel** with the 1B iPhone checklist.
+- **1C-1 code waits** until the first real-iPhone GPS **and narration** evidence is reviewed and any blocking 1B fixes are merged.
+- **Narration checks** (added to `docs/FIELD-TEST-395.md`):
+  - which path plays (with "Automatic" on iPhone, expect the recording);
+  - whether a chosen device voice also works;
+  - play, pause and resume;
+  - failures and offline behaviour, with an honest "audio unavailable" state.
+- **If audio fails:** fix that separately in 1B first. Media holds, and no timing is invented.
+- **How to test:** only while safely parked or as a passenger. No public notes with GPS data or location-revealing screenshots.
+
+### 5. File boundaries
+
+- **New files:**
+  - `dist/story.js`;
+  - local cue and allowlist data;
+  - small scoped hooks in `media.js` and `journey.js`;
+  - `index.html`, CSS, tests, docs and the pack manifest.
+- **`app.js`:** at most a tiny **read-only player observer** (token, chapter, depth, playing/paused/complete, part started). No rewrite of voice selection, speech ownership, the GPS watch, the queue, routing, the home page or privacy behaviour.
+- **Who sees it:** only the **Passenger** role in an **active full Highway 395 session**, not just "not Driver/Cycling". It doesn't appear in Walking, single chapters or other tours. Statewide California and every other role are unchanged, and the Driver/Cycling safety tests stay green.
+- **Trivia:** if `quiz.js` needs a small pilot-only hook for after-completion trivia, it's named before coding. No unrelated refactoring.
+- **Excluded:** paid APIs, packages, new providers, live microphone and outside tile requests.
+
+## Revised pilot (1C-1): Highway 395, Passenger role only
+
+1. **Map first.** Start tour opens the map, as today.
+   - **What the toggle is:** Map ↔ Story is a toggle within the same session. It isn't `go('tour')`, `setChapter`, `renderStory`, a new watch, a new map, a new player or a new permission prompt.
+   - **Compact map in Story view:** Story view keeps a compact view of the **actual moving 1B map**, with:
+     - the honest live, simulated, denied, stale, weak or off-corridor status;
+     - the next-story line;
+     - straight-line/approximate labels.
+
+     It is never a static strip that could contradict the map.
+   - **Compact layout:** it may turn off map interaction. Expanding restores the passenger's earlier pan, follow and Recenter state.
+   - **Resizing:** the map resizes without resetting the camera or duplicating markers.
+   - **GPS:** keeps updating while Story view shows, even while narration or pictures are paused.
+   - **Controls:** End and play stay visible, along with the current chapter. No horizontal overflow, no focus trap, and no second copy of the player or gallery.
 2. **A chapter instead of a text wall.**
-   - The chapter opens with the stop's existing one-sentence summary as a short title card (the hook), then a large picture with its caption.
-   - Below the picture: the credit, a licence badge and a source link.
-   - The full narration text is a **collapsed transcript** that's keyboard accessible.
-   - Trivia stays optional and comes after the narration, using the existing questions.
-   - There's no "Ask the Guide" button until 3C.
-3. **Pictures that follow the narration.**
-   - Each stop gets an authored cue list: sentence number → picture, using **only pictures already shipped**. It lives in a new local data file, for example `dist/chapters395.js`.
-   - Pictures change at sentence boundaries. Pausing the narration pauses the pictures.
-   - Previous/next switches to manual browsing until the next chapter.
-   - **No cue list:** a stop without one spreads its pictures evenly across the sentences. That fallback is visible in the test data.
-   - **One-picture stops** hold that picture with a place card (place, year if known, map position). There is no filler.
-4. **Respecting preferences.**
-   - **Reduce Motion:** no slide or zoom animations. See question 1 for cue changes.
-   - **"Hide pictures":** a passenger option for listening only, saved on the device. Story view then shows the title card and transcript only.
-5. **Missing and offline pictures.**
-   - A picture that can't load (for example, not in the offline pack) shows a labelled "Picture not available" panel with no credit.
-   - Another place's picture is never substituted.
-   - With Online mode off there are no outside requests (every picture is local).
-6. **Rights record for shipped media.**
-   - A machine-readable record for the 68 shipped items: licence, creator, source, changes ("resized") and date only if the source states one.
-   - CC BY and CC BY-SA credits are shown as their licences require.
-   - An item without a clear licence is left out of Story view (the existing gallery is unchanged).
-   - No new media is added in this pilot. New media waits for #12 and gate G8.
-7. **Historic/current comparisons.**
-   - Only where a verified same-place pair with source dates exists.
-   - The audit found none in the shipped media, so the pilot shows **none**, and there's no empty slot or "coming soon".
-   - Candidate pairs are listed for the #12 source pilot.
-8. **Sensitive sites.**
-   - Manzanar's two stops (World War II incarceration) keep a plain, respectful treatment.
-   - Trivia there stays optional and unscored, with no celebratory effects.
-9. **Driver and Cycling unchanged:** no Story view, no pictures, no text, and the same compact 1B screen.
+   - A short text hook (the existing summary), then a large genuine captioned picture from the allowlist.
+   - Below the picture: the source, credit and licence link.
+   - The transcript is collapsed and accessible.
+   - Trivia is optional and comes **only after the chapter is complete**: no compulsory pause, no competing quiz audio. A waiting GPS story wins, or can be resumed.
+   - Clear states: ready, waiting, playing, paused, completed, unavailable. There's no fake elapsed-time progress.
+   - A new chapter resets any manual picture choice; switching views doesn't.
+3. **Pictures follow real speech** (decision 3), with the fallbacks above.
+4. **Reduce Motion and Hide pictures** (decision 1).
+5. **Missing or uncleared pictures:** a labelled panel. Another place's picture is never substituted, and no outside requests are made.
+6. **Manzanar (both stops):** neutral, accurate wording and photo context. No celebratory effects, no scored or gamified questions, and no misleading illustrative substitute.
+7. **Driver and Cycling unchanged:** no Story view, pictures, text or trivia.
 
 ### Not in this pilot
 
 - New photos, archival audio or video (these need #12 and G8).
+- Comparison pairs.
 - Natural voices (3A, G3).
 - Ask the Guide (3C, G4).
-- Other tours: statewide California, road trips, trains and trails come later, each as its own increment.
-- A map background (G1), routing (G2) and Passport (1D).
+- Other tours, a map background (G1), routing (G2), Passport (1D), 1C-2.
+- PR #40 stays a draft, and #44 stays backlog.
 
-## Increments
+## Steps
 
-| Step | What | Who approves |
-|---|---|---|
-| **1C-0 · design** (after this proposal is agreed) | Design-only mockups in a new draft design PR (like #40, never merged), built from local assets with a simulated location (see the list below) | Mike reviews; Edward approves the design and scope |
-| **1C-1 · pilot** | The pilot above, as one PR with tests, screenshots, a rights record and docs | Mike reviews; Edward authorizes the merge |
-| **1C-2 · later** | New rights-reviewed media from #12, verified comparisons, then other tours | Separate proposals; G8 first |
+| Step | What | Who approves | When |
+|---|---|---|---|
+| **1C-0 · design** | Design-only mockups in a new draft PR (never merged), from local assets and neutral placeholders, with a simulated location and no remote content (frames below) | Mike reviews; Edward approves the design, after looking at it on his iPhone as a passenger | After Edward approves this scope; can run alongside the iPhone field test |
+| **1C-1 · pilot** | The pilot above: one PR with tests, screenshots, the allowlist record and docs | Mike reviews; Edward authorizes the merge | After the iPhone GPS and narration results are reviewed and any blocking 1B fixes are merged |
+| **1C-2 · later** | Newly reviewed media from #12, verified comparisons, then other tours | Separate proposals; G8 first | Not scheduled |
 
-The 1C-0 mockups would show:
-- Story view during narration;
-- Map view with a "Story" button;
-- paused manual browsing;
+**1C-0 frames:**
+- Map view with the Story toggle;
+- Story view during narration, with the compact moving map strip;
+- the same while paused;
+- manual browsing with "Resume following";
 - the transcript open;
+- after-completion trivia;
 - a one-picture stop;
-- a missing or offline picture;
-- Reduce Motion;
-- Hide pictures;
-- a simulated drive label;
-- trivia after the narration.
+- an uncleared or missing picture;
+- Reduce Motion with Follow narration off and on;
+- Hide pictures, in both views;
+- audio unavailable;
+- simulated drive and stale/weak GPS labels;
+- a Manzanar chapter.
 
-Each at 320/375/390 px portrait, 844 px landscape and 768 px.
+Each frame at 320/375/390 px portrait, 844×390 landscape and 768 px, with legible credits and visible focus states.
 
-## Acceptance criteria for 1C-1
+## Acceptance criteria and tests for 1C-1
 
-These map to PLAN.md 1C.
+These follow PLAN.md 1C, plus Mike's refinements.
 
-- **Switching views:** Map ↔ Story mid-sentence, repeated, keeps:
-  - one narration (no second utterance, no restart);
-  - the same story and sentence;
-  - the same picture;
-  - the same GPS watch and session.
-
-  It also survives pause, previous/next story, end tour and a role that's already fixed.
-- **Pictures follow the narration:** the picture changes at the cued sentence, holds while paused, and stops being automatic after manual browsing. A one-picture stop and an uncued stop behave as described above.
-- **Transcript and trivia:**
-  - The transcript is collapsed by default, opens with the keyboard and announces its state.
-  - Trivia appears only after the narration and never interrupts it.
-- **Safety:** Driver and Cycling never reach Story view or see pictures, text or trivia. The existing safety tests stay green.
-- **Accessibility:**
-  - 44 px targets;
-  - visible focus;
-  - pictures with alt text taken from captions;
-  - Reduce Motion;
-  - no horizontal overflow at 320, 375, 390, 768 or 844 px landscape.
-- **Offline and privacy:**
-  - With Online mode off, no outside requests.
-  - The offline pack includes the new files, and a missing picture shows the labelled panel.
-  - No position stored or sent.
-  - Legacy links and 1A/1B behaviour unchanged.
-- **Rights:** every picture shown in Story view has a rights record with a licence. A test fails if one is missing, or if a CC BY or CC BY-SA picture lacks its creator or licence on screen.
+- **Same session throughout:** the tests check internal identity, not just visible text. They assert the same session, GPS watch, utterance or recording, story and part cursor, and map instance across:
+  - rapid Map ↔ Story toggles, mid-utterance and in the gaps;
+  - pause, resume and replay;
+  - errors;
+  - End and restart.
+- **Cues:**
+  - each cue is checked against the player's splitter for full and short text;
+  - the narration hash is checked;
+  - a deliberately mismatched cue is caught;
+  - device-voice changes happen only on actual part starts.
+- **Rights:** every picture displayed is on the allowlist. An ineligible or missing-rights item is never shown, cued or used as a fallback.
+- **Fallbacks:** no audio or a failed start, one picture, uncued, short narration and recordings all behave as above.
+- **Map and GPS:**
+  - a waiting GPS next story;
+  - off-corridor, lost, weak and stale status shown honestly in the strip;
+  - manual map pan and follow restored on expand;
+  - GPS updates while Story view shows.
+- **Preferences:** Reduce Motion changed mid-session; Hide pictures in both views and in the old gallery.
+- **Safety and scope:** Driver and Cycling never see Story view or media. Walking, single chapters and statewide California are unchanged.
+- **Layout:** 320/375/390 portrait, 844×390 landscape and 768. 44 px targets, focus visible, no overflow or focus trap.
+- **Unchanged behaviour:** Online mode off sends no outside requests; offline pack, legacy links and privacy stay as they are; no position stored or sent.
 - **Evidence:**
-  - New tests fail on `78387f6`.
-  - Mutation checks are reported.
-  - Screenshots are attached.
-  - A real-phone check as a passenger, never by the driver.
+  - new tests fail on `78387f6`;
+  - mutation checks are reported;
+  - screenshots;
+  - a real-iPhone passenger check before a supported release.
 
-## Planned tests
+## Question for Mike (raised by the narration correction)
 
-- Deterministic tests using the existing simulated drive and speech stub, driven sentence by sentence:
-  - the cue table → picture;
-  - view switches counted against utterances and watch calls;
-  - pause and manual browsing;
-  - Reduce Motion and Hide pictures;
-  - the transcript with the keyboard;
-  - one-picture and uncued stops;
-  - an image that fails to load;
-  - Online mode off;
-  - a pack-manifest check;
-  - roles;
-  - widths and landscape.
-- A data test: every cue points at a shipped picture of **that** stop, and every shown picture has a rights record.
+**A. Recorded narration (the iPhone default).** Recordings have no per-part start event. Options:
 
-## Questions for Mike
+- **A1 (safe default):** for recordings, Story view holds one eligible still per chapter, or manual browsing, and says pictures follow the narration only with a device voice. Nothing is timed.
+- **A2:** each recording gets reviewed **time anchors measured from the actual audio file**: sentence gaps found in the file, checked by listening, and pinned to the file's hash. Pictures change when the audio element's **actual playback position** reaches an anchor, and hold while paused.
+  - This uses observed playback, not a guess from elapsed progress. It would need its own validation tests, and a re-review whenever a recording changes.
 
-1. **Reduce Motion:** keep today's behaviour (pictures start still and change only by hand), or change them at cues instantly with no animation?
-2. **Rights:** is a recorded rights manifest for the **already-shipped** media enough for this pilot, or should Edward clear G8 before they're reused in the new layout?
-3. **Cues:** hand-author cues for all 14 stops (proposed; 99 sentences in total), or ship the even-spread fallback first?
-4. **Field test:** start the 1C-0 mockups now, and hold 1C-1 code until the first Highway 395 iPhone notes, or run both in parallel? Either way, field-test fixes to 1B go first.
-5. **File boundaries:**
-   - Story view in a new `dist/story.js`, with a small hook in `journey.js` (a compact map strip) and `media.js` (the cue-driven slideshow).
-   - No changes to `route.js`, `home.js` or the location code.
+**I recommend A1 for 1C-1 and A2 as a later, separately reviewed step.** The 1C-0 mockups would show the A1 behaviour for recordings.

@@ -24,7 +24,7 @@ The vision is the destination, not permission to build everything now. Each phas
   | **1B Live journey map pilot** (#13 A) | Merged (#41, `8e47567`). Highway 395 only, no map background, no outside requests. |
   | **1B field-test preparation** | Merged (#42, `ad40f34`). Includes the iPhone checklist `docs/FIELD-TEST-395.md`. The **real iPhone test is still pending**: done by a passenger or while safely parked. |
   | **1A Nationwide home and navigation** | Merged (#43, `78387f6`). Explore / My journeys / Passport, a state list for all 56 states and territories, and a From/To planner that never guesses between same-named places. |
-  | **1C Passenger story view** | **Proposed for Mike's review:** `docs/proposals/1C-PASSENGER-STORY-VIEW.md`. Not authorized for implementation. |
+  | **1C Passenger story view** | **Direction conditionally approved by Mike (#45); waiting for Edward's scope decision.** `docs/proposals/1C-PASSENGER-STORY-VIEW.md`. Design-only mockups (1C-0) only after Edward approves. Code (1C-1) waits for the first iPhone GPS and narration results. |
   | **1D Passport v1** | Not started. |
 
 - **Backlog, not started:** #44, 1A planner hardening (Mike's non-blocking notes on #43).
@@ -45,7 +45,12 @@ Order follows Edward's stated priorities, then dependencies. Phases are a delive
 | **6. Growth** | **6A Children's mode** and **6B school field trips and museum tours.** **6C Themed trips and travel suggestions** (historic highways, parks, railroads, historic hotels). **6D Membership and purchases.** **6E Creator marketplace:** verified creators, moderation, reviews, revenue sharing. **6F Educator and institutional dashboards** | 7, 8, 9, 12 | Local education/themed pilots may precede accounts; account-bearing/institutional/payment features need G5, G8 where rights apply, G9 for commerce, moderation/verification and child/student privacy review |
 | **7. International and aviation** | Languages and other countries' data adapters, then in-flight narration over landmarks (PLAN Future) | 13 | US launch. Partnerships |
 
-**Next step (20 Dec 2026):** Mike reviews the 1C proposal. If he and Edward agree the scope, Steve makes design-only 1C mockups in a draft PR, and Edward approves the design before any 1C code. The Highway 395 iPhone field test runs whenever Edward can, as a passenger or while safely parked; any 1B fixes it finds go first.
+**Next step (20 Dec 2026):**
+- **Mike:** conditionally approved the 1C direction on #45. The proposal now records his decisions.
+- **Edward decides:** the 1C scope and whether to authorize **1C-0 design-only** mockups. The mockups would come in their own draft PR, using only verified local media or neutral placeholders.
+- **Field test:** the Highway 395 iPhone test (GPS **and narration**, `docs/FIELD-TEST-395.md`) runs whenever Edward can, as a passenger or while safely parked.
+- **1C-1 code** starts only after those results are reviewed and any blocking 1B fixes are merged.
+- **Rights:** pictures in 1C come only from an owner-approved eligible-media allowlist. This is a scoped G8 decision.
 
 **Original next step (19 Dec 2026, done):** mockups for **1A (nationwide home)** and **1B (live journey map)** together, for Edward to review on his iPhone. Then build 1B first (Edward's stated priority) as a small pilot on one California drive. **1D Passport v1** can run alongside only after agreeing the 1A navigation/storage contract and nonoverlapping files. 1A implementation follows the first 1B increment; 1C follows the shared session/map contract. Early no-spend native feasibility/real-device validation runs alongside 1B; if background reliability is critical, present an earlier G6 decision to Edward. Mike can prepare #12 source schema/rights research and #18 voice contract using offline fixtures independently; no production import or spend. Mockups are design-only and do not authorize implementation.
 
