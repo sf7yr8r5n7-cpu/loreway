@@ -57,11 +57,14 @@ A live journey map for **one route only: the Highway 395 tour** (`?tour=395`, Lo
 | Off the corridor | "Outside the planned corridor · GPS ±N m" / "● Live GPS · off route" | A fresh fix more than 8 miles from the corridor. Marker at the real position (never snapped). No next story, highlight or distance: "Next story unavailable until you're back on the planned corridor." No reroute or ETA. |
 | Location off (denied) | "Location off" / "Location off" | Marker and next-stop highlight removed; stays this way after ▶ or ▶|. No auto-play and no repeated prompt. Passenger gets "Play in order instead", which switches the same tour to a labelled simulated drive with no watch. |
 | No location support | Setup message | Back to setup with "Play in order" selected; never shown as live. |
+| After an off-corridor fix, GPS goes weak, lost or stale | (as above) | "Next story unknown: the last known position is outside the planned corridor." Never "No more stories". |
 | Simulated drive | "Simulated drive · not your location" / "Simulated · no GPS" | In both roles throughout. A SIM marker sits on the current stop and follows ◀/▶ and auto-advance. No location call at all. |
 
 - **Next story:**
   - The first stop ahead on the planned route (tour order, northbound) that hasn't been played or queued in this session. The position is projected onto the corridor only for this ordering; the marker isn't moved.
   - Its distance is **straight-line** ("4.8 mi straight-line").
+  - "No more stories ahead on this route" appears only with a live fix past the last stop; with weak, lost or stale GPS it says the next story is unknown.
+  - The direction is shown before starting (setup note) and on every journey screen, including Driver: "Northbound: Los Angeles → Bishop".
   - The solid line is the **planned route between consecutive stories reached on this trip** (played or queued). It isn't a recorded track. Joining mid-route marks nothing before the first story reached. The legend says so, says "Next story" counts northbound, and says stop 14 (Laws) is optional; Laws is also labelled optional on its pin and in the next-story line.
 - **Thresholds:** 8 mi off-corridor, 45 s maximum age (by measurement time), 2 m/s heading. They are constants at the top of `journey.js`. They are pilot values to confirm in field tests, not final.
 
@@ -98,6 +101,10 @@ A live journey map for **one route only: the Highway 395 tour** (`?tour=395`, Lo
 - All 15 fail against `main`.
 - The 6 review tests fail against `921c969`. There, a 75 s-old fix showed as live and queued stories 10 and 11; a malformed fix crashed the map; and the driver controls were below the screen.
 - Ten deliberate breakages were each caught by their test (5 in each round).
+
+## Field testing
+
+`docs/FIELD-TEST-395.md` is the iPhone checklist. It covers GPS accuracy, signal loss and recovery, narration, route progress, orientation, battery, background behaviour, and keeping simulated and real journeys apart. Every check is done parked or as a passenger.
 
 ## Limits (what this pilot does not prove)
 

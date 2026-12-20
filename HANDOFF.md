@@ -137,3 +137,7 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - Hero numbers come from the catalog.
 - 5 "M02 · 1A home" tests; the main-screens test now uses the new header. Cache `loreway-pack-41`; `home.js` added to the pack.
 - Docs: `docs/NATIONAL-HOME.md`.
+- Field-test prep (branch m02-1b-field-prep, after #41 merged as 8e47567):
+  - Mike's nonblocking follow-ups: weak, lost or stale GPS after an off-corridor fix (or past the last stop) now says the next story is unknown, never "No more stories". "No more stories" needs a live fix.
+  - "Northbound: Los Angeles → Bishop" shows on every journey screen, including Driver, and in the setup note.
+  - `docs/FIELD-TEST-395.md` is the iPhone checklist. Cache `loreway-pack-40`. 1 new test (fails on 8e47567).
