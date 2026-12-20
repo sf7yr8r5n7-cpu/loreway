@@ -137,3 +137,35 @@ body.rtDriver .rtMode{font-size:16px}
 #register>summary,.panel.details>summary,details.note>summary{padding:12px 0}
 /* the photo strip stays an easy target even when only its caption shows (photo not loaded offline) */
 .usPic[role=button]{min-height:44px}
+
+/* Journey map pilot (M02 · 1B): Highway 395 tour, no map background */
+.jmap{margin:0 0 16px;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:#fff}.jmap[hidden]{display:none!important}
+.jmTop{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.jmChip{display:inline-flex;align-items:center;min-height:34px;padding:0 13px;border-radius:999px;font-weight:700;font-size:14px;background:#eef3f4;color:#153344}
+.jmChip[data-tone=live]{background:#e3f4e8;color:#1d6b37}.jmChip[data-tone=sim]{background:#153344;color:#fff}.jmChip[data-tone=warn]{background:#fbefe2;color:#6b3d0c}.jmChip[data-tone=off]{background:#f7e4e1;color:#8a2416}
+.jmSr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.jmWrap{position:relative}.jmMap,.jmMap.leaflet-container{height:240px;background:#f4f7f8;isolation:isolate}body.safety .jmMap{height:280px}
+.jmRecenter{position:absolute;right:10px;bottom:10px;z-index:900;min-height:48px;padding:0 18px;border:0;border-radius:999px;background:#126d80;color:#fff;font-weight:700;font-size:16px;box-shadow:0 4px 14px #126d8055}.jmRecenter[hidden]{display:none}
+.jmLabels{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0;padding:8px 12px 0;font-size:12.5px;color:#516975}
+.jmNext{margin:0;padding:6px 12px 12px;font-size:15px;line-height:1.4;color:#153344}body.safety .jmNext{font-size:18px;font-weight:700}
+.jmInOrder{margin:0 12px 12px;min-height:46px}
+.jmPin{background:#126d80;color:#fff;text-align:center;border:2px solid #fff;border-radius:50%;font:800 12px/22px system-ui,sans-serif;box-shadow:0 1px 4px #0003}
+.jmPin.done{background:#9fbcc3}.jmPin.spur{background:#8a9aa3}.jmPin.next{background:#e0613b;transform-origin:center;box-shadow:0 0 0 5px #e0613b40}
+.jmLabel{font:700 12px system-ui,sans-serif;color:#153344;border:0;box-shadow:0 1px 6px #0002}
+.jmMe{position:relative}.jmMe .jmDot{position:absolute;left:7px;top:7px;width:16px;height:16px;border-radius:50%;background:#1f6fd1;border:3px solid #fff;box-shadow:0 1px 6px #0004;box-sizing:border-box;font:800 6px/10px system-ui,sans-serif;color:#fff;text-align:center;font-style:normal}
+.jmMe.sim .jmDot{left:3px;top:3px;width:24px;height:24px;background:#153344;font-size:7px;line-height:18px}.jmMe.ghost .jmDot{background:#8a9aa3}
+.jmMe .jmCone{position:absolute;left:5px;top:-10px;width:20px;height:25px;transform-origin:50% 100%;background:linear-gradient(#1f6fd110,#1f6fd1aa);clip-path:polygon(50% 100%,0 0,100% 0)}
+.jmLegend{margin:0;padding:4px 12px 0;font-size:12px;line-height:1.4;color:#6a7d86}
+/* Driver and Cycling on the Highway 395 journey map: compact, audio first. End stays at the top and the player controls
+   stay in a bar at the bottom, so nothing essential needs scrolling on any phone size. No new controls. */
+body.jmDrive header,body.jmDrive footer{display:none}
+body.jmDrive main{padding:0 12px calc(112px + env(safe-area-inset-bottom))}
+body.jmDrive #tour .tourtop{position:sticky;top:0;z-index:1001;background:var(--paper);padding:max(6px,env(safe-area-inset-top)) 0 6px}
+body.jmDrive #endTour{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:15px}
+body.jmDrive .cover,body.jmDrive #gpsStatus,body.jmDrive .jmLegend,body.jmDrive #sessionMode{display:none!important} /* the map chip is the one status line */
+body.jmDrive .jmap{margin-bottom:10px}
+body.jmDrive .jmMap,body.jmDrive .jmMap.leaflet-container{height:clamp(130px,30vh,280px)}
+body.jmDrive .player{margin-top:0;padding:14px 16px 12px}
+body.jmDrive #tour .controls{position:fixed;left:0;right:0;bottom:0;z-index:1001;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 18px #0000000f;gap:30px}
+body.jmDrive #tour .controls .control{min-width:56px;min-height:56px}
+body.jmDrive #tour .controls .play{width:72px;height:72px}

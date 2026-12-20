@@ -20,6 +20,7 @@ This page explains how Loreway's four players handle location and sound, and wha
    - keeps watching after a timeout or a lost signal, with "Searching for GPS signal…";
    - stops for good when permission is denied, and tells the person to allow location in the browser's settings. The other ways to listen stay available: "Play in order", ▶ or Listen;
    - ignores any callback that arrives after `stop()`, including a fix that was already queued.
+   - ignores malformed fixes (non-finite or out-of-range coordinates, missing or negative accuracy) with "Waiting for a valid location…", and passes each accepted fix's measurement time to the player. With `strict` (the Highway 395 journey map), a fix also needs a real timestamp that isn't in the future, and the tour uses a 45 s maximum age.
 3. **Sessions end cleanly.** Ending a session (End, Stop GPS, or leaving the screen) stops the location watch, cancels speech and recordings, and clears the timers that move to the next story. Each player also tags its callbacks with a session number (`tripEpoch`, `rtEpoch`, `walkEpoch`), so nothing from an ended session can start sound or change the screen.
 4. **GPS starts each story once.** A stop the GPS has already started isn't restarted by later fixes, even if its voice failed. ▶ always replays it.
 5. **Pause wins.** While someone has paused, new fixes don't start a story. ▶ continues from the sentence where it stopped. A simulated drive keeps moving to the next stop after a pause. Narration keeps its own playing/paused state (`speakSeq` `pause()`/`resume()`), so a tap in the short gap between two sentences pauses instead of restarting the chapter. This doesn't depend on the browser's `speaking` flag, which is false in those gaps.
@@ -28,6 +29,8 @@ This page explains how Loreway's four players handle location and sound, and wha
 8. **One-shot location requests can't overwrite newer choices.** A "Use my location" answer only counts for the request still in effect. Typing or choosing another start, swapping, opening a link, starting a trip, resetting or leaving the planner all invalidate it. Choosing a destination doesn't. A late answer, success or error, changes nothing, and the button is restored.
 9. **No location support:** Follow my drive says "GPS unavailable in this browser" (never "Live GPS"), and a "When I get close" trip falls back to a labelled simulated drive that keeps playing.
 10. **Privacy is unchanged from M01c.** Positions are compared on the device only. Nothing here stores or sends a position, and GPS starts only when the person taps a GPS option.
+
+11. **Journey map pilot (M02 · 1B, Highway 395 tour only).** The map shows the tour's single watch; it never starts its own and never plays anything. Its states (waiting, weak, stale, lost, off the corridor, location off, simulated) and role rules are in `docs/LIVE-MAP-PILOT.md`.
 
 ## What a web page can't do (background behavior)
 

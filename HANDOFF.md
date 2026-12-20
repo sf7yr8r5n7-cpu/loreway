@@ -105,3 +105,24 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
 - Owner feedback: the zoom from #11 is a little too slow. `lwMapFeel()` now uses `zoomDelta 0.75` (was 0.5), `wheelPxPerZoomLevel 110` (was 150) and `wheelDebounceTime 60` (was 80). Snap stays 0.25; animation, inertia, bounds and reduced motion are unchanged. All five maps share it.
 - Measured with a standard 100 px wheel notch: before 0.50 levels in and out, + button 0.50; after 0.75 in, −0.75 out, + button 0.75 on the US guide, travel modes and road trip maps, and 0.75 on the + button of the California road and trail maps. The flick, 44 px buttons, reduced motion and Online-off tests are unchanged and passing. Map tests now expect 0.6–1.0 per notch in both directions and a 0.75 button.
 - Integrated main after PR #16: kept #16's offline pack code; cache `loreway-pack-37` in `sw.js` and `field.js` (`LW_VER=37`); `pack.json` regenerated with `tools/make_pack.py` (`app.js` and `field.js` fingerprints changed).
+
+## M02 · 1B journey map pilot (issue #13, branch m02-1b-live-map-pilot)
+- Edward approved the 1A/1B direction on 20 Dec 2026, subject to Mike's review of PR #40. The conditions, role policy and state table are recorded on the design branch. PR #40 stays an unmerged draft.
+- Highway 395 tour only:
+  - The new `dist/journey.js` draws a local map with no background: a 0.1° grid, a straight-line corridor between the tour's stops (Laws as an optional spur), numbered stops and the filtered position.
+  - No network requests, no tiles, no stored positions.
+  - Hooks in `app.js`: `renderStory` → `lwJourney.chapter`; begin → `start` (gps/sim); the tour watch's fix/wait/lost/denied → the map; `endSession` → `stop`.
+  - `lwInOrderInstead()` lets a passenger switch to playing in order after location is refused; it's never offered to Driver or Cycling.
+- Roles:
+  - Driver and Cycling get a non-interactive, auto-following map.
+  - Passenger can pan and zoom (real input pauses following) and Recenter.
+- States: waiting, live (heading only at ≥ 2 m/s), weak, lost, stale (45 s, grey last-known), off-corridor (> 8 mi, never snapped), denied, simulated. Next story = first unreached stop ahead along the planned corridor, with straight-line distance.
+- Tests: `smoke.js --only "M02 · 1B"` runs 9 tests (all fail on main). Five mutation checks were each caught. `smoke.js` gained `--only`.
+- Cache `loreway-pack-38` (`LW_VER=38`); `journey.js` added to `pack.json`.
+- Docs: `docs/LIVE-MAP-PILOT.md`.
+- Mike's review of `921c969` (changes requested):
+  - **One GPS state:** `journey.js` renders the chip, the tour's status pill and the next-story line from one `render()`, and hides the old status line. `app.js` skips its own writes while `lwJourney.owns()`. Weak, lost and stale show a grey last-known marker with no ring, cone or distance. Off-corridor and denied have no next story or highlight. Re-checked on returning from the background.
+  - **Measurement-time freshness:** `lwWatch` passes `fix(c, measuredAt)` and rejects malformed coordinates and accuracy for every player. `strict` (395 only) also rejects missing or future timestamps; the 395 tour uses `maxAge` 45 s. The map uses measured time.
+  - **Driver/Cycling compact screen:** `body.jmDrive` hides the header, cover, pill and legend, pins End at the top and fixes the ▶ |◀ ▶| bar at the bottom with safe-area insets.
+  - **P2:** first-frame camera guarded by session generation; solid line only between consecutive reached stories; Laws labelled optional; legend with the northbound rule.
+  - 6 new tests (fail on `921c969`); 5 more mutation checks caught. Cache `loreway-pack-39`.
