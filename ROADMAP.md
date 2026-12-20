@@ -26,35 +26,35 @@ The vision is the destination, not permission to build everything now. Each phas
 
 ## Phases
 
-Order follows Edward's stated priorities, then dependencies: work that needs no paid services or accounts comes first.
+Order follows Edward's stated priorities, then dependencies. Phases are a delivery sequence, not a blanket dependency chain: 2C expansion continues incrementally, and 3A/3B/3C and 2D can use approved pilot content without waiting for all-state coverage. Local design, research and fixtures can run in parallel on nonoverlapping branches. Each larger milestone is a track, split into reviewable PR-sized increments.
 
 | Phase | Milestones (each its own PR) | Vision areas | Needs first |
 |---|---|---|---|
-| **1. Core journey experience** | **1A Nationwide home and navigation:** California is no longer the primary tab; explore by state or region; From/To trip planning from the home page; keep the photography and colour-coded travel modes. **1B Live journey map pilot** (#13 A): moving map with your position, direction, route and upcoming stories; separate driver and passenger screens. **1C Passenger story view** (#13 B): photos timed with narration, historic/current comparisons, timelines. **1D Passport v1:** a badge for each place, National Park stamps, visited vs listened, journey history; on the device, no accounts | 1, 2, 6 | Mockups approved by Edward (1A, 1B, 1C). Map tile source decision (gate G1) before 1B goes public |
-| **2. Trustworthy content at scale** | **2A Content validation report** (PLAN M04): sources, licences, coordinates, duplicates and thin entries for all 475 places. **2B Historical source pilot** (#12): Library of Congress and Smithsonian records through a manually started, reviewed GitHub job; citations and licence records. **2C Regional expansion:** state-by-state coverage with media licensing checks; nothing invented. **2D Trail search pilot** (#14): USGS/NPS trail data by region, route, mileage, elevation and closure links, with limits stated | 4, 5 | G7 (repository visibility) before proprietary content. G8 (licensing) for photos and video |
-| **3. Narration and the AI guide** | **3A Shared player and natural voices** (PLAN M03): voice comparison, owner picks. **3B Downloadable narration** for offline travel. **3C Conversational guide prototype:** interrupt, ask follow-ups, remembers the current journey, answers only from Loreway's sourced content, microphone and online use only with consent | 3, 11 | G3 (voice service and budget). G4 (AI service, budget, privacy). A secure server for keys (part of G5) |
+| **1. Core journey experience** | **1A Nationwide home and navigation:** California is no longer the primary tab; explore by state or region; From/To trip planning from the home page; keep the photography and colour-coded travel modes. **1B Live journey map pilot** (#13 A): moving map with your position, direction, route and upcoming stories; separate driver and passenger screens. **1C Passenger story view** (#13 B): photos timed with narration, historic/current comparisons, timelines. **1D Passport v1:** a badge for each place, National Park stamps, visited vs listened, journey history; on the device, no accounts | 1, 2, 6 | Mockups approved by Edward (1A, 1B, 1C). G1 before adding new external tile use or public-scale use; local fixture map needs no provider |
+| **2. Trustworthy content at scale** | **2A Content validation report** (PLAN M04): sources, licences, coordinates, duplicates and thin entries for all 475 places. **2B Historical source pilot** (#12): Library of Congress and Smithsonian records through a manually started, reviewed GitHub job; citations and licence records. **2C Regional expansion:** state-by-state coverage with media licensing checks; nothing invented. **2D Trail search pilot** (#14): USGS/NPS trail data by region, route, mileage, elevation and closure links, with limits stated | 4, 5 | G7 before nonpublic content; G8 source/rights review from first pilot acquisition/reuse, not only expansion |
+| **3. Narration and the AI guide** | **3A Shared player and natural voices** (PLAN M03): voice comparison, owner picks. **3B Downloadable narration** for offline travel. **3C Conversational guide prototype** (#18): interrupt, ask follow-ups, remembers the current journey, answers only from Loreway's sourced content, microphone and online use only with consent | 3, 11 | G3 for provider voices, G8 for reuse, G4 and early minimal G5 secure backend approval before live AI credentials or microphone/cloud session |
 | **4. Real-world travel modes** | **4A Trips between any two places, with alternative routes** where routing data allows (#7). **4B Train, walking, hiking, backpacking and cycling** trigger rules and field tests (PLAN M05). **4C Real-device tests:** battery, low signal, screen lock | 2, 5 | G2 (routing service) |
-| **5. Production and native apps** | **5A Security, privacy, accessibility and performance review; release checklist** (PLAN M06). **5B Backend and accounts decision:** sync, purchases and the future marketplace. **5C iPhone and Android apps:** background GPS and narration, offline maps, battery; then CarPlay / Android Auto. **5D Hosting portability:** can move off GitHub; verified backups outside Google | 10, 11 | G5 (backend and hosting). G6 (native approach). Launch approval |
-| **6. Growth** | **6A Children's mode** and **6B school field trips and museum tours.** **6C Themed trips and travel suggestions** (historic highways, parks, railroads, historic hotels). **6D Membership and purchases.** **6E Creator marketplace:** verified creators, moderation, reviews, revenue sharing. **6F Educator and institutional dashboards** | 7, 8, 9, 12 | Phase 5 accounts. G9 (payments and pricing). Moderation and verification policy |
+| **5. Production and native apps** | **5A Security, privacy, accessibility and performance review; release checklist** (PLAN M06). **5B Backend and accounts decision:** minimal secure backend decision is needed earlier for 3C; accounts/sync and purchases can wait. **5C iPhone and Android apps:** background GPS and narration, offline maps, battery; then CarPlay / Android Auto. **5D Hosting portability:** can move off GitHub; verified backups outside Google | 10, 11 | G5 (backend and hosting). G6 (native approach). Launch approval |
+| **6. Growth** | **6A Children's mode** and **6B school field trips and museum tours.** **6C Themed trips and travel suggestions** (historic highways, parks, railroads, historic hotels). **6D Membership and purchases.** **6E Creator marketplace:** verified creators, moderation, reviews, revenue sharing. **6F Educator and institutional dashboards** | 7, 8, 9, 12 | Local education/themed pilots may precede accounts; account-bearing/institutional/payment features need G5, G8 where rights apply, G9 for commerce, moderation/verification and child/student privacy review |
 | **7. International and aviation** | Languages and other countries' data adapters, then in-flight narration over landmarks (PLAN Future) | 13 | US launch. Partnerships |
 
-**Proposed next step:** mockups for **1A (nationwide home)** and **1B (live journey map)** together, for Edward to review on his iPhone. Then build 1B first (Edward's stated priority) as a small pilot on one California drive. **1D Passport v1** can run alongside, because it needs no outside services.
+**Proposed next step:** mockups for **1A (nationwide home)** and **1B (live journey map)** together, for Edward to review on his iPhone. Then build 1B first (Edward's stated priority) as a small pilot on one California drive. **1D Passport v1** can run alongside only after agreeing the 1A navigation/storage contract and nonoverlapping files. 1A implementation follows the first 1B increment; 1C follows the shared session/map contract. Early no-spend native feasibility/real-device validation runs alongside 1B; if background reliability is critical, present an earlier G6 decision to Edward. Mike can prepare #12 source schema/rights research and #18 voice contract using offline fixtures independently; no production import or spend. Mockups are design-only and do not authorize implementation.
 
 ## Decisions only Edward can make (gates)
 
 | Gate | Decision | Needed before | What Steve and Mike bring |
 |---|---|---|---|
-| G1 | Map tiles for a live map at public scale (OpenStreetMap's free tiles aren't for heavy app use) | 1B public release | Comparison of usage limits, cost at realistic use, offline rights, attribution |
+| G1 | Map tiles / geometry at pilot and public scale | Before any new external tile integration or public-scale use; offline fixture design may proceed | Comparison of permitted usage, realistic cost, offline rights, attribution and privacy; no unlicensed bulk caching |
 | G2 | Routing service for any-two-places and alternative routes | 4A | Options, cost, licence, offline limits |
-| G3 | Natural voice service and budget | 3A | Side-by-side samples, cost per hour of narration, offline caching rights |
-| G4 | AI guide service, budget and privacy approach | 3C | Prototype plan, cost estimate, data-handling summary |
-| G5 | Backend, hosting and accounts | 3C, 5, 6 | Architecture proposal, monthly cost, migration plan |
-| G6 | Native app approach (wrap the web app, or a full native build) | 5C | Pros and cons for background GPS, CarPlay, effort |
-| G7 | Repository visibility. It's public now, which keeps GitHub Pages free; making it private needs a paid GitHub plan for Pages, or another host | Proprietary content or business details | Options and costs |
-| G8 | Media licensing and institution partnerships | 2C | Rights summary per source; outreach list (owner-led) |
+| G3 | Natural voice service and budget | Before any new paid or external voice integration/generation; local voice audit may proceed | Side-by-side samples, cost per hour of narration, offline caching rights |
+| G4 | AI guide service, budget and privacy approach | Before live AI API calls, cloud microphone or spend in 3C; local mocked contract may proceed | Prototype plan, hard spending limits, cost estimate, data-handling and grounded-answer evaluation |
+| G5 | Backend, hosting and accounts | Minimal secure service before 3C live cloud credentials; separate account/sync/payment decision before account-bearing 5/6 | Architecture proposal, credential handling, idempotency/rate and cost limits, retention/deletion, migration plan |
+| G6 | Native app approach (wrap the web app, or a full native build) | Before 5C implementation; evaluate early during 1B field checks | Evidence-backed comparison of background GPS/audio, battery, platform permissions, CarPlay/Android Auto and effort |
+| G7 | Repository visibility and hosting separation (currently public) | Before any nonpublic content, proprietary business details, or visibility/hosting change; details remain private meanwhile | Confirm current hosting/plan implications, access controls, options and costs; note prior public history is not made private retroactively |
+| G8 | Source/data/media licensing and institution partnerships | Before first reuse/import/redistribution with rights obligations (2B/2C/2D, 1C, 3B, 6); only eligible fixtures for design | Per-item permitted use/attribution, provenance and exclusion policy; outreach list (owner-led) |
 | G9 | Pricing, payments and revenue sharing | 6D, 6E | Models and providers |
 
-No paid service, account sign-up or public launch happens without Edward's explicit okay.
+No paid service, account sign-up, external deployment or public launch happens without Edward's explicit okay. Roadmap merge approves a planning baseline only, not implementation, gates, publication, spend or provider selection. On the public repo keep implementation criteria and issue links, not private strategy, credentials, personal information or restricted material.
 
 ## Rules for every milestone
 
@@ -67,14 +67,14 @@ No paid service, account sign-up or public launch happens without Edward's expli
 - **Quality:**
   - preserve what works;
   - add automated regression tests and prove they fail without the fix;
-  - keep zero unexpected failures;
+  - keep zero unexpected failures; docs-only PRs verify cross-links/checklists without claiming app tests were run;
   - real-phone checks for GPS, audio and touch;
   - driver and cyclist safety comes first.
 - **Truth:** sourced facts only, licences recorded, nothing invented, limitations stated plainly (no promise of turn-by-turn navigation, background GPS or emergency help until it truly exists).
 - **Process:**
   - one milestone per branch and PR, from current main;
   - Mike reviews;
-  - Edward merges;
+  - Edward explicitly authorizes each merge; approved executor merges only that PR;
   - a dated daily report in Drive "Owner Updates - Read Here" (done today, current issues, tomorrow's plan);
   - the latest approved backup refreshed in Drive after every merge.
 
