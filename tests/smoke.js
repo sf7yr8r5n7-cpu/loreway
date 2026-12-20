@@ -10,6 +10,7 @@
  *   node tests/smoke.js                        file:// (double-click mode)
  *   node tests/smoke.js --base http://localhost:8000   (after: python3 -m http.server 8000)
  * Options: --chrome /path/to/chrome   (or env CHROME_PATH)
+ *          --only "text"   run only the tests whose name contains the text
  *
  * Results: PASS / FAIL / KNOWN. KNOWN marks a documented defect that a later
  * milestone owns (see PLAN.md M01e); it is reported but does not fail
@@ -61,7 +62,9 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ctx, page, errors };
   }
   const visible = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); return !!e && !e.hidden && e.offsetParent !== null; }, sel);
+  const ONLY = opt('--only'); // run only tests whose name contains this text (used for negative checks against an older build)
   async function test(name, fn, known = false) {
+    if (ONLY && !name.includes(ONLY)) return;
     try {
       const r = await fn();
       if (r === true || (r && r.ok)) record('PASS', name, r.detail || '');
@@ -1231,6 +1234,166 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     }
     const hosts = thirdParty(log); await ctx.close();
     return { ok: !errors.length && !hosts.length, detail: `outside hosts: ${hosts.join(', ') || 'none'}` };
+  });
+
+
+  // ---- M02 · 1B journey map pilot (Highway 395 tour only; issue #13, PR #40 conditions) ----
+  // fakeGeo sends fixes by hand; reduce motion makes camera moves instant so positions can be compared exactly.
+  const APP395 = APP + '?tour=395';
+  const open395 = (opts = {}) => open(APP395, { motion: opts.motion || 'reduce', width: opts.width || 390, log: opts.log || null, storage: opts.storage || null,
+    init: inits(fakeGeo, playStub(LOCAL, { dur: opts.dur || 5 })) }).then(async o => { await o.page.evaluate(() => loadVoices()); return o; });
+  const jm = page => page.evaluate(() => { const s = lwJourney.state(), g = id => document.getElementById(id);
+    return { ...s, chip: g('jmSource').textContent, nextText: g('jmNext').textContent, base: g('jmBase').textContent, shown: !g('jmap').hidden,
+      recenter: !g('jmRecenter').hidden, inOrder: !g('jmInOrder').hidden }; });
+  // A point between stop k and stop k+1 (fraction f), nudged about 0.3 mi east: a road never sits exactly on the planned line.
+  const on395 = (page, k, f = 0) => page.evaluate(([k, f]) => { const a = stories[k], b = stories[Math.min(k + 1, stories.length - 1)]; return { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f + 0.005 }; }, [k, f]);
+  const near = (a, b, tol = 0.002) => !!a && !!b && Math.abs(a.lat - b.lat) < tol && Math.abs((a.lng ?? a.lon) - (b.lng ?? b.lon)) < tol;
+  const fixAt = (page, p, acc = 15, age = 0) => page.evaluate(([p, acc, age]) => window.__geo.fix(p.lat, p.lon, acc, age), [p, acc, age]);
+  const dragMap = async page => { const b = await page.locator('#jmMap').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 - 60, b.y + b.height / 2 - 20, { steps: 5 }); await page.mouse.move(b.x + b.width / 2 - 140, b.y + b.height / 2 - 50, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(150); };
+
+  await test('M02 · 1B journey map: a GPS drive from Los Angeles to Bishop moves the marker and camera, advances the next story in tour order, and queues each story once', async () => {
+    const { ctx, page, errors } = await open395();
+    await tourStart(page, { run: 'gps' });
+    const first = await jm(page);
+    const seen = [], bad = [];
+    for (let k = 0; k < 12; k++) for (const f of [0, 0.35, 0.7]) {
+      const p = await on395(page, k, f);
+      for (let rep = 0; rep < 2; rep++) await fixAt(page, p); // every fix twice: a stop must never be queued again
+      await page.waitForTimeout(20);
+      const s = await jm(page);
+      if (!near(s.me, p, 1e-6) || !near(s.center, p) || s.state !== 'live' || !s.follow) bad.push(`stop ${k + 1}+${f}: marker ${!!s.me}, camera on it ${near(s.center, p)}, state ${s.state}`);
+      seen.push(s.next);
+    }
+    const end = await on395(page, 12, 0); await fixAt(page, end); await fixAt(page, end); await page.waitForTimeout(50);
+    const last = await jm(page);
+    const q = await page.evaluate(() => ({ trig: [...triggered], wait: waiting.slice(), overlap: window.__overlap }));
+    await ctx.close();
+    const all = [...q.trig, ...q.wait], uniq = new Set(all);
+    const ordered = seen.every((n, i) => i === 0 || n >= seen[i - 1] || n === -1);
+    const missing = [...Array(13).keys()].filter(i => !uniq.has(i));
+    return { ok: !errors.length && first.shown && first.state === 'waiting' && !first.me && /waiting for gps/i.test(first.chip) && !bad.length && ordered
+      && all.length === uniq.size && !missing.length && last.next === 13 && last.done >= 12 && !q.overlap,
+      detail: `before a fix: "${first.chip}", marker ${!!first.me}; ${bad.length ? 'problems: ' + bad.slice(0, 3).join('; ') : '36 fixes: marker and camera on every fix'}; next story sequence ${[...new Set(seen)].map(n => n + 1).join('→')}; stories queued or played ${all.length} (${uniq.size} distinct, missing ${missing.join(',') || 'none'}); at Bishop next = stop ${last.next + 1} (optional Laws), completed section to stop ${last.done + 1}; overlaps ${q.overlap}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1B journey map (passenger): moving the map pauses following while stories still trigger; Recenter returns to the position instantly with reduce motion', async () => {
+    const { ctx, page, errors } = await open395();
+    await tourStart(page, { run: 'gps' });
+    const a = await on395(page, 8, 0.4); await fixAt(page, a); await page.waitForTimeout(50);
+    const before = await jm(page);
+    await dragMap(page);
+    const dragged = await jm(page);
+    const b = { lat: 36.7284, lon: -118.1478 }; await fixAt(page, b); await page.waitForTimeout(50); // Manzanar: inside story 10's radius
+    const away = await jm(page); const queued = await page.evaluate(() => reachedSet().has(9));
+    await page.click('#jmRecenter'); const back = await jm(page);
+    await page.click('#jmMap .leaflet-control-zoom-in'); await page.waitForTimeout(100); const zoomed = await jm(page);
+    await ctx.close();
+    return { ok: !errors.length && before.follow && !before.recenter && !dragged.follow && dragged.recenter && near(away.me, b, 1e-6) && !near(away.center, b) && queued && back.follow && near(back.center, b) && !back.recenter && !zoomed.follow && zoomed.recenter,
+      detail: `drag → following ${dragged.follow}, Recenter shown ${dragged.recenter}; new fix while looking around → marker moved ${near(away.me, b, 1e-6)}, camera stayed ${!near(away.center, b)}, story 10 queued ${queued}; Recenter → following ${back.follow}, camera on position ${near(back.center, b)} (${back.center && back.center.lat.toFixed(5)},${back.center && back.center.lng.toFixed(5)}); + button also pauses following ${!zoomed.follow}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1B journey map (driver): follows automatically — no dragging, zooming, stop popups, Recenter or extra buttons', async () => {
+    const { ctx, page, errors } = await open395();
+    await tourStart(page, { role: 'Driver', run: 'gps' });
+    const a = await on395(page, 8, 0.4); await fixAt(page, a); await page.waitForTimeout(50);
+    await dragMap(page); await page.mouse.wheel(0, -400); await page.waitForTimeout(100);
+    const s = await jm(page);
+    const ui = await page.evaluate(() => { const m = lwJourney._map(); return { zoomCtl: !!document.querySelector('#jmMap .leaflet-control-zoom'), drag: m.dragging.enabled(), wheel: m.scrollWheelZoom.enabled(), keys: m.keyboard.enabled(),
+      tab: document.getElementById('jmMap').tabIndex, interactivePins: document.querySelectorAll('#jmMap .jmPin.leaflet-interactive').length, z: m.getZoom(), safety: document.body.classList.contains('safety') }; });
+    await page.evaluate(() => window.__geo.fail(1)); await page.waitForTimeout(50);
+    const denied = await jm(page);
+    await ctx.close();
+    return { ok: !errors.length && ui.safety && !ui.zoomCtl && !ui.drag && !ui.wheel && !ui.keys && ui.tab === -1 && !ui.interactivePins && s.follow && near(s.center, a) && !s.recenter && ui.z === 10 && !denied.inOrder && /safely stopped/i.test(denied.nextText),
+      detail: `zoom buttons ${ui.zoomCtl}, drag ${ui.drag}, wheel ${ui.wheel}, keyboard ${ui.keys}, tabIndex ${ui.tab}, tappable stops ${ui.interactivePins}; after a drag and a wheel: still following ${s.follow}, camera on position ${near(s.center, a)}, zoom ${ui.z}, Recenter ${s.recenter}; location refused → no button (${!denied.inOrder}), "${denied.nextText.slice(0, 60)}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1B journey map: GPS states are honest — waiting, weak, signal lost, last known (stale), off the corridor', async () => {
+    const { ctx, page, errors } = await open395();
+    await tourStart(page, { run: 'gps' });
+    const r = {}; r.waiting = await jm(page);
+    const a = await on395(page, 8, 0.4);
+    await fixAt(page, a, 5000); r.weak = await jm(page);
+    await fixAt(page, a); r.live = await jm(page);
+    await page.evaluate(() => window.__geo.fail(3)); r.lost = await jm(page);
+    await page.evaluate(() => lwJourney.tick(Date.now() + 90000)); r.stale = await jm(page);
+    await fixAt(page, a); r.back = await jm(page);
+    const raw = (h, v) => page.evaluate(([p, h, v]) => { for (const w of window.__geo.live.values()) w.ok({ coords: { latitude: p.lat, longitude: p.lon, accuracy: 10, heading: h, speed: v }, timestamp: Date.now() }); }, [a, h, v]);
+    await raw(330, 25); r.cone = await page.evaluate(() => !!document.querySelector('#jmMap .jmMe .jmCone'));
+    await raw(330, 0.5); r.slowCone = await page.evaluate(() => !!document.querySelector('#jmMap .jmMe .jmCone'));
+    r.labels = await page.evaluate(() => document.querySelector('#jmap .jmLabels').textContent);
+    const dv = { lat: 36.4612, lon: -116.8723 }; await fixAt(page, dv); r.off = await jm(page); // Death Valley: about 50 miles east of the corridor
+    const spoke = await page.evaluate(() => window.__spk.length);
+    await ctx.close();
+    const ok = /waiting for gps/i.test(r.waiting.chip) && !r.waiting.me && /weak gps/i.test(r.weak.chip) && !r.weak.me && /live gps · ±15 m/i.test(r.live.chip) && r.live.ring
+      && /searching/i.test(r.lost.chip) && !!r.lost.me && /last known position · 1 min ago/i.test(r.stale.chip) && r.stale.ghost && !r.stale.ring && !/live/i.test(r.stale.chip) && !/straight-line/.test(r.stale.nextText)
+      && r.back.state === 'live' && !r.back.ghost && r.cone && !r.slowCone && /approximate route · not navigation/i.test(r.labels) && r.off.state === 'off' && /outside the planned corridor/i.test(r.off.chip) && near(r.off.me, dv, 1e-6) && /distance not shown/i.test(r.off.nextText) && !errors.length;
+    return { ok, detail: `waiting "${r.waiting.chip}" (marker ${!!r.waiting.me}); 5 km fix "${r.weak.chip}" (marker ${!!r.weak.me}); good fix "${r.live.chip}"; dropout "${r.lost.chip}"; 90 s later "${r.stale.chip}" grey ${r.stale.ghost}, accuracy circle ${r.stale.ring}; heading shown when moving ${r.cone}, hidden when nearly still ${!r.slowCone}; off corridor "${r.off.chip}", marker at the real position ${near(r.off.me, dv, 1e-6)}, "${r.off.nextText.slice(-40)}"; spoken ${spoke}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1B journey map: location refused — marker removed, nothing plays by position; a passenger can switch to playing in order', async () => {
+    const { ctx, page, errors } = await open395();
+    await tourStart(page, { run: 'gps' });
+    await fixAt(page, await on395(page, 8, 0.4));
+    await page.evaluate(() => window.__geo.fail(1)); await page.waitForTimeout(50);
+    const d = await jm(page); const watches = await live(page);
+    await page.click('#jmInOrder'); await page.waitForTimeout(300);
+    const s = await jm(page);
+    const r = await page.evaluate(() => ({ mode: document.getElementById('sessionMode').textContent, spk: window.__spk.length, watches: window.__geo.live.size, geo: window.__geo.ever.length }));
+    await ctx.close();
+    return { ok: !errors.length && d.state === 'denied' && !d.me && /location off/i.test(d.chip) && d.inOrder && watches === 0 && s.state === 'sim' && /simulated drive · not your location/i.test(s.chip) && /simulat/i.test(r.mode) && r.spk > 0 && r.watches === 0 && r.geo === 1,
+      detail: `refused → "${d.chip}", marker ${!!d.me}, watches ${watches}, button ${d.inOrder}; Play in order instead → "${s.chip}", tour label "${r.mode}", narration started ${r.spk > 0}, location watches ${r.watches} (started ${r.geo} in total)${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1B journey map: a simulated drive is labelled in both roles, never uses location, and its marker follows the chapter', async () => {
+    const out = [];
+    for (const role of ['Passenger', 'Driver']) {
+      const { ctx, page, errors } = await open395();
+      await tourStart(page, { role, run: 'sim' }); await page.waitForTimeout(100);
+      const a = await jm(page); const s0 = await page.evaluate(() => ({ lat: stories[0].lat, lon: stories[0].lon }));
+      await page.click('#next'); await page.waitForTimeout(100);
+      const b = await jm(page); const s1 = await page.evaluate(() => ({ lat: stories[1].lat, lon: stories[1].lon }));
+      const geo = await page.evaluate(() => window.__geo.ever.length + window.__geo.pending.length);
+      if (errors.length || !/simulated drive · not your location/i.test(a.chip) || !/simulated drive/i.test(b.chip) || !near(a.me, s0, 1e-6) || !near(b.me, s1, 1e-6) || b.next !== 2 || geo)
+        out.push(`${role}: "${a.chip}" → "${b.chip}", marker at stop 1 ${near(a.me, s0, 1e-6)} then stop 2 ${near(b.me, s1, 1e-6)}, next ${b.next + 1}, location calls ${geo}${errors.length ? ', error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || 'Passenger and Driver: "Simulated drive · not your location" throughout; SIM marker at stop 1, then stop 2 after ▶|; no location calls' };
+  });
+  await test('M02 · 1B journey map: no outside requests and no map tiles, with Online mode on or off', async () => {
+    const out = [];
+    for (const online of [true, false]) {
+      const log = [];
+      const { ctx, page, errors } = await open395({ log, storage: online ? null : { lorewayV2Prefs: JSON.stringify({ role: 'Passenger', voice: 'auto', speed: '1', depth: 'full', online: false }) } });
+      await tourStart(page, { run: 'gps' });
+      for (const k of [6, 7, 8, 9]) await fixAt(page, await on395(page, k, 0.5));
+      await dragMap(page); await page.click('#jmMap .leaflet-control-zoom-out'); await page.click('#jmRecenter'); await page.waitForTimeout(200);
+      const r = await page.evaluate(() => ({ tiles: document.querySelectorAll('#jmMap .leaflet-tile, #jmMap img').length, base: document.getElementById('jmBase').textContent }));
+      const hosts = thirdParty(log);
+      if (errors.length || hosts.length || r.tiles || !/map background not enabled/.test(r.base) || /offline/i.test(r.base) === online) out.push(`Online ${online}: hosts ${hosts.join(',') || 'none'}, tiles ${r.tiles}, label "${r.base}"`);
+      await ctx.close();
+    }
+    return { ok: !out.length, detail: out.join(' | ') || 'Online on and off: no outside hosts, no tile images; label "Route view · map background not enabled", plus "· Offline" only when Online mode is off' };
+  });
+  await test('M02 · 1B journey map: End removes the map, marker and timer; late location callbacks change nothing; no position is stored', async () => {
+    const { ctx, page, errors } = await open395();
+    await tourStart(page, { run: 'gps' });
+    const p = { lat: 36.6712345, lon: -118.1006789 }; await fixAt(page, p); await page.waitForTimeout(100);
+    await page.click('#endTour'); await page.waitForTimeout(100);
+    const a = await jm(page);
+    await page.evaluate(q => window.__geo.late(q.lat, q.lon), p); await page.waitForTimeout(300);
+    const b = await jm(page);
+    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + location.href);
+    await ctx.close();
+    return { ok: !errors.length && !a.shown && !a.on && !a.timer && !a.me && !b.on && !b.me && !/36\.67|118\.100/.test(stored),
+      detail: `after End: map shown ${a.shown}, session ${a.on}, timer ${a.timer}, marker ${!!a.me}; late callbacks → session ${b.on}, marker ${!!b.me}; position in storage or address ${/36\.67|118\.100/.test(stored)}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1B journey map: only on the Highway 395 tour (California tour unchanged), and no horizontal overflow at 320, 375, 390 and 768 px', async () => {
+    const bad = [];
+    { const { ctx, page } = await openPlay(); await tourStart(page, { run: 'gps' }); const r = await page.evaluate(() => ({ el: !!document.getElementById('jmap'), shown: !!document.getElementById('jmap') && !document.getElementById('jmap').hidden, api: !!window.lwJourney })); if (r.shown || r.api) bad.push(`California tour: map shown ${r.shown}, journey code active ${r.api}`); await ctx.close(); }
+    for (const width of [320, 375, 390, 768]) for (const role of ['Passenger', 'Driver']) {
+      const { ctx, page } = await open395({ width });
+      await tourStart(page, { role, run: 'gps' }); await fixAt(page, await on395(page, 8, 0.4)); await page.waitForTimeout(100);
+      const r = await page.evaluate(() => ({ o: document.documentElement.scrollWidth - document.documentElement.clientWidth, w: document.getElementById('jmap').getBoundingClientRect().width, vw: innerWidth }));
+      if (r.o > 1 || r.w > r.vw) bad.push(`${width}px ${role}: overflow ${r.o}px, map ${Math.round(r.w)}px`);
+      await ctx.close();
+    }
+    return { ok: !bad.length, detail: bad.join(' | ') || 'California tour: no journey map; Highway 395 Passenger and Driver at 320/375/390/768 px: no overflow' };
   });
 
   // ---- Responsive overflow at PLAN.md widths ----

@@ -29,6 +29,8 @@ This page explains how Loreway's four players handle location and sound, and wha
 9. **No location support:** Follow my drive says "GPS unavailable in this browser" (never "Live GPS"), and a "When I get close" trip falls back to a labelled simulated drive that keeps playing.
 10. **Privacy is unchanged from M01c.** Positions are compared on the device only. Nothing here stores or sends a position, and GPS starts only when the person taps a GPS option.
 
+11. **Journey map pilot (M02 · 1B, Highway 395 tour only).** The map shows the tour's single watch; it never starts its own and never plays anything. Its states (waiting, weak, stale, lost, off the corridor, location off, simulated) and role rules are in `docs/LIVE-MAP-PILOT.md`.
+
 ## What a web page can't do (background behavior)
 
 Loreway is a web page, not an installed app, so:
