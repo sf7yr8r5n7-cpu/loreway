@@ -10,6 +10,8 @@
 (function(){
 if(typeof statewide==='undefined'||statewide||!window.L||!document.getElementById('jmap'))return;
 const $j=id=>document.getElementById(id);
+// Said before starting too: the live map's story order assumes the tour's direction.
+if($j('gpsHelp'))$j('gpsHelp').append(' The live map orders stories northbound, Los Angeles → Bishop.');
 const OFF_MI=8,STALE_MS=45000,FOLLOW_Z=10,SIM_Z=9.5,HEADING_MPS=2; // pilot values (docs/LIVE-MAP-PILOT.md)
 const N=stories.length,MAIN=13,LAWS=N-1; // stops 1–13 (Los Angeles to Bishop) form the corridor; stop 14 (Laws museum) is an optional spur
 const pts=stories.map(s=>[s.lat,s.lon]),line=pts.slice(0,MAIN);
@@ -121,7 +123,8 @@ function render(now=Date.now()){if(!J.on)return;
  else if(st==='sim')n=next>=0?title(next):'No more stories on this route.';
  else if(st==='waiting'||!L0)n='The next story appears once GPS finds your position.';
  else if(st==='off')n='Next story unavailable until you’re back on the planned corridor.';
- else if(next<0)n='No more stories ahead on this route.';
+ else if(J.off)n='Next story unknown: the last known position is outside the planned corridor.'; // weak/lost/stale after an off-corridor fix
+ else if(next<0)n=st==='live'?'No more stories ahead on this route.':'Next story unknown until GPS is clear.';
  else if(st==='live'){const d=miles(L0.lat,L0.lon,stories[next].lat,stories[next].lon);n=title(next)+' · '+(d<0.1?'here':d.toFixed(1)+' mi straight-line')}
  else n=title(next)+' · distance unknown until GPS is clear';
  if($j('jmNext').textContent!==n)$j('jmNext').textContent=n;
