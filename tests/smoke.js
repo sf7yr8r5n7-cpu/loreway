@@ -49,6 +49,9 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   async function open(url, { width = 390, height = 844, geo = null, storage = null, init = null, log = null, motion = null } = {}) {
     const ctx = await browser.newContext({ viewport: { width, height }, ...(motion ? { reducedMotion: motion } : {}), ...(geo ? { geolocation: geo, permissions: ['geolocation'] } : {}) });
     if (init) await ctx.addInitScript(init);
+    // The planner's online map search answers "no results" unless a test answers it itself (a later ctx.route wins), so no test
+    // depends on whether this machine can reach the real service (GitHub's runners can; this workspace can't). Requests still count.
+    await ctx.route('https://photon.komoot.io/api/**', r => r.fulfill({ contentType: 'application/json', body: '{"features":[]}' }));
     const page = await ctx.newPage();
     const errors = [];
     if (log) page.on('request', r => log.push(r.url()));
@@ -86,7 +89,9 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   await test('every main screen opens without script errors', async () => {
     const { ctx, page, errors } = await open(APP, { width: 1280, height: 900 });
     const seen = [];
-    for (const v of ['chapters', 'journal', 'settings', 'home']) { await page.click(`header [data-view=${v}]`); await page.waitForTimeout(250); if (await visible(page, '#' + v)) seen.push(v); }
+    // 1A: the header is Explore / My journeys / Passport; the California chapters open from the California tour (and the state list)
+    for (const v of ['journal', 'passbook', 'settings', 'home']) { await page.click(`header [data-view=${v}]`); await page.waitForTimeout(250); if (await visible(page, '#' + v)) seen.push(v); }
+    await page.evaluate(() => go('chapters')); await page.waitForTimeout(250); if (await visible(page, '#chapters')) seen.push('chapters'); await page.click('header [data-view=home]');
     await page.click('#home [data-view=america]'); await page.waitForTimeout(900); if (await visible(page, '#america')) seen.push('america');
     for (const m of ['drive', 'train', 'hike', 'bike']) {
       await page.click('header [data-view=home]'); await page.click(`[data-mode=${m}]`); await page.waitForTimeout(500);
@@ -94,7 +99,7 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     }
     await page.click('header [data-view=home]'); await page.click('#home .routeEntry'); await page.waitForTimeout(600); if (await visible(page, '#route')) seen.push('route');
     await ctx.close();
-    return { ok: !errors.length && seen.length === 10, detail: seen.join(', ') + (errors.length ? ' · errors: ' + errors.join(' | ') : '') };
+    return { ok: !errors.length && seen.length === 11, detail: seen.join(', ') + (errors.length ? ' · errors: ' + errors.join(' | ') : '') };
   });
 
   // ---- Deep links that must keep working (PLAN.md section 3) ----
@@ -1514,6 +1519,91 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   });
 
 
+  // ---- M02 · 1A nationwide home (PR #40 design, Mike's 1A conditions) ----
+  const homeInfo = page => page.evaluate(() => { const g = id => document.getElementById(id);
+    return { nav: [...document.querySelectorAll('header nav button')].map(b => b.textContent.trim()), rows: [...document.querySelectorAll('#hsList .hsRow')].map(b => ({ code: b.dataset.code, text: b.textContent, h: b.getBoundingClientRect().height })),
+      count: g('hsCount').textContent, stats: document.querySelector('.heroStats').textContent, resume: g('homeResume').hidden ? '' : g('homeResume').textContent }; });
+  await test('M02 · 1A home · navigation is Explore, My journeys and Passport (no California tab), each opening a real screen; California tours stay reachable', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    const h = await homeInfo(page);
+    const r = {};
+    await page.click('header [data-view=journal]'); r.journal = await page.evaluate(() => !document.getElementById('journal').hidden && /chapters/.test(document.getElementById('journalCount').textContent));
+    await page.click('header [data-view=passbook]'); r.pass = await page.evaluate(() => !document.getElementById('passbook').hidden && !!document.querySelector('#passbook #tripForm') && !!document.querySelector('#passbook #collection strong') && document.querySelector('header .nav.active').dataset.view === 'passbook');
+    await page.click('header [data-view=home]'); r.tours = await page.evaluate(() => [...document.querySelectorAll('#home .catalog strong')].map(e => e.textContent).join(','));
+    r.keys = await page.evaluate(() => [...document.querySelectorAll('header nav button')].every(b => b.tabIndex >= 0));
+    await ctx.close();
+    const ok = !errors.length && h.nav.join('|') === 'Explore|My journeys|Passport' && r.journal && r.pass && r.tours === 'California,Highway 395,High Sierra' && r.keys;
+    return { ok, detail: `nav "${h.nav.join(' · ')}"; My journeys shows progress ${r.journal}; Passport shows trip albums and keepsakes ${r.pass}; guided tours "${r.tours}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1A home · state list: real catalog counts, search with a zero-result message, all 56 states and territories, 44 px rows; California opens with its three guided tours, Texas without them', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    const want = await page.evaluate(() => { const c = {}; for (const r of window.PLACES) for (const s of r[2].split(',')) c[s] = (c[s] || 0) + 1; return c; });
+    const first = await homeInfo(page);
+    await page.click('#hsAll'); const all = await homeInfo(page);
+    const shownCounts = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#hsList .hsRow')].map(b => [b.dataset.code, b.querySelector('.hsNum').textContent])));
+    const wrong = all.rows.filter(r => { const t = shownCounts[r.code] || '', n = want[r.code] || 0; return n ? !t.startsWith(n + (n === 1 ? ' place' : ' places')) : !/^no places yet/i.test(t); });
+    await page.fill('#hsQ', 'zzq'); const zero = await homeInfo(page);
+    await page.fill('#hsQ', 'cali'); const cali = await homeInfo(page);
+    await page.keyboard.press('Enter'); await page.waitForTimeout(1000);
+    const ca = await page.evaluate(() => ({ view: !document.getElementById('america').hidden, state: document.getElementById('usState').value, count: document.getElementById('usCount').textContent, tours: [...document.querySelectorAll('#usTours .usCaTour strong')].map(e => e.textContent).join(','), pins: document.querySelectorAll('#usMap .numPin').length }));
+    await page.click('header [data-view=home]'); await page.fill('#hsQ', 'texas'); await page.click('#hsList [data-code=TX]'); await page.waitForTimeout(800);
+    const tx = await page.evaluate(() => ({ state: document.getElementById('usState').value, count: document.getElementById('usCount').textContent, tours: document.querySelectorAll('#usTours .usCaTour').length }));
+    await ctx.close();
+    const ok = !errors.length && first.rows.length === 6 && first.rows.some(r => r.code === 'CA' && /34 places · 3 guided tours/.test(r.text)) && all.rows.length === 56 && !wrong.length && all.rows.every(r => r.h >= 44)
+      && zero.rows.length === 0 && /no state or territory matches/i.test(zero.count) && cali.rows.length === 1 && ca.view && ca.state === 'CA' && /^California · 34 places/.test(ca.count) && ca.tours === 'California,Highway 395,High Sierra' && ca.pins === 34
+      && tx.state === 'TX' && /^Texas · 18 places/.test(tx.count) && tx.tours === 0;
+    return { ok, detail: `featured rows ${first.rows.length}; all rows ${all.rows.length} (counts wrong: ${wrong.map(r => r.code).join(',') || 'none'}; smallest row ${Math.round(Math.min(...all.rows.map(r => r.h)))} px); "zzq" → "${zero.count.slice(0, 50)}"; "cali" + Enter → US guide "${ca.count}", ${ca.pins} pins, tours "${ca.tours}"; Texas → "${tx.count}", tours ${tx.tours}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1A home · From/To: home → planner → route preview → role → start; ambiguous names show choices; empty boxes say so; swap; no location request unless "Use my location" is tapped', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844, init: inits(fakeGeo, playStub(LOCAL, { dur: 5 })) });
+    const geo0 = await page.evaluate(() => window.__geo.ever.length + window.__geo.pending.length);
+    await page.click('#hpGo'); const empty = { msg: await txt(page, 'hpMsg'), home: await visible(page, '#home') };
+    await page.fill('#hpFrom', 'New York'); await page.fill('#hpTo', 'Los Angeles'); await page.click('#hpSwap');
+    const swapped = await page.evaluate(() => [hpFrom.value, hpTo.value].join('→'));
+    await page.click('#hpGo'); await page.waitForTimeout(800);
+    const planned = await page.evaluate(() => ({ route: !document.getElementById('route').hidden, sum: document.getElementById('rtSummary').textContent }));
+    await page.click('[data-rtrole=Passenger]'); await page.selectOption('#rtRun', 'sim'); const can = await page.evaluate(() => !document.getElementById('rtStart').disabled); await page.click('#rtStart'); await page.waitForTimeout(300);
+    const started = await page.evaluate(() => ({ player: !document.getElementById('rtPlayer').hidden, mode: document.getElementById('rtMode').textContent }));
+    await page.click('#rtEnd'); await page.click('header [data-view=home]'); await page.waitForTimeout(150);
+    await page.fill('#hpFrom', 'Springfield'); await page.fill('#hpTo', 'Chicago'); await page.click('#hpGo'); await page.waitForTimeout(600);
+    const amb = await page.evaluate(() => ({ chosen: rtFromQ.classList.contains('chosen'), sugs: document.querySelectorAll('#rtFromList li').length, result: !document.getElementById('rtResult').hidden, focus: document.activeElement.id }));
+    await page.click('header [data-view=home]'); await page.fill('#hpFrom', ''); await page.fill('#hpTo', 'Denver'); await page.click('#hpGo'); await page.waitForTimeout(400);
+    const half = await page.evaluate(() => ({ focus: document.activeElement.id, to: rtToQ.value }));
+    const geo1 = await page.evaluate(() => window.__geo.ever.length + window.__geo.pending.length);
+    await page.click('header [data-view=home]'); await page.click('#hpHere'); await page.waitForTimeout(300);
+    const geo2 = await page.evaluate(() => window.__geo.pending.length);
+    await ctx.close();
+    const ok = !errors.length && empty.home && /type where/i.test(empty.msg) && swapped === 'Los Angeles→New York' && planned.route && /^Los Angeles, CA to New York, NY/.test(planned.sum) && can && started.player && /simulat/i.test(started.mode)
+      && !amb.chosen && amb.sugs >= 2 && !amb.result && amb.focus === 'rtFromQ' && half.focus === 'rtFromQ' && /^Denver/.test(half.to) && geo0 === 0 && geo1 === 0 && geo2 === 1;
+    return { ok, detail: `empty → "${empty.msg}"; swap → ${swapped}; preview → "${planned.sum.slice(0, 60)}"; role + start → "${started.mode}"; "Springfield" → ${amb.sugs} choices, nothing picked, focus ${amb.focus}; only To filled → focus ${half.focus}, To "${half.to}"; location requests before the tap ${geo0 + geo1}, after "Use my location" ${geo2}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1A home · resume appears only for a really saved road trip and opens it; hero counts come from the catalog', async () => {
+    const a = await open(APP); const none = await homeInfo(a.page); await a.ctx.close();
+    const { ctx, page, errors } = await open(APP, { storage: { lorewayRoute: JSON.stringify({ a: 'lax', b: 'nyc', w: '50', v: '' }) } });
+    const h = await homeInfo(page);
+    await page.click('#homeResume'); await page.waitForTimeout(800);
+    const sum = await page.evaluate(() => document.getElementById('rtSummary').textContent);
+    const n = await page.evaluate(() => window.PLACES.length);
+    await ctx.close();
+    return { ok: !errors.length && !none.resume && /Los Angeles, CA → New York, NY/.test(h.resume) && /^Los Angeles, CA to New York, NY/.test(sum) && h.stats.startsWith(n + 'places') && /50states \+ DC/.test(h.stats),
+      detail: `no saved trip → resume shown ${!!none.resume}; saved trip → "${h.resume}" → "${sum.slice(0, 50)}"; hero "${h.stats}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1A home · 320, 375, 390, 768 and 1440 px: no overflow, new controls at least 44 px, map overview only on wider screens; no outside requests with Online mode off', async () => {
+    const bad = [];
+    for (const width of [320, 375, 390, 768, 1440]) {
+      const log = [];
+      const { ctx, page, errors } = await open(APP, { width, height: 900, log, storage: { lorewayV2Prefs: JSON.stringify({ role: 'Passenger', voice: 'auto', speed: '1', depth: 'full', online: false }) } });
+      const r = await page.evaluate(() => { const sz = sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null).map(e => { const q = e.getBoundingClientRect(); return Math.min(q.width, q.height); });
+        return { o: document.documentElement.scrollWidth - document.documentElement.clientWidth, small: sz('#homePlan input, #homePlan button:not([hidden]), #hsQ, .hsRow, #hsAll, header nav button').filter(x => x < 44).length, tiles: !!document.getElementById('hsTiles').offsetParent }; });
+      await page.fill('#hsQ', 'cal'); await page.keyboard.press('Enter'); await page.waitForTimeout(600); await page.click('header [data-view=home]');
+      await page.fill('#hpFrom', 'Boston'); await page.fill('#hpTo', 'Chica'); await page.click('#hpGo'); await page.waitForTimeout(900);
+      const hosts = thirdParty(log);
+      if (errors.length || r.o > 1 || r.small || r.tiles !== (width >= 600) || hosts.length) bad.push(`${width}px: overflow ${r.o}, controls under 44 px ${r.small}, map overview ${r.tiles}, outside hosts ${hosts.join(',') || 'none'}${errors.length ? ', error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    return { ok: !bad.length, detail: bad.join(' | ') || 'all widths: no overflow; plan, state and nav controls ≥ 44 px; map overview from 600 px; with Online mode off, using the state list and planner contacted no outside host' };
+  });
+
   // ---- M02 · 1B field-test prep (Mike's nonblocking follow-ups on PR #41 at 3a405e1) ----
   await test('M02 · 1B field prep · after an off-corridor fix, or at the last stop, weak, lost and last-known GPS say the next story is unknown (never "no more stories"); the northbound rule shows before starting and on the driver screen', async () => {
     const { ctx, page, errors } = await open395();
@@ -1535,6 +1625,180 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     const ok = !errors.length && !d.errors.length && setup.shown && /northbound/i.test(setup.text) && r.off.state === 'off' && unknown(r.lost) && unknown(r.weak) && r.stale.state === 'stale' && unknown(r.stale)
       && r.end.state === 'live' && /no more stories/i.test(r.end.nextText) && unknown(r.endLost) && drv.shown && /northbound/i.test(drv.text);
     return { ok, detail: `setup note "${setup.text.slice(-60)}"; after off-corridor → lost "${r.lost.nextText}", weak "${r.weak.nextText.slice(0, 50)}", last known "${r.stale.nextText.slice(0, 50)}"; at Laws (live) "${r.end.nextText}", then lost "${r.endLost.nextText}"; driver labels "${drv.text}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+
+
+  // ---- M02 · 1A review round 1 (Mike, PR #43 at 1849db3) ----
+  const rtState = page => page.evaluate(() => ({ from: rtFromQ.value, fromChosen: rtFromQ.classList.contains('chosen'), to: rtToQ.value, toChosen: rtToQ.classList.contains('chosen'), result: !document.getElementById('rtResult').hidden,
+    msg: document.getElementById('rtLinkMsg').textContent, focus: document.activeElement && document.activeElement.id, sugFrom: document.querySelectorAll('#rtFromList li button').length, sugTo: document.querySelectorAll('#rtToList li button').length,
+    hash: decodeURIComponent(location.hash), saved: localStorage.getItem('lorewayRoute') || '', via: document.getElementById('rtVia').value, width: document.getElementById('rtWidth').value, sum: document.getElementById('rtSummary').textContent }));
+  // The planner's online map search (photon) is answered here, so the result never depends on whether the machine can reach it.
+  // byQuery(q, n) gives rows [name, state, lat, lon, type] (type: 'city', 'town', 'poi', or none = no type information), or
+  // { rows, delay } to answer late, or { abort: true } to fail; n counts the requests for that query, from 1.
+  const mapSearch = async (ctx, byQuery = () => []) => { const seen = {};
+    await ctx.route('https://photon.komoot.io/api/**', async r => { const q = new URL(r.request().url()).searchParams.get('q') || ''; seen[q] = (seen[q] || 0) + 1;
+      let a = byQuery(q, seen[q]); if (Array.isArray(a)) a = { rows: a }; if (a.abort) return r.abort().catch(() => {}); if (a.delay) await new Promise(res => setTimeout(res, a.delay));
+      const props = ([name, state, , , type]) => ({ name, state, countrycode: 'US', ...(type === 'city' || type === 'town' ? { osm_key: 'place', osm_value: type, type: 'city' } : type === 'poi' ? { osm_key: 'tourism', osm_value: 'attraction', type: 'house' } : {}) });
+      r.fulfill({ contentType: 'application/json', body: JSON.stringify({ features: a.rows.map(x => ({ properties: props(x), geometry: { coordinates: [x[3], x[2]] } })) }) }).catch(() => {}); }); };
+  const fromHome = async (page, f, t) => { await page.click('header [data-view=home]'); await page.waitForTimeout(150); await page.fill('#hpFrom', f); await page.fill('#hpTo', t); await page.click('#hpGo'); await page.waitForTimeout(700); };
+  await test('M02 · 1A review · an ambiguous or partial start or destination is never guessed: Enter and Plan keep asking (both boxes) until a suggestion is chosen, which then plans', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 }); await mapSearch(ctx);
+    const r = {};
+    await fromHome(page, 'Springfield', 'Denver'); r.handoff = await rtState(page);
+    await page.press('#rtFromQ', 'Enter'); await page.waitForTimeout(300); r.enter = await rtState(page);
+    await page.click('#rtPlan'); await page.waitForTimeout(300); r.plan = await rtState(page);
+    await page.click('#rtFromList li:nth-child(2) button'); await page.waitForTimeout(800); r.picked = await rtState(page);
+    await fromHome(page, 'Denver', 'Springfield'); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(300); r.toEnter = await rtState(page);
+    await page.click('#rtPlan'); await page.waitForTimeout(300); r.toPlan = await rtState(page);
+    await fromHome(page, 'Los Angeles', 'Chica'); r.partial = await rtState(page);
+    await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(300); r.partialEnter = await rtState(page);
+    await ctx.close();
+    const asking = (x, box) => !x.result && /choose which|no place called/i.test(x.msg) && x.focus === (box === 'from' ? 'rtFromQ' : 'rtToQ') && !x[box + 'Chosen'] && x[box === 'from' ? 'sugFrom' : 'sugTo'] >= (box === 'from' || /spring/i.test(x.to) ? 2 : 1);
+    const bad = Object.entries({ handoff: asking(r.handoff, 'from'), enter: asking(r.enter, 'from'), plan: asking(r.plan, 'from'), toEnter: asking(r.toEnter, 'to'), toPlan: asking(r.toPlan, 'to'), partial: asking(r.partial, 'to'), partialEnter: asking(r.partialEnter, 'to') }).filter(([, ok]) => !ok).map(([k]) => `${k}: result ${r[k].result}, msg "${r[k].msg.slice(0, 40)}", focus ${r[k].focus}`);
+    const ok = !errors.length && !bad.length && r.picked.result && r.picked.fromChosen && /^Springfield Armory/.test(r.picked.from) && /^Springfield Armory/.test(r.picked.sum);
+    return { ok, detail: bad.join(' | ') || `start "Springfield" and destination "Springfield": after hand-off, Enter and Plan → still asking ("${r.enter.msg.slice(0, 50)}"), nothing planned or saved; partial "Chica" → asks too; choosing the 2nd suggestion → "${r.picked.sum.slice(0, 50)}"${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  await test('M02 · 1A review · a new From/To is a new trip (no inherited stopover, detour or old link); Resume opens exactly the saved trip; a shared-start link is not brought back; no location request', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844, init: inits(fakeGeo), storage: { lorewayRoute: JSON.stringify({ a: 'lax', b: 'nyc', w: '100', v: 'abq' }) } }); await mapSearch(ctx);
+    const r = {};
+    r.label = await txt(page, 'homeResume');
+    await fromHome(page, 'Springfield', 'Chicago'); r.half = await rtState(page);
+    await page.click('header [data-view=home]'); await page.waitForTimeout(200); r.label2 = await txt(page, 'homeResume');
+    await page.click('#homeResume'); await page.waitForTimeout(900); r.resume = await rtState(page);
+    await fromHome(page, 'Boston', 'Chicago'); r.fresh = await rtState(page);
+    await page.goto(APP + '#route=@36.71,-119.75,Shared%20start%20point~nyc~50~'); await page.waitForTimeout(1300); r.shared = await rtState(page);
+    await fromHome(page, 'Springfield', ''); r.afterShared = await rtState(page);
+    await page.click('header [data-view=home]'); await page.click('#home .routeEntry'); await page.waitForTimeout(800); r.reopen = await rtState(page);
+    const geo = await page.evaluate(() => window.__geo.ever.length + window.__geo.pending.length);
+    await ctx.close();
+    const ok = !errors.length && /Los Angeles, CA → New York, NY/.test(r.label)
+      && !r.half.result && r.half.via === '' && r.half.width === '50' && !/^#route=/.test(r.half.hash) && /"b":"nyc"/.test(r.half.saved) && /"v":"abq"/.test(r.half.saved) && /Los Angeles, CA → New York, NY/.test(r.label2)
+      && r.resume.result && /^Los Angeles, CA to New York, NY/.test(r.resume.sum) && /Albuquerque/.test(r.resume.sum) && r.resume.width === '100'
+      && r.fresh.result && /^Boston, MA to Chicago, IL/.test(r.fresh.sum) && !/through/.test(r.fresh.sum) && r.fresh.via === '' && r.fresh.width === '50' && /"w":"50"/.test(r.fresh.saved) && /"v":""/.test(r.fresh.saved)
+      && /shared start/i.test(r.shared.from) && !/shared start/i.test(r.afterShared.from + r.afterShared.sum) && !/^#route=/.test(r.afterShared.hash) && !/shared start/i.test(r.reopen.from) && !/36\.71|119\.75/.test(r.afterShared.saved + r.afterShared.hash + r.reopen.saved + r.reopen.hash) && geo === 0;
+    return { ok, detail: `saved LA→NY via Albuquerque at 100 mi: label "${r.label.slice(0, 60)}"; half-filled new trip → result ${r.half.result}, stopover "${r.half.via}", detour ${r.half.width}, link "${r.half.hash.slice(0, 20)}", saved trip kept ${/"v":"abq"/.test(r.half.saved)}; Resume → "${r.resume.sum.slice(0, 70)}" (detour ${r.resume.width}); Boston → Chicago → "${r.fresh.sum.slice(0, 50)}", stopover "${r.fresh.via}", detour ${r.fresh.width}; shared-start link then a new entry → start "${r.afterShared.from}", link "${r.afterShared.hash.slice(0, 20)}"; reopened planner start "${r.reopen.from.slice(0, 30)}"; location requests ${geo}${errors.length ? '; error ' + errors[0] : ''}` };
+  });
+  const toList = page => page.evaluate(() => [...document.querySelectorAll('#rtToList li button')].map(b => b.querySelector('strong').textContent + ' · ' + b.querySelector('small').textContent));
+  const previewOn = page => page.evaluate(() => !document.getElementById('rtResult').hidden && !!document.getElementById('rtStart').offsetParent);
+  await test('M02 · 1A review 2 · place identity in Online mode: "Denver, Colorado" (a city) is Denver, CO; a non-city or untyped "Denver" asks; two "Columbus, Ohio" results far apart both stay and ask; three Springfields and two built-in Portlands ask; one map-only "Bishop" is used', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    let variant = 'city';
+    await mapSearch(ctx, q => /^denver$/i.test(q) ? (variant === 'city' ? [['Denver', 'Colorado', 39.74, -104.98, 'city']] : variant === 'poi' ? [['Denver', 'Colorado', 39.75, -105.0, 'poi']] : [['Denver', 'Colorado', 39.74, -104.98]])
+      : /^columbus$/i.test(q) ? [['Columbus', 'Ohio', 39.96, -83.0, 'city'], ['Columbus', 'Ohio', 41.0, -84.4, 'town']]
+      : /^springfield$/i.test(q) ? [['Springfield', 'Illinois', 39.8, -89.65, 'city'], ['Springfield', 'Missouri', 37.21, -93.29, 'city'], ['Springfield', 'Oregon', 44.05, -123.02, 'city']]
+      : /^bishop$/i.test(q) ? [['Bishop', 'California', 37.36, -118.4, 'town']] : []);
+    const r = {};
+    await fromHome(page, 'Los Angeles', 'Denver'); await page.waitForTimeout(400); r.city = await rtState(page);
+    for (const v of ['poi', 'none']) { variant = v; await fromHome(page, 'Los Angeles', 'Denver'); await page.waitForTimeout(400); r[v] = await rtState(page); r[v + 'List'] = await toList(page); }
+    await fromHome(page, 'Los Angeles', 'Columbus'); await page.waitForTimeout(400); r.col = await rtState(page); r.colList = await toList(page);
+    await fromHome(page, 'Los Angeles', 'Springfield'); await page.waitForTimeout(400); r.spr = await rtState(page); r.sprList = await toList(page);
+    await fromHome(page, 'Los Angeles', 'Bishop'); await page.waitForTimeout(400); r.bishop = await rtState(page);
+    await fromHome(page, 'Los Angeles', 'Portland'); await page.waitForTimeout(400); r.port = await rtState(page); r.portList = await toList(page);
+    await ctx.close();
+    const asking = x => !x.result && /choose which/i.test(x.msg) && x.focus === 'rtToQ' && !x.toChosen;
+    const bad = [];
+    if (!(r.city.result && r.city.toChosen && r.city.to === 'Denver, CO')) bad.push(`city "Denver, Colorado": chose "${r.city.to}", planned ${r.city.result}, "${r.city.msg}"`);
+    if (!asking(r.poi) || !r.poiList.some(t => /^Denver, Colorado/.test(t))) bad.push(`non-city "Denver": planned ${r.poi.result}, "${r.poi.msg}"`);
+    if (!asking(r.none)) bad.push(`untyped "Denver": planned ${r.none.result}, "${r.none.msg}"`);
+    const cols = r.colList.filter(t => /^Columbus, Ohio ·/.test(t));
+    if (!asking(r.col) || cols.length !== 2 || cols[0] === cols[1]) bad.push(`two "Columbus, Ohio": ${JSON.stringify(r.colList)}, "${r.col.msg}"`);
+    if (!asking(r.spr) || r.sprList.filter(t => /Map search/.test(t)).length < 3) bad.push(`Springfield: ${r.sprList.length} choices, "${r.spr.msg}"`);
+    if (!asking(r.port) || !r.portList.some(t => /^Portland, OR/.test(t)) || !r.portList.some(t => /^Portland, ME/.test(t))) bad.push(`two built-in Portlands: ${JSON.stringify(r.portList)}, "${r.port.msg}"`);
+    if (!(r.bishop.result && /^Bishop, California/.test(r.bishop.to))) bad.push(`one map-only "Bishop": chose "${r.bishop.to}", planned ${r.bishop.result}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `city → Denver, CO, planned; non-city and untyped → "${r.poi.msg.slice(0, 30)}…"; Columbus → ${cols.join(' / ')}; Springfield → ${r.sprList.length} choices; Bishop → "${r.bishop.to}"` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+  await test('M02 · 1A review 2 · "Kansas City" in Online mode (Kansas City, MO built in; Kansas City, Kansas 3 miles away from the map search): the hand-off, Enter and Plan ask, before and after a late map reply, and nothing is chosen while it is pending; with no answer (failed, or none in 6 s) the person confirms', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    let delay = 1500, fail = false;
+    await mapSearch(ctx, q => /^kansas city$/i.test(q) ? (fail ? { abort: true } : { rows: [['Kansas City', 'Kansas', 39.115, -94.627, 'city'], ['Kansas City', 'Missouri', 39.1, -94.58, 'city']], delay }) : []);
+    const r = {}, snap = async k => { r[k] = await rtState(page); r[k].preview = await previewOn(page); r[k].list = await toList(page); };
+    await fromHome(page, 'Los Angeles', 'Kansas City'); await snap('handoffBefore'); await page.waitForTimeout(1300); await snap('handoffAfter');
+    delay = 0; await fromHome(page, 'Los Angeles', 'Kansas City'); await page.waitForTimeout(300); await snap('handoffQuick');
+    delay = 1500; await fromHome(page, 'Los Angeles', 'Denv'); await page.waitForTimeout(300);
+    await page.fill('#rtToQ', 'Kansas City'); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(300); await snap('enterBefore'); await page.waitForTimeout(1600); await snap('enterAfter');
+    await fromHome(page, 'Los Angeles', 'Denv'); await page.waitForTimeout(300);
+    await page.fill('#rtToQ', 'Kansas City'); await page.click('#rtPlan'); await page.waitForTimeout(300); await snap('planBefore'); await page.waitForTimeout(1600); await snap('planAfter');
+    fail = true; await fromHome(page, 'Los Angeles', 'Kansas City'); await page.waitForTimeout(300); await snap('failed');
+    fail = false; delay = 8000; await fromHome(page, 'Los Angeles', 'Kansas City'); await page.waitForTimeout(5800); await snap('timeout');
+    await ctx.close();
+    const pending = x => !x.result && !x.preview && !x.toChosen && /^Checking the online map search for places called “Kansas City”/.test(x.msg);
+    const asking = x => !x.result && !x.preview && !x.toChosen && /choose which “Kansas City”/i.test(x.msg) && x.focus === 'rtToQ' && x.list.some(t => /^Kansas City, Kansas/.test(t)) && x.list.some(t => /^Kansas City, MO/.test(t));
+    const confirm = x => !x.result && !x.preview && !x.toChosen && /^The online map search didn’t answer, so there may be other places called “Kansas City”/.test(x.msg) && x.focus === 'rtToQ' && x.list.some(t => /^Kansas City, MO/.test(t));
+    const bad = Object.entries({ handoffBefore: pending(r.handoffBefore), handoffAfter: asking(r.handoffAfter), handoffQuick: asking(r.handoffQuick), enterBefore: pending(r.enterBefore), enterAfter: asking(r.enterAfter), planBefore: pending(r.planBefore), planAfter: asking(r.planAfter), failed: confirm(r.failed), timeout: confirm(r.timeout) })
+      .filter(([, v]) => !v).map(([k]) => `${k}: chose "${r[k].to}" (${r[k].toChosen}), planned ${r[k].result}, "${r[k].msg.slice(0, 60)}", list ${JSON.stringify(r[k].list)}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `hand-off, Enter and Plan: "${r.enterBefore.msg.slice(0, 45)}…" while the reply is late, nothing chosen or previewed; then "${r.planAfter.msg.slice(0, 40)}…" with ${r.planAfter.list.length} choices incl. Kansas City, Kansas; a failed search and one with no answer in 6 s → "${r.timeout.msg.slice(0, 45)}…"` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+  await test('M02 · 1A review 2 · a reply to an earlier entry of the same text is ignored (query generation, not text); choosing "Kansas City, Kansas" or typing a full name plans; a state-qualified built-in name needs no search', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    let plan = {};
+    await mapSearch(ctx, (q, n) => /^kansas city$/i.test(q) ? (plan[n] || { rows: [] }) : /^kansas city, kansas$/i.test(q) ? { rows: [['Kansas City', 'Kansas', 39.115, -94.627, 'city']], delay: 400 } : /^kansas city, mo$/i.test(q) ? { rows: [], delay: 5000 } : []); // "Kansas City, MO": the search answers only after 5 s
+    const r = {};
+    await page.click('header [data-view=home]'); await page.fill('#hpFrom', 'Los Angeles'); await page.fill('#hpTo', 'Kansas City'); // 1st entry: late reply naming Kansas, Kansas
+    plan = { 1: { rows: [['Kansas City', 'Kansas', 39.115, -94.627, 'city']], delay: 1500 }, 2: { rows: [['Kansas City', 'Missouri', 39.1, -94.58, 'city']], delay: 2800 } };
+    await page.click('#hpGo'); await page.waitForTimeout(300); await page.click('header [data-view=home]'); await page.fill('#hpTo', 'Kansas City'); await page.click('#hpGo'); // 2nd entry of the same text
+    await page.waitForTimeout(1700); r.mid = await rtState(page); r.midList = await toList(page);
+    await page.waitForTimeout(1600); r.end = await rtState(page);
+    plan = { 3: { rows: [['Kansas City', 'Kansas', 39.115, -94.627, 'city']] } };
+    await fromHome(page, 'Los Angeles', 'Kansas City'); await page.waitForTimeout(300);
+    await page.locator('#rtToList li button', { hasText: 'Kansas City, Kansas' }).first().click(); await page.waitForTimeout(600); r.picked = await rtState(page);
+    await fromHome(page, 'Los Angeles', 'Kansas City, MO'); r.qualified = await rtState(page);
+    await fromHome(page, 'Los Angeles', 'Kansas City, Kansas'); await page.waitForTimeout(600); r.fullWeb = await rtState(page);
+    await ctx.close();
+    const bad = [];
+    if (r.mid.toChosen || r.mid.result || r.midList.some(t => /Kansas City, Kansas/.test(t))) bad.push(`stale reply used: chose "${r.mid.to}" (${r.mid.toChosen}), list ${JSON.stringify(r.midList)}, "${r.mid.msg}"`);
+    if (!(r.end.result && r.end.toChosen && r.end.to === 'Kansas City, MO')) bad.push(`after the current reply: chose "${r.end.to}", planned ${r.end.result}, "${r.end.msg}"`);
+    if (!(r.picked.result && /^Kansas City, Kansas/.test(r.picked.to) && /Kansas City, Kansas/.test(r.picked.sum))) bad.push(`choosing Kansas City, Kansas: "${r.picked.to}", planned ${r.picked.result}`);
+    if (!(r.qualified.result && r.qualified.to === 'Kansas City, MO')) bad.push(`"Kansas City, MO" with the search still running: "${r.qualified.to}", planned ${r.qualified.result}, "${r.qualified.msg}"`);
+    if (!(r.fullWeb.result && /^Kansas City, Kansas/.test(r.fullWeb.to))) bad.push(`"Kansas City, Kansas": "${r.fullWeb.to}", planned ${r.fullWeb.result}, "${r.fullWeb.msg}"`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `earlier entry's late reply ignored (still "${r.mid.msg.slice(0, 40)}…"); current reply → Kansas City, MO planned; picked → "${r.picked.to}"; "Kansas City, MO" planned at once; "Kansas City, Kansas" → "${r.fullWeb.to}"` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+  await test('M02 · 1A review 2 · Online mode off: no map-search request, built-in names still plan and the planner says what it searched; Springfield still asks. Editing a planned trip withdraws its preview and Start button; the saved trip still opens from Resume', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    let calls = 0; page.on('request', q => { if (/photon\.komoot\.io/.test(q.url())) calls++; });
+    const r = {};
+    await page.evaluate(() => lwSetOnline(false));
+    await fromHome(page, 'Los Angeles', 'Kansas City'); r.off = await rtState(page); r.scope = await page.evaluate(() => { const e = document.getElementById('rtScope'); return e && !e.hidden ? e.textContent : ''; });
+    await fromHome(page, 'Los Angeles', 'Springfield'); r.offSpr = await rtState(page); r.offList = await page.evaluate(() => document.getElementById('rtToList').textContent);
+    r.calls = calls;
+    await page.evaluate(() => lwSetOnline(true));
+    await fromHome(page, 'Los Angeles', 'Denver'); await page.waitForTimeout(400); r.planned = await rtState(page); r.plannedPreview = await previewOn(page); r.scopeOn = await page.evaluate(() => document.getElementById('rtScope').hidden);
+    await page.fill('#rtToQ', 'Kansas City'); await page.waitForTimeout(200); r.edited = await rtState(page); r.editedPreview = await previewOn(page);
+    await page.click('header [data-view=home]'); await page.waitForTimeout(200); r.label = await page.evaluate(() => document.getElementById('homeResume').textContent);
+    await page.click('#homeResume'); await page.waitForTimeout(900); r.resume = await rtState(page);
+    await ctx.close();
+    const bad = [];
+    if (!(r.off.result && r.off.to === 'Kansas City, MO')) bad.push(`offline "Kansas City": "${r.off.to}", planned ${r.off.result}, "${r.off.msg}"`);
+    if (!/built-in cities and Loreway places/.test(r.scope)) bad.push(`scope note "${r.scope}"`);
+    if (!(!r.offSpr.result && /choose which/i.test(r.offSpr.msg) && /only built-in cities and Loreway places are searched/i.test(r.offList))) bad.push(`offline Springfield: planned ${r.offSpr.result}, "${r.offSpr.msg}", list "${r.offList.slice(-80)}"`);
+    if (r.calls) bad.push(`${r.calls} map-search requests with Online mode off`);
+    if (!(r.planned.result && r.plannedPreview && r.scopeOn)) bad.push(`online Denver plan: ${r.planned.result}, preview ${r.plannedPreview}, scope note hidden ${r.scopeOn}`);
+    if (r.edited.result || r.editedPreview || r.edited.sum || /^#route=/.test(r.edited.hash)) bad.push(`after editing: preview ${r.editedPreview}, result ${r.edited.result}, summary "${r.edited.sum}", link "${r.edited.hash}"`);
+    if (!/Los Angeles, CA → Denver, CO/.test(r.label) || !(r.resume.result && /Denver, CO/.test(r.resume.sum))) bad.push(`Resume: "${r.label}" → "${r.resume.sum}"`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `offline: Kansas City → Kansas City, MO with "${r.scope.slice(0, 40)}…", Springfield asks, 0 map-search requests; editing a planned LA → Denver trip hides its preview and Start; Resume still "${r.label.trim().slice(0, 60)}"` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+  await test('M02 · 1A review · choosing a state wins over Near me: a late location reply or error is ignored, a finished Near me is switched off; Online mode off', async () => {
+    const off = { lorewayV2Prefs: JSON.stringify({ role: 'Passenger', voice: 'auto', speed: '1', depth: 'full', online: false }) };
+    const us = page => page.evaluate(() => ({ state: document.getElementById('usState').value, count: document.getElementById('usCount').textContent, btn: document.getElementById('usNear').textContent, on: document.getElementById('usNear').classList.contains('on'), busy: document.getElementById('usNear').disabled, tours: document.querySelectorAll('#usTours .usCaTour').length, q: document.getElementById('usQ').value }));
+    const out = [];
+    for (const late of ['answer', 'refuse']) {
+      const { ctx, page, errors } = await open(APP, { width: 390, height: 844, init: inits(fakeGeo), storage: off });
+      await page.click('#home [data-view=america]'); await page.waitForTimeout(900); await page.click('#usNear'); await page.waitForTimeout(100);
+      await page.click('header [data-view=home]'); await page.fill('#hsQ', 'texas'); await page.click('#hsList [data-code=TX]'); await page.waitForTimeout(500);
+      await page.evaluate(l => l === 'answer' ? window.__geo.answer(37.33, -121.89) : window.__geo.refuse(1), late); await page.waitForTimeout(400);
+      const r = await us(page);
+      if (errors.length || r.state !== 'TX' || !/^Texas · 18 places/.test(r.count) || r.on || r.busy || !/📍 Near me/.test(r.btn)) out.push(`late ${late}: state ${r.state}, "${r.count.slice(0, 40)}", button "${r.btn}"${r.busy ? ' (busy)' : ''}${errors.length ? ', error ' + errors[0] : ''}`);
+      await ctx.close();
+    }
+    { const { ctx, page, errors } = await open(APP, { width: 390, height: 844, init: inits(fakeGeo), storage: off });
+      await page.click('#home [data-view=america]'); await page.waitForTimeout(900); await page.click('#usNear'); await page.evaluate(() => window.__geo.answer(37.33, -121.89)); await page.waitForTimeout(400);
+      const nearOn = await us(page);
+      await page.click('header [data-view=home]'); await page.click('#hsList [data-code=CA]'); await page.waitForTimeout(500);
+      const r = await us(page);
+      const copy = await page.evaluate(() => { go('home'); document.getElementById('hsAll').scrollIntoView(); return { all: document.getElementById('hsAll').textContent, road: document.querySelector('#home .routeEntry').textContent }; });
+      if (errors.length || !nearOn.on || r.state !== 'CA' || !/^California · 34 places/.test(r.count) || r.on || r.tours !== 3 || !/50 states, DC and 5 territories/.test(copy.all) || !/lower 48/i.test(copy.road))
+        out.push(`finished Near me (${nearOn.on ? 'on' : 'off'}) then California: state ${r.state}, "${r.count.slice(0, 40)}", Near me on ${r.on}, tours ${r.tours}; "${copy.all}"; "${copy.road.trim().slice(0, 50)}"${errors.length ? ', error ' + errors[0] : ''}`);
+      await ctx.close(); }
+    return { ok: !out.length, detail: out.join(' | ') || 'Near me pending → Texas chosen → late answer and late refusal both ignored (Texas · 18 places, button reset); finished Near me → California chosen → Near me off, California · 34 places with its 3 tours; copy says "50 states, DC and 5 territories" and "Lower 48"' };
   });
 
   // ---- Responsive overflow at PLAN.md widths ----

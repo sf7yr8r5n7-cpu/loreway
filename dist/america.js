@@ -40,9 +40,14 @@ function filter(){
  if(/^#?\d{1,3}$/.test(raw)){let num=+raw.replace('#','');let r=all.find(r=>r[8]===num);if(r){list=[r];$('usCount').textContent='Place #'+num;draw(true);let d=$('park-'+r[0]);if(d)d.open=true;return}}
  list=all.filter(r=>(!state||r[2].split(',').includes(state))&&norm(r[1]+' '+r[5]+' '+names.filter(a=>r[2].split(',').includes(a.slice(0,2)))).includes(q))
  if(near)list=list.slice().sort((a,b)=>dist(near[0],near[1],a[3],a[4])-dist(near[0],near[1],b[3],b[4]))
- $('usCount').textContent=(list.length===1?'1 place':list.length+' places')+(near?' · closest to you first':'')+(list.length?'':' · try a different word')
+ $('usCount').textContent=(state&&!q?stateNames(state)+' · ':'')+(list.length===1?'1 place':list.length+' places')+(near?' · closest to you first':'')+(list.length?'':' · try a different word')
  let matches=state&&state!=='CA'||near?[]:tours.filter(([p,t,k])=>norm(p+' '+t+' California '+(k==='395'?'Highway 395':'')).includes(q))
  $('usTours').replaceChildren()
+ if(state==='CA'&&!q&&!near){const box=document.createElement('div');box.className='usCaTours';box.innerHTML='<h2>California guided journeys</h2>';
+  for(const [href,title,sub] of [['?tour=ca#journey','California','Tule Lake to San Diego · 35 stories'],['?tour=395#journey','Highway 395','Los Angeles to Bishop · 14 stories'],['#trails','High Sierra','John Muir Trail & El Capitan · 12 stories']]){
+   const a=document.createElement('a');a.href=href;a.className='usCaTour';const b=document.createElement('strong');b.textContent=title;const m=document.createElement('small');m.textContent=sub;a.append(b,m);
+   if(href==='#trails')a.onclick=e=>{e.preventDefault();$('trailEntry').click()};box.append(a)}
+  $('usTours').append(box)}
  if(matches.length&&q){
  let group=document.createElement('details'),head=document.createElement('summary');head.textContent='Also in the California tours: '+matches.length;group.append(head);group.open=matches.length<8
  for(let [p,t,k,i] of matches){let a=document.createElement('a');a.textContent=p+' · '+t;a.href='?tour='+k+'#listen-'+i;a.style.cssText='display:block;padding:10px 0';group.append(a)}
@@ -62,19 +67,25 @@ function goTo(num){
  $('usQ').value=String(num);$('usState').value='';near=null;nearBtn(false);filter();map.setView([r[3],r[4]],9);let d=$('park-'+r[0]);if(d){d.open=true;d.scrollIntoView({block:'center'})}
 }
 function nearBtn(on){$('usNear').classList.toggle('on',on);$('usNear').textContent=on?'✕ Near me (on)':'📍 Near me'}
+// Each Near me request has a token. Choosing a state, searching or leaving the guide cancels it, so a late reply or error
+// is ignored instead of replacing what the person chose. (1A review)
+let nearTok=0,nearAsk=false;
+function cancelNear(all){nearTok++;if(all)window.__nearNext=false;if(nearAsk){nearAsk=false;$('usNear').disabled=false;nearBtn(!!near&&!all)}if(all&&near){near=null;nearBtn(false)}}
+window.cancelNear=cancelNear;
 function findNear(){if(near){near=null;nearBtn(false);filter();return}
  if(!navigator.geolocation){$('usCount').textContent='Location isn\'t available in this browser.';return}
- $('usNear').disabled=true;$('usNear').textContent='Finding you…'
- navigator.geolocation.getCurrentPosition(p=>{$('usNear').disabled=false;near=[p.coords.latitude,p.coords.longitude];nearBtn(true);$('usQ').value='';$('usState').value='';filter();let first=list[0];if(first){let d=$('park-'+first[0]);if(d)d.open=true}},
-  e=>{$('usNear').disabled=false;nearBtn(false);$('usCount').textContent=e.code===1?'Location is turned off for Loreway. Allow it in your browser settings, or search by city or state.':'Couldn\'t find your location. Try again, or search by city or state.'},{maximumAge:120000,timeout:15000})}
+ $('usNear').disabled=true;$('usNear').textContent='Finding you…';const my=++nearTok;nearAsk=true
+ navigator.geolocation.getCurrentPosition(p=>{if(my!==nearTok)return;nearAsk=false;$('usNear').disabled=false;near=[p.coords.latitude,p.coords.longitude];nearBtn(true);$('usQ').value='';$('usState').value='';filter();let first=list[0];if(first){let d=$('park-'+first[0]);if(d)d.open=true}},
+  e=>{if(my!==nearTok)return;nearAsk=false;$('usNear').disabled=false;nearBtn(false);$('usCount').textContent=e.code===1?'Location is turned off for Loreway. Allow it in your browser settings, or search by city or state.':'Couldn\'t find your location. Try again, or search by city or state.'},{maximumAge:120000,timeout:15000})}
 window.usNearMe=()=>{if(!near)findNear()}
 $('homeNear').onclick=()=>{window.__nearNext=true;go('america');setTimeout(()=>{if(window.__nearNext&&map){window.__nearNext=false;findNear()}},400)}
 addEventListener('lw-online-change',()=>document.querySelectorAll('#usList details').forEach(d=>d.lwPic&&d.lwPic()));
+window.openState=code=>{cancelNear(true);$('usQ').value='';$('usState').value=code;if(map)filter()}; // call right after go('america')
 window.openUS=async()=>{
  if(map){map.invalidateSize();return}
  try{if(window.PLACES){all=window.PLACES;lore=window.LORE||{}}else{all=await (await fetch('places.json')).json();try{lore=await (await fetch('lore.json')).json()}catch{}}}catch{$('usCount').textContent='Place list unavailable. Reconnect and reopen Explore.';return}
  map=L.map('usMap',lwMapFeel({scrollWheelZoom:true,tap:true}));lwBaseTiles(map);layer=L.featureGroup().addTo(map)
- addRegister(map);const zc=()=>$('usMap').classList.toggle('far',map.getZoom()<5);map.on('zoomend',zc);zc();$("usMore").onclick=more;$('usState').onchange=$('usQ').oninput=filter;filter()
+ addRegister(map);const zc=()=>$('usMap').classList.toggle('far',map.getZoom()<5);map.on('zoomend',zc);zc();$("usMore").onclick=more;$('usState').onchange=()=>{cancelNear(true);filter()};$('usQ').oninput=()=>{cancelNear(false);filter()};filter()
  $('usNear').onclick=findNear
  $('usFull').onclick=()=>{let on=$('usMap').classList.toggle('big');$('usFull').textContent=on?'⤡ Smaller map':'⤢ Bigger map';map.invalidateSize()}
  let p=+new URLSearchParams(location.search).get('place');if(p)goTo(p);if(window.__nearNext){window.__nearNext=false;findNear()}

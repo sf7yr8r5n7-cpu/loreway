@@ -110,9 +110,10 @@ function linkHash(){if(!trip||trip.custom||!trip.A)return;history.replaceState(n
 function clearResult(){stopAll();if(trip&&!trip.custom)trip=null;$('rtResult').hidden=true;$('rtPlayer').hidden=true;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
 // Puts the planner back to a clean state in one step: no player, no result, no tour header, nothing playing or watching GPS.
 function resetView(){cancelHere();stopAll();trip=null;cur=0;heard.clear();$('rtPlayer').hidden=true;$('rtResult').hidden=true;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
-function resetPlanner(){resetView();for(const w of ['from','to']){ends[w]=null;sugs[w]=[];const el=$(w==='from'?'rtFromQ':'rtToQ');el.value='';el.classList.remove('chosen')}}
+function resetPlanner(){resetView();pendingGo=null;for(const w of ['from','to']){ends[w]=null;sugs[w]=[];qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);const el=$(w==='from'?'rtFromQ':'rtToQ');el.value='';el.classList.remove('chosen')}}
 function linkMsg(t){const el=$('rtLinkMsg');if(!el)return;el.textContent=t||'';el.hidden=!t}
-function plan(){stopAll();uncustom();for(const w of ['from','to'])if(!ends[w])pickTyped(w);const A=ends.from,B=ends.to,w=+$('rtWidth').value,v=$('rtVia').value;
+function plan(){stopAll();uncustom();pendingGo=null;for(const w of ['from','to'])if(!ends[w])startSearch(w); // both boxes search at once
+ for(const w of ['from','to'])if(!ends[w]){const r=pickTyped(w);if(r==='choose')return;if(r==='wait'){waitFor(plan);return}}const A=ends.from,B=ends.to,w=+$('rtWidth').value,v=$('rtVia').value;
  if(!A){toastR('Type a starting point, or tap Use my location.');$('rtFromQ').focus();return}if(!B){toastR('Type where you\'re headed.');$('rtToQ').focus();return}
  if(B.here){ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();linkMsg('“My location” can only be the starting point. Type where you’re headed.');$('rtToQ').focus();return}
  if(mi(A.lat,A.lon,B.lat,B.lon)<5){toastR('Your start and destination are the same place.');return}
@@ -139,7 +140,7 @@ function mapsLinks(){if(!trip||trip.follow)return;const md=trip.custom?trip.cust
  $('rtApple').href='https://maps.apple.com/?dirflg=d'+(oq&&!A.here?'&saddr='+oq:'')+'&daddr='+(v?encodeURIComponent(C[v][0]):dq);
  $('rtAppleNote').hidden=!v;if(v)$('rtAppleNote').textContent='Apple Maps opens the drive to '+C[v][0]+' first; start a new route from there to '+B.name+'.'}
 // ---- Search boxes: cities, Loreway places, and (online) any U.S. address or town ----
-const ends={from:null,to:null},sugs={from:[],to:[]};let geoT={};
+const ends={from:null,to:null},sugs={from:[],to:[]};let geoT={},blurT={};
 function norm(x){return x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
 function localMatches(q){q=norm(q.trim());if(!q)return[];const out=[];
  for(const k in C){const n=norm(C[k][0]);if(n.startsWith(q)||n.includes(' '+q)||(q.length>2&&n.includes(q)))out.push({...cityEnd(k),kind:'City',score:n.startsWith(q)?0:1})}
@@ -147,15 +148,79 @@ function localMatches(q){q=norm(q.trim());if(!q)return[];const out=[];
  return out.sort((a,b)=>a.score-b.score||a.name.localeCompare(b.name)).slice(0,8)}
 function showSugs(w){const ul=$(w==='from'?'rtFromList':'rtToList');ul.replaceChildren();const list=sugs[w];const q=$(w==='from'?'rtFromQ':'rtToQ').value.trim();ul.hidden=!list.length;
  if(!list.length&&q.length>=3&&!lwOnline()&&document.activeElement===$(w==='from'?'rtFromQ':'rtToQ')){const li=document.createElement('li');li.className='rtSugNote';li.textContent='No city or Loreway place matches. Street addresses and small towns need Online mode.';ul.append(li);ul.hidden=false}
- list.forEach((e,i)=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=e.name;b.querySelector('small').textContent=e.kind||'';b.onmousedown=ev=>ev.preventDefault();b.onclick=()=>choose(w,e);li.append(b);ul.append(li)})}
-function choose(w,e,quiet){if(w==='from')cancelHere();ends[w]=e;$(w==='from'?'rtFromQ':'rtToQ').value=e.here?'📍 '+e.name:e.name;sugs[w]=[];showSugs(w);$(w==='from'?'rtFromQ':'rtToQ').classList.toggle('chosen',true);if(!quiet&&ends.from&&ends.to){plan();if(trip&&!$('rtResult').hidden)setTimeout(()=>$('rtSummary').scrollIntoView({behavior:'smooth',block:'start'}),120)}}
-function onType(w){if(w==='from')cancelHere();const q=$(w==='from'?'rtFromQ':'rtToQ').value;ends[w]=null;$(w==='from'?'rtFromQ':'rtToQ').classList.remove('chosen');sugs[w]=localMatches(q);showSugs(w);clearTimeout(geoT[w]);
- if(q.trim().length>=3&&navigator.onLine!==false)geoT[w]=setTimeout(()=>online(w,q),550)}
-function online(w,q){if(!lwOnline())return;lwFetchJSON('https://photon.komoot.io/api/?limit=5&lang=en&bbox=-125,24.3,-66.9,49.5&q='+encodeURIComponent(q)).then(j=>{if($(w==='from'?'rtFromQ':'rtToQ').value!==q)return;
- const seen=new Set(sugs[w].map(e=>norm(e.name)));for(const f of j.features||[]){const p=f.properties||{};if(p.countrycode&&p.countrycode!=='US')continue;const head=p.housenumber&&p.street?p.housenumber+' '+p.street:(p.name||p.street||p.city);if(!head)continue;
-  const name=[head,p.city&&p.city!==head?p.city:'',p.state].filter(Boolean).join(', ');if(seen.has(norm(name)))continue;seen.add(norm(name));sugs[w].push({name,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],kind:p.housenumber?'Address':'Map search'})}
- showSugs(w)}).catch(()=>{})}
-function pickTyped(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value.trim();if(!q)return;const list=sugs[w].length?sugs[w]:localMatches(q);if(list.length)choose(w,list[0],true)}
+ const count={};for(const e of list)count[norm(e.name)]=(count[norm(e.name)]||0)+1;
+ list.forEach((e,i)=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=e.name;
+  // two different places with the same label are told apart by where they are (built-in city list; nothing is sent anywhere)
+  let k=e.kind||'';if(count[norm(e.name)]>1){const n=nearest(e.lat,e.lon,1)[0];if(n)k+=' · '+(n[1]<3?'in ':'about '+Math.round(n[1])+' mi from ')+C[n[0]][0]}
+  b.querySelector('small').textContent=k;b.onmousedown=ev=>ev.preventDefault();b.onclick=()=>choose(w,e);li.append(b);ul.append(li)});
+ if(list.length&&!lwOnline()){const li=document.createElement('li');li.className='rtSugNote';li.textContent='Online mode is off: only built-in cities and Loreway places are searched.';ul.append(li)}}
+const ASKING=/^(Choose which|No place called|Checking the online map search|The online map search didn)/;
+function choose(w,e,quiet){if(w==='from')cancelHere();if(ASKING.test(($('rtLinkMsg')||{}).textContent||''))linkMsg('');qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);ends[w]=e;$(w==='from'?'rtFromQ':'rtToQ').value=e.here?'📍 '+e.name:e.name;sugs[w]=[];showSugs(w);$(w==='from'?'rtFromQ':'rtToQ').classList.toggle('chosen',true);
+ const other=w==='from'?'to':'from',ready=ends[other]||$(other==='from'?'rtFromQ':'rtToQ').value.trim(); // the other box may still need resolving: plan() resolves it, waits or asks
+ if(!quiet&&ready){plan();if(trip&&!$('rtResult').hidden)setTimeout(()=>$('rtSummary').scrollIntoView({behavior:'smooth',block:'start'}),120)}}
+// Editing a box makes its place unresolved: an active preview or Start button for the old places is withdrawn (the saved
+// trip stays as it was, for Resume). Every edit starts a new query generation for that box.
+function onType(w){if(w==='from')cancelHere();const q=$(w==='from'?'rtFromQ':'rtToQ').value;ends[w]=null;$(w==='from'?'rtFromQ':'rtToQ').classList.remove('chosen');
+ const g=++qGen[w];srch[w]=null;pendingGo=null;if(ASKING.test(($('rtLinkMsg')||{}).textContent||''))linkMsg('');
+ if(!$('rtResult').hidden||(trip&&!trip.custom)){clearResult();$('rtSummary').textContent='';if(/^#route=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search)}
+ sugs[w]=localMatches(q);showSugs(w);clearTimeout(geoT[w]);
+ if(q.trim().length>=3&&navigator.onLine!==false)geoT[w]=setTimeout(()=>online(w,q,g),550)}
+// ---- Name resolution (1A review, round 2) ----
+// A map-search reply counts only for the query generation it was asked for, so a reply to an older edit or entry can't
+// bring choices back. Bare names wait for the current search in Online mode (6 s at most); with no answer, the person confirms.
+const qGen={from:0,to:0},srch={from:null,to:null};let pendingGo=null;
+const SN=Object.create(null);for(const x of 'AK Alaska|AL Alabama|AR Arkansas|AS American Samoa|AZ Arizona|CA California|CO Colorado|CT Connecticut|DC District of Columbia|DE Delaware|FL Florida|GA Georgia|GU Guam|HI Hawaii|IA Iowa|ID Idaho|IL Illinois|IN Indiana|KS Kansas|KY Kentucky|LA Louisiana|MA Massachusetts|MD Maryland|ME Maine|MI Michigan|MN Minnesota|MO Missouri|MP Northern Mariana Islands|MS Mississippi|MT Montana|NC North Carolina|ND North Dakota|NE Nebraska|NH New Hampshire|NJ New Jersey|NM New Mexico|NV Nevada|NY New York|OH Ohio|OK Oklahoma|OR Oregon|PA Pennsylvania|PR Puerto Rico|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|VA Virginia|VI U.S. Virgin Islands|VT Vermont|WA Washington|WI Wisconsin|WV West Virginia|WY Wyoming'.split('|')){const c=x.slice(0,2);SN[c.toLowerCase()]=c;SN[norm(x.slice(3))]=c} // same list as home.js
+function stCode(x){return SN[norm(String(x||'').trim().replace(/\.$/,''))]||''}
+const isWeb=e=>e.kind==='Map search'||e.kind==='Address';
+function base(e){return norm(e.name.split(',')[0].trim())}
+// What kind of place an entry is, and its state(s): built-in cities and Loreway places from their own data, map results from
+// the reply. Anything not known stays empty, and an empty identity never counts as the same place.
+function ident(e){if(e.kind==='City')return {type:'city',sts:[stCode(e.name.split(',').pop())].filter(Boolean)};
+ if(/^Loreway place/.test(e.kind||''))return {type:'place',sts:e.sts||[]};if(isWeb(e))return {type:e.type||'',sts:e.st?[e.st]:[]};return {type:'',sts:[]}}
+// The same place: both are towns or cities, in the same single state, with the same name, within 25 miles. "Kansas City, Kansas"
+// is not "Kansas City, MO", an address is not a city, and a historic site is not a town.
+function samePlace(a,b){const A=ident(a),B=ident(b);return A.type==='city'&&B.type==='city'&&A.sts.length===1&&B.sts.length===1&&A.sts[0]===B.sts[0]&&base(a)===base(b)&&miles(a.lat,a.lon,b.lat,b.lon)<25}
+function localExact(b){const out=[];for(const k in C)if(norm(C[k][0].split(',')[0])===b)out.push({...cityEnd(k),kind:'City'});
+ for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0]))continue;if(norm(row[1])===b)out.push({name:row[1]+', '+row[2],lat:row[3],lon:row[4],kind:'Loreway place #'+row[8],sts:row[2].split(',')})}return out}
+function online(w,q,g){if(!lwOnline()||qGen[w]!==g||(srch[w]&&srch[w].g===g))return;const s=srch[w]={g,state:'pending',res:[]};
+ const t=setTimeout(()=>{if(qGen[w]===g&&s.state==='pending'){s.state='failed';settle()}},6000);
+ lwFetchJSON('https://photon.komoot.io/api/?limit=5&lang=en&bbox=-125,24.3,-66.9,49.5&q='+encodeURIComponent(q)).then(j=>{if(qGen[w]!==g)return;
+  for(const f of j.features||[]){const p=f.properties||{};if(p.countrycode&&p.countrycode!=='US')continue;const head=p.housenumber&&p.street?p.housenumber+' '+p.street:(p.name||p.street||p.city);if(!head)continue;
+   const name=[head,p.city&&p.city!==head?p.city:'',p.state].filter(Boolean).join(', '),
+    type=p.housenumber?'address':(p.osm_key==='place'&&/^(city|town|village|hamlet|municipality)$/.test(p.osm_value||''))||p.type==='city'?'city':(p.osm_key||p.type?'other':''),
+    e={name,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],kind:p.housenumber?'Address':'Map search',type,st:stCode(p.state)};
+   // a repeat of a listed entry only when it is also in the same place; same-named places elsewhere stay separate choices
+   if(localMatches(q).concat(s.res).some(x=>norm(x.name)===norm(name)&&ident(x).sts.join()===ident(e).sts.join()&&miles(x.lat,x.lon,e.lat,e.lon)<2))continue;s.res.push(e)}
+  s.state='done';if(!$(w==='from'?'rtFromList':'rtToList').hidden||document.activeElement===$(w==='from'?'rtFromQ':'rtToQ'))refill(w);settle()}).catch(()=>{if(qGen[w]===g&&s.state==='pending'){s.state='failed';settle()}}).finally(()=>clearTimeout(t))}
+// The list for a box: built-in matches, then the map results for this exact entry (if any).
+function refill(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value,s=srch[w];sugs[w]=localMatches(q).concat(s&&s.g===qGen[w]?s.res:[]);showSugs(w)}
+function scopeNote(){const el=$('rtScope');if(el)el.hidden=lwOnline()}
+function startSearch(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value;if(!lwOnline()||q.trim().length<3||(srch[w]&&srch[w].g===qGen[w]))return;clearTimeout(geoT[w]);online(w,q,qGen[w])}
+// When a search answers, an action that was waiting for it (Plan, Enter, the home hand-off) carries on, but only if neither
+// box has changed since and the planner is still showing.
+function settle(){const p=pendingGo;if(!p)return;if(p.g.from!==qGen.from||p.g.to!==qGen.to||$('route').hidden){pendingGo=null;return}pendingGo=null;p.run()}
+function waitFor(run){pendingGo={g:{from:qGen.from,to:qGen.to},run}}
+// Who the typed name can be. {e}: exactly one place. {wait}: the map search for this exact entry hasn't answered yet.
+// Otherwise the person chooses ({unverified} when the search didn't answer). A state-qualified name with exactly one built-in
+// match needs no search; two different built-in matches always ask.
+function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=parts.length>1,qst=qual?stCode(parts[parts.length-1]):'',full=norm(q.replace(/\s*,\s*/g,', '));
+ const fit=e=>base(e)===b&&(!qual||norm(e.name)===full||(!!qst&&ident(e).sts.includes(qst)));
+ const local=localExact(b).filter(fit);if(qual&&local.length===1)return {e:local[0]};if(local.length>1)return {};
+ const s=srch[w],cur=s&&s.g===qGen[w]&&s.state!=='pending',needNet=lwOnline()&&q.length>=3;
+ if(needNet&&!cur)return {wait:true};
+ const web=cur?s.res.filter(fit):[],groups=local.map(e=>[e]);
+ for(const e of web){const hit=groups.find(x=>samePlace(x[0],e));if(hit)hit.push(e);else groups.push([e])}
+ if(needNet&&s.state==='failed')return {unverified:true};
+ return groups.length===1?{e:groups[0][0]}:{}}
+// Resolves a typed box only when exactly one place has that name; otherwise shows the choices, says so and keeps focus there.
+// Never takes the first suggestion of an ambiguous or partial name. Returns 'chosen', 'empty', 'choose' or 'wait'.
+function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim();if(!q)return 'empty';const r=resolveName(w,q);
+ if(r.e){choose(w,r.e,true);return 'chosen'}
+ if(r.wait){startSearch(w);linkMsg('Checking the online map search for places called “'+q+'”…');return 'wait'}
+ refill(w);const list=sugs[w];
+ const box=w==='from'?'starting point':'destination';
+ linkMsg(r.unverified?(list.length?'The online map search didn’t answer, so there may be other places called “'+q+'”. Choose from the list under the '+box+' to confirm.':'The online map search didn’t answer and no built-in place is called “'+q+'”. Check the spelling, or try again.')
+  :list.length?'Choose which “'+q+'” you mean from the list under the '+box+'.':'No place called “'+q+'” was found. Check the spelling, or pick a suggestion.');$(id).focus();return 'choose'}
 // A "Use my location" request belongs to the start the person asked for. It is invalidated when the start is replaced
 // (typed, chosen, swapped), the planner is reset or left, a link opens, or a trip starts. Choosing a destination keeps it.
 let hereTok=0;function cancelHere(){hereTok++;const btn=$('rtHere');if(btn){btn.disabled=false;btn.textContent='📍 Use my location'}}
@@ -227,7 +292,7 @@ function stopAll(){rtEpoch++;stopVoice();if(gw){gw.stop();gw=null}held=false;res
 if(window.lwStops)lwStops.route=()=>{if(playingNow)stopVoice()};
 window.stopRoute=()=>{cancelHere();stopAll()}; // leaving the planner
 window.stopRouteVoice=()=>stopVoice(); // used when Online mode switches off during narration that needs the internet
-window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}resetView();uncustom();cityOptions();linkMsg('');let saved=null;
+window.openRoute=()=>{scopeNote();if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}resetView();uncustom();cityOptions();linkMsg('');let saved=null;
  if(/^#route=/.test(location.hash)){const r=parseRoute(location.hash.slice(7));if(r.error){resetPlanner();linkMsg('This trip link isn’t valid, so it wasn’t opened. Choose a start and destination below.');history.replaceState(null,'',location.pathname+location.search)}
   else{saved=r;history.replaceState(null,'','#route='+[r.A.needHere?'here':tok(r.A,true),tok(r.B,true),r.w,r.v].join('~'))}} // rewritten at once, so an old exact position never stays in the address bar
  else saved=loadSaved();
@@ -237,12 +302,38 @@ window.openRoute=()=>{if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}r
  choose('from',saved.A,true);plan()};
 window.routePlan=(f,t,w,v)=>{choose('from',typeof f==='string'?cityEnd(f):f,true);choose('to',typeof t==='string'?cityEnd(t):t,true);$('rtVia').value=v||'';$('rtWidth').value=String(w||50);plan();return trip};
 window.routeSearch=q=>localMatches(q);
-function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{cancelHere();const a=ends.from,b=ends.to,qa=$('rtFromQ').value,qb=$('rtToQ').value;
+// Home page entry (1A): the From/To boxes on Explore hand over to this planner. A typed place is chosen only when it's
+// unambiguous (one match, or an exact name); otherwise the planner shows its suggestions so the person picks. Location is
+// used only when they tapped "Use my location" on the home page.
+// Home page entry (1A): a new trip, never a continuation of the last one. It doesn't restore the old link or saved trip,
+// resets the optional stopover and detour to their defaults, cancels pending searches and location requests, and takes an
+// old #route= link out of the address bar. The saved trip stays as it was (for Resume) until a new route is planned.
+// A typed place is chosen only when its name is exact and unique; otherwise the planner shows the choices.
+window.routeFromHome=(f,t,here)=>{stopAll();cancelHere();for(const w of ['from','to'])clearTimeout(geoT[w]);resetView();uncustom();resetPlanner();clearResult();linkMsg('');$('rtSummary').textContent='';
+ $('rtVia').value='';$('rtWidth').value='50';
+ if(/^#route=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
+ // The typed names go through the same resolution as Plan and Enter: exact and unique only, and in Online mode only after
+ // the map search for exactly these entries has answered (a unique state-qualified built-in name needs no search).
+ const put=(w,q)=>{$(w==='from'?'rtFromQ':'rtToQ').value=q;if(q.trim()){onType(w);sugs[w]=[];showSugs(w)}}; // lists open only if the person has to choose
+ if(!here)put('from',f);put('to',t);
+ if(here)useHere(false);
+ if(!here&&f.trim()&&t.trim()){plan();return trip?'planned':'choose'}
+ const typed=!here&&f.trim()?'from':t.trim()?'to':null,empty=here?(t.trim()?null:'to'):f.trim()?'to':'from';
+ const then=()=>{if(empty)$(empty==='from'?'rtFromQ':'rtToQ').focus()};
+ const one=()=>{pendingGo=null;const r=pickTyped(typed);if(r==='wait')waitFor(one);else if(r==='chosen')then()};
+ if(typed){startSearch(typed);one()}else setTimeout(then,0);
+ return 'choose'};
+// Resume (1A): opens exactly the saved trip its label names, not whatever link is in the address bar.
+window.routeResume=()=>{if(/^#route=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);go('route')};
+window.routeSavedLabel=()=>{const s=loadSaved();return s&&s.A&&s.B&&!s.A.needHere?s.A.name+' → '+s.B.name:null};
+function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{cancelHere();pendingGo=null;for(const w of ['from','to']){qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);sugs[w]=[];showSugs(w)}const a=ends.from,b=ends.to,qa=$('rtFromQ').value,qb=$('rtToQ').value;
   if(a&&a.here){ends.from=b;$('rtFromQ').value=qb;$('rtFromQ').classList.toggle('chosen',!!b);ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();history.replaceState(null,'',location.pathname+location.search);linkMsg('“My location” can only be the starting point, so the destination was cleared. Type where you’re headed.');$('rtToQ').focus();return}
   ends.from=b;ends.to=a;$('rtFromQ').value=qb;$('rtToQ').value=qa;if(a&&b)plan()};
- for(const w of ['from','to']){const inp=$(w==='from'?'rtFromQ':'rtToQ');inp.oninput=()=>onType(w);inp.onfocus=()=>{if(!ends[w]&&inp.value)onType(w)};inp.onblur=()=>setTimeout(()=>{sugs[w]=[];showSugs(w)},150);
-  inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();pickTyped(w);if(w==='from')$('rtToQ').focus();else plan()}else if(ev.key==='Escape'){sugs[w]=[];showSugs(w)}}}
+ for(const w of ['from','to']){const inp=$(w==='from'?'rtFromQ':'rtToQ');inp.oninput=()=>onType(w);inp.onfocus=()=>{clearTimeout(blurT[w]);if(!ends[w]&&inp.value.trim()&&!sugs[w].length)refill(w)};inp.onblur=()=>{blurT[w]=setTimeout(()=>{sugs[w]=[];showSugs(w)},150)}; // focus coming back ("choose which…") keeps the choices open
+  const next=()=>{pendingGo=null;if(!ends[w]){const r=pickTyped(w);if(r==='choose')return;if(r==='wait'){waitFor(next);return}}if(w==='from')$('rtToQ').focus();else plan()};
+  inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();next()}else if(ev.key==='Escape'){sugs[w]=[];showSugs(w)}}}
  $('rtHere').onclick=()=>useHere(false);
+ addEventListener('lw-online-change',()=>{scopeNote();for(const w of ['from','to'])if(!ends[w]&&sugs[w].length)showSugs(w)});
  addEventListener('hashchange',()=>{if(/^#route=/.test(location.hash)&&!$('route').hidden)window.openRoute()}); // a pasted trip link opens even if the planner is already showing
  $('rtShare').onchange=()=>{if(!trip||!trip.A)return;if(trip.A.here){trip.A.share=$('rtShare').checked;linkHash();return}
   if(trip.A.shared&&!$('rtShare').checked){const B=trip.B,w=trip.width,v=trip.via||'';resetView();ends.from=null;$('rtFromQ').value='';$('rtFromQ').classList.remove('chosen');
