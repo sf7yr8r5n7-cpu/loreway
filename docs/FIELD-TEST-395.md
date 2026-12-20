@@ -17,6 +17,16 @@ This checklist is for real-world testing of the journey map pilot (M02 · 1B; `d
 - [ ] **Sound:** volume up, ring/silent switch noted, Bluetooth/CarPlay audio noted (CarPlay isn't supported; audio simply plays through the phone or a connected speaker).
 - [ ] **Screen:** set Display & Brightness → Auto-Lock to "Never" for the test, or note your setting. The page can't keep the screen awake by itself.
 
+## Start here: parked, simulated (no GPS needed)
+
+Do this first, parked, before any GPS test. It checks both narration paths without using your location.
+
+- [ ] **Recording path:** Settings → Voice "Automatic · …" (the default). Start the Highway 395 tour with "Play in order". The status should say "Playing recording". Pause, wait, resume, and skip to the next story once.
+- [ ] **Device-voice path:** pick a device voice in Settings, start "Play in order" again, and repeat pause, resume and skip. Note whether the device voice spoke or the app switched to the recording.
+- [ ] **Offline:** with Online mode off (and, if the offline pack is saved, in Airplane Mode), play one story each way. Note whether it plays, or whether the screen says plainly that audio is unavailable.
+
+Then test GPS as a passenger (sections 1–8). Results from this parked check are enough to tell whether narration works on your iPhone, even before a drive.
+
 ## Simulated vs real: make sure you always know which one you're in
 
 - [ ] **Simulated:** choose "Play in order" and start. The map chip says **"Simulated drive · not your location"** and the marker says **SIM**. No location prompt appears.
