@@ -30,8 +30,8 @@ let showAll=false;
 function renderList(){const raw=$h('hsQ').value.trim(),q=norm(raw);let list;
  if(q)list=rows.filter(r=>norm(r.name).includes(q)||norm(r.code)===q);else list=showAll?rows:FEATURED.map(c=>rows.find(r=>r.code===c));
  $h('hsList').replaceChildren(...list.map(rowButton));
- const more=$h('hsAll');more.hidden=!!q;more.textContent=showAll?'Show fewer':'Show all '+rows.length+' states and territories';more.setAttribute('aria-expanded',String(showAll));
- $h('hsCount').textContent=q?(list.length?list.length+(list.length===1?' match':' matches'):'No state or territory matches “'+raw+'”. Check the spelling, or search places in the United States guide.'):showAll?'All '+rows.length+' states and territories, A to Z':'States with the most places'}
+ const more=$h('hsAll');more.hidden=!!q;more.textContent=showAll?'Show fewer':'Show all '+rows.length+': '+rows.filter(r=>!r.terr&&r.code!=='DC').length+' states, DC and '+rows.filter(r=>r.terr).length+' territories';more.setAttribute('aria-expanded',String(showAll));
+ $h('hsCount').textContent=q?(list.length?list.length+(list.length===1?' match':' matches'):'No state or territory matches “'+raw+'”. Check the spelling, or search places in the United States guide.'):showAll?'All '+rows.length+' (50 states, DC and territories), A to Z':'States with the most places'}
 const more=document.createElement('button');more.type='button';more.id='hsAll';more.className='outline hsAll';more.onclick=()=>{showAll=!showAll;renderList();if(showAll)$h('hsList').querySelector('button')?.focus()};
 $h('hsList').after(more);
 $h('hsQ').oninput=renderList;$h('hsQ').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const b=$h('hsList').querySelector('button');if(b&&$h('hsQ').value.trim())b.click()}};
@@ -44,14 +44,15 @@ for(const r of rows){const p=POS[r.code];if(!p)continue;const t=document.createE
 const msg=t=>{$h('hpMsg').textContent=t};
 function toPlanner(here){const f=$h('hpFrom').value.trim(),t=$h('hpTo').value.trim();
  if(!here&&!f&&!t){msg('Type where you’re starting and where you’re headed.');$h('hpFrom').focus();return}
- msg('');go('route');setTimeout(()=>window.routeFromHome&&window.routeFromHome(here?'':f,t,here),0)}
+ msg('');window.__rtSkipOpen=true;go('route'); // a new trip: the planner doesn't restore the last link or saved trip first
+ setTimeout(()=>window.routeFromHome&&window.routeFromHome(here?'':f,t,here),0)}
 $h('hpGo').onclick=()=>toPlanner(false);$h('hpHere').onclick=()=>toPlanner(true);
 $h('hpSwap').onclick=()=>{const a=$h('hpFrom').value;$h('hpFrom').value=$h('hpTo').value;$h('hpTo').value=a;msg('')};
 $h('hpFrom').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$h('hpTo').focus()}};
 $h('hpTo').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();toPlanner(false)}};
 // ---- Resume: only when a road trip is really saved on this device ----
 function resume(){const b=$h('homeResume'),label=window.routeSavedLabel&&window.routeSavedLabel();b.hidden=!label;if(label)b.textContent='Continue your saved road trip · '+label+' ›'}
-$h('homeResume').onclick=()=>go('route');
+$h('homeResume').onclick=()=>window.routeResume?window.routeResume():go('route'); // opens the saved trip its label names
 new MutationObserver(()=>{if(!$h('home').hidden)resume()}).observe($h('home'),{attributes:true,attributeFilter:['hidden']});
 resume();
 window.lwHome={rows,counts,renderList};

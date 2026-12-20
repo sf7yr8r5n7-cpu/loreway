@@ -30,6 +30,22 @@ This is the Explore page and header as built from the approved design in draft P
   - The redundant "4 ways to travel" stat is gone; the travel-mode cards already show the modes.
   - Photography, colour-coded travel modes, popular trips, "Explore the United States" and "Plan your own road trip" are unchanged.
 
+## Review round 1 (Mike at `1849db3`): fixed
+
+- **Ambiguous or partial names are never guessed.**
+  - The planner resolves a typed box only when its name is exact and unique ("Denver" → Denver, CO). Otherwise ("Springfield", "Chica") it shows the choices, says "Choose which “Springfield” you mean…", and keeps focus in that box. This holds for the home hand-off, Enter and Plan, for both start and destination.
+  - Choosing a suggestion plans the trip. Focus returning to the box keeps the choices open.
+  - An unknown name says "No place called “…” was found."
+- **A new From/To is a new trip; Resume is separate.**
+  - The home hand-off doesn't restore the last link or saved trip. It resets the optional stopover and detour to their defaults (none, 50 miles), cancels pending searches and location requests, removes an old `#route=` link from the address bar and clears the old summary.
+  - The saved trip is unchanged until a new route is actually planned, so "Continue your saved road trip" still opens exactly that trip (`routeResume()` ignores whatever link is in the address bar).
+  - A shared-start link isn't brought back.
+- **Choosing a state wins over Near me.**
+  - Each Near me request has a token. Choosing a state (from Explore or the guide's menu) switches Near me off.
+  - Typing a search or leaving the guide cancels a request still waiting, so a late location reply or error is ignored instead of replacing the chosen state. The button resets.
+  - No extra location request.
+- **Wording:** "Show all 56: 50 states, DC and 5 territories"; the road-trip card says "Lower 48 · approximate route".
+
 ## Not changed
 
 - **Legacy links:** `?place=…`, `#route=…`, `#mode=…`, `#trip=…`, `?tour=395#listen-0` and `?tour=ca#journey` work as before (tested).
@@ -45,13 +61,18 @@ This is the Explore page and header as built from the approved design in draft P
 - `dist/route.js`: `routeFromHome()` and `routeSavedLabel()`.
 - `dist/app.js`: album cleanup when leaving Passport.
 - `dist/style.css`: new section styles, and 44 px header navigation buttons.
-- Offline pack: cache `loreway-pack-41`, with `home.js` added.
+- Offline pack: cache `loreway-pack-42` (after integrating #42), with `home.js` added.
 
 ## Tests
 
-`tests/smoke.js` has 5 "M02 · 1A home" tests, and the "every main screen" test now uses the new header:
+`tests/smoke.js` has 5 "M02 · 1A home" tests and 3 "M02 · 1A review" tests, and the "every main screen" test now uses the new header:
 1. The three-item navigation opens real screens, and the California tours are still on Explore.
 2. The state list: real counts for all 56 rows, search, the zero-result message, 44 px rows; California opens with its tours, Texas without them.
 3. From/To: home → planner → route preview → role → start, plus ambiguous names, empty and half-filled boxes, swap, and no location request before the tap.
 4. Resume only for a real saved trip; hero numbers from the catalog.
 5. At 320, 375, 390, 768 and 1440 px: no overflow, new controls at least 44 px, map overview only from 600 px, and no outside requests with Online mode off.
+6. Review: no guessing between places (both boxes; hand-off, Enter and Plan; a chosen suggestion plans).
+7. Review: new trip vs Resume. Covers a saved Los Angeles → New York trip via Albuquerque at 100 miles, a half-filled new entry, Resume, a full new trip with default options, and a shared-start link not brought back, with no location request.
+8. Review: state choice vs Near me, with late answer, late refusal and a finished Near me, with Online mode off.
+
+The 3 review tests fail on `1849db3`. Deliberate breakages were caught by these tests (Plan taking the first suggestion, a kept stopover/detour, an old link left in place, a late Near me reply). The one change they can't see is skipping the planner's restore on a new trip, because the new-trip reset already gives the same result.

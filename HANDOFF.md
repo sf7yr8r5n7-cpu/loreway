@@ -141,3 +141,10 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - Mike's nonblocking follow-ups: weak, lost or stale GPS after an off-corridor fix (or past the last stop) now says the next story is unknown, never "No more stories". "No more stories" needs a live fix.
   - "Northbound: Los Angeles → Bishop" shows on every journey screen, including Driver, and in the setup note.
   - `docs/FIELD-TEST-395.md` is the iPhone checklist. Cache `loreway-pack-40`. 1 new test (fails on 8e47567).
+- 1A review round 1 (Mike at `1849db3`):
+  - Main (#42) integrated, with one pack version `loreway-pack-42`.
+  - Planner `pickTyped` never takes the first suggestion of an ambiguous or partial name (`exactOne`); `plan()` and Enter stop with "Choose which…".
+  - `routeFromHome` is a new trip (skips restore, resets stopover/detour, cancels searches and location, clears the old link and summary); `routeResume` opens the saved trip.
+  - US guide Near me requests carry a token (`nearTok`/`cancelNear`); a state choice switches Near me off and late replies are ignored.
+  - Copy: "50 states, DC and 5 territories", "Lower 48 · approximate route".
+  - 3 new tests (fail on `1849db3`).
