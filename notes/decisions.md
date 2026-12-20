@@ -2,6 +2,8 @@
 
 Newest first. Format: **date — decision** (decided by) — reason / link.
 
+- **2026-12-19 — Edward's master vision adopted as the long-term direction; ROADMAP.md proposed to sequence it into phases and owner decision gates.** The vision is not authorization to build everything: each milestone still gets its own PR, Mike's review and Edward's merge approval. The full vision is kept privately in Google Drive because this repository is public. (Owner; roadmap proposed by Steve, pending Mike's review) — ROADMAP.md.
+- **2026-12-19 — Merge PR #16 (M01e) and PR #19 (map zoom tuning). Stabilization M01 complete.** (Owner authorized; Mike approved)
 - **2026-12-19 — Merge PR #15 (M01d GPS and playback reliability).** (Owner authorized; Mike approved at `d33f494` after two review rounds)
 - **2026-12-19 — Tap targets: at least 24 px everywhere now (WCAG 2.2 AA); 44 px for new and redesigned controls (#13).** Header and back buttons stay as they are in M01 (no redesign). (Steve, pending Mike's review of M01e)
 - **2026-12-19 — An offline pack saved by an earlier version keeps working until it's saved again; a new save replaces it.** (Steve, pending Mike's review of M01e) — `docs/OFFLINE.md`.
