@@ -1,6 +1,6 @@
 # 1C · Passenger story view: proposal (revised after Mike's review)
 
-**Status:** revised on 20 Dec 2026 after Mike's **conditional design-direction approval** on #45. Mike reviewed `042e053`, and his comment of 20 Dec answers the five questions. It is **not authorized for implementation**.
+**Status:** approved by Mike and merged in #45 (20 Dec 2026). Edward authorized **1C-0 design-only** (draft #47) and decision **A1**. It is **not authorized for implementation**.
 
 - **Edward decides:** whether to merge this planning PR, and whether to authorize **1C-0 design-only** mockups.
 - **1C-0 review:** the mockups get their own draft PR, reviewed by Mike and Edward.
@@ -26,7 +26,7 @@ The first draft said the 395 stories had no recorded narration. **That was wrong
 - **Which path plays:**
   - **Device voice:** used when the Voice setting names a device voice, or on a desktop or Android browser with "Automatic". It reads sentence by sentence (`speakSeq`). If a device voice never starts within 3.2 s, the app falls back to the recording.
   - **Recording:** on an **iPhone or iPad with "Automatic"** (the default), `playStory()` plays the recording, not the device voice. It also plays the recording when no device voice is available.
-- **Consequence for 1C:** Edward's default iPhone narration has **no per-sentence start events**, only the audio element's playback position. See question A below.
+- **Consequence for 1C:** Edward's default iPhone narration has **no per-sentence start events**, only the audio element's playback position. See decision A1 below.
 - **How the device voice splits text** (`app.js`):
   - `sentenceParts()` splits on sentence ends and **joins short sentences** (under 40 characters) with the next one.
   - `at()` moves to the next part before the gap, so it doesn't prove that the next utterance has started.
@@ -104,7 +104,7 @@ The first draft said the 395 stories had no recorded narration. **That was wrong
   - one-picture stops;
   - uncued, unverified or short-summary chapters;
   - no audio;
-  - recordings, unless question A decides otherwise.
+  - recordings (decision A1, below).
 
   The screen never implies that an evenly spread slideshow is synchronized or historically matched.
 - **Validation:** tests check each cue against exactly the player's splitter for both full and short text. They also check the caption against the cue, that the picture belongs to the right stop, and that the picture is on the allowlist.
@@ -226,12 +226,16 @@ These follow PLAN.md 1C, plus Mike's refinements.
   - screenshots;
   - a real-iPhone passenger check before a supported release.
 
-## Question for Mike (raised by the narration correction)
+## Decision A: recorded narration (decided 20 Dec 2026)
 
-**A. Recorded narration (the iPhone default).** Recordings have no per-part start event. Options:
+**A1 chosen** for 1C-0 and 1C-1: approved by Mike on #45 and authorized by Edward. **A2** is a future milestone, tracked in #46 and not authorized.
 
-- **A1 (safe default):** for recordings, Story view holds one eligible still per chapter, or manual browsing, and says pictures follow the narration only with a device voice. Nothing is timed.
-- **A2:** each recording gets reviewed **time anchors measured from the actual audio file**: sentence gaps found in the file, checked by listening, and pinned to the file's hash. Pictures change when the audio element's **actual playback position** reaches an anchor, and hold while paused.
-  - This uses observed playback, not a guess from elapsed progress. It would need its own validation tests, and a re-review whenever a recording changes.
-
-**I recommend A1 for 1C-1 and A2 as a later, separately reviewed step.** The 1C-0 mockups would show the A1 behaviour for recordings.
+Mike's conditions for A1:
+- **A first-class view:** recorded narration isn't a broken or reduced player. It keeps real audio playback, progress, pause and resume.
+- **Pictures:** a relevant eligible still is shown, with manual browsing, and the screen says that timed pictures work only with a device voice.
+- **Decided by the actual player:** whether pictures can follow comes from the **actual active player and source**, including a fallback from the device voice to the recording, not from the settings or the browser name.
+- **While a recording plays:** "Follow narration" is disabled or hidden, with the reason. The chosen voice is never switched and a device voice is never forced. Hide pictures and Reduce Motion still win.
+- **When the device voice fails or falls back:** cue updates stop at once, the current eligible still (or the manual choice, where valid) holds, and late part events are ignored. A recording, or no audio, never cycles pictures on a timer.
+- **Mockups** show both the recorded and the device-voice paths, including a fallback and an unavailable example (draft #47, frames 02, 07, 08 and 09).
+- **Session identity:** the same session, watch, player and map across view toggles. End tears down every observer, watch and player, and a restart creates exactly one fresh session.
+- **A2 (#46):** after 1C-1 evidence, a bounded pilot of reviewed, file-hash-pinned anchors for the actual full and short recordings. It would be driven only by `currentTime` and the actual source, and would cover rate changes, pause, seek/replay, interruptions, switching voice or depth, file mismatch and offline. No A2 work, new audio or media, provider or general rights clearance is authorized now.

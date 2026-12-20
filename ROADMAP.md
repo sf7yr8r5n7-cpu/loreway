@@ -24,10 +24,10 @@ The vision is the destination, not permission to build everything now. Each phas
   | **1B Live journey map pilot** (#13 A) | Merged (#41, `8e47567`). Highway 395 only, no map background, no outside requests. |
   | **1B field-test preparation** | Merged (#42, `ad40f34`). Includes the iPhone checklist `docs/FIELD-TEST-395.md`. The **real iPhone test is still pending**: done by a passenger or while safely parked. |
   | **1A Nationwide home and navigation** | Merged (#43, `78387f6`). Explore / My journeys / Passport, a state list for all 56 states and territories, and a From/To planner that never guesses between same-named places. |
-  | **1C Passenger story view** | **Direction conditionally approved by Mike (#45); waiting for Edward's scope decision.** `docs/proposals/1C-PASSENGER-STORY-VIEW.md`. Design-only mockups (1C-0) only after Edward approves. Code (1C-1) waits for the first iPhone GPS and narration results. |
+  | **1C Passenger story view** | **Scope approved (#45). Design-only mockups (1C-0) in draft #47**, for Mike's and Edward's review. Decision A1 for recorded narration; A2 is a future milestone (#46). Code (1C-1) waits for an approved design, the real-iPhone GPS and narration tests, any blocking fixes, and Edward's approval of the eligible media and of implementation. |
   | **1D Passport v1** | Not started. |
 
-- **Backlog, not started:** #44, 1A planner hardening (Mike's non-blocking notes on #43).
+- **Backlog, not started:** #44, 1A planner hardening (Mike's non-blocking notes on #43); #46, A2 picture timing for recorded narration (future milestone).
 - **Gates:** G1 (map background) and G2 (routing) remain open. Nothing has been bought or signed up for.
 - **Today:** a static web app (no server) with 475 numbered places, a nationwide home, California tours with the Highway 395 live map, road-trip and travel-mode planners, and a trail guide. It works offline from a saved pack and is published on GitHub Pages.
 
