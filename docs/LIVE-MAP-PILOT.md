@@ -104,7 +104,7 @@ A live journey map for **one route only: the Highway 395 tour** (`?tour=395`, Lo
 
 ## Field testing
 
-`docs/FIELD-TEST-395.md` is the iPhone checklist. It covers GPS accuracy, signal loss and recovery, narration, route progress, orientation, battery, background behaviour, and keeping simulated and real journeys apart. Every check is done parked or as a passenger.
+`docs/FIELD-TEST-395.md` (version 2) is the iPhone checklist. It covers GPS tracking, narration with a device voice, the recorded narration and session reliability, plus route progress, layout, battery, background behaviour and keeping simulated and real journeys apart. Every check is done parked or as a passenger.
 
 ## Limits (what this pilot does not prove)
 

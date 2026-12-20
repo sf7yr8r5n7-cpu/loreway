@@ -24,7 +24,7 @@ The vision is the destination, not permission to build everything now. Each phas
   | **1B Live journey map pilot** (#13 A) | Merged (#41, `8e47567`). Highway 395 only, no map background, no outside requests. |
   | **1B field-test preparation** | Merged (#42, `ad40f34`). Includes the iPhone checklist `docs/FIELD-TEST-395.md`. The **real iPhone test is still pending**: done by a passenger or while safely parked. |
   | **1A Nationwide home and navigation** | Merged (#43, `78387f6`). Explore / My journeys / Passport, a state list for all 56 states and territories, and a From/To planner that never guesses between same-named places. |
-  | **1C Passenger story view** | **Scope approved (#45). Design-only mockups (1C-0) in draft #47**, for Mike's and Edward's review. Decision A1 for recorded narration; A2 is a future milestone (#46). Code (1C-1) waits for an approved design, the real-iPhone GPS and narration tests, any blocking fixes, and Edward's approval of the eligible media and of implementation. |
+  | **1C Passenger story view** | **Scope approved (#45). Design approved:** Mike approved draft #47 at 431b2817 and Edward approved the direction; #47 stays an unmerged draft. Decision A1 for recorded narration; A2 is a future milestone (#46). Code (1C-1) waits for three things: Mike's review of the iPhone field-test results (`docs/FIELD-TEST-395.md` v2), fixes for any blocking defects, and Edward's approval of the eligible-media list (`docs/proposals/1C-ELIGIBLE-MEDIA-395.md`) and of implementation. |
   | **1D Passport v1** | Not started. |
 
 - **Backlog, not started:** #44, 1A planner hardening (Mike's non-blocking notes on #43); #46, A2 picture timing for recorded narration (future milestone).
@@ -47,8 +47,9 @@ Order follows Edward's stated priorities, then dependencies. Phases are a delive
 
 **Next step (20 Dec 2026):**
 - **Mike:** conditionally approved the 1C direction on #45. The proposal now records his decisions.
-- **Edward decides:** the 1C scope and whether to authorize **1C-0 design-only** mockups. The mockups would come in their own draft PR, using only verified local media or neutral placeholders.
-- **Field test:** the Highway 395 iPhone test (GPS **and narration**, `docs/FIELD-TEST-395.md`) runs whenever Edward can, as a passenger or while safely parked.
+- **Edward approved the 1C-0 design** (draft #47, never merged).
+- **Field test:** the Highway 395 iPhone test (GPS, narration, recorded audio and session reliability; `docs/FIELD-TEST-395.md` v2) runs whenever Edward can, as a passenger or while safely parked.
+- **Media:** Edward approves the evidenced subset of `docs/proposals/1C-ELIGIBLE-MEDIA-395.md` once each row's source and licence are verified.
 - **1C-1 code** starts only after those results are reviewed and any blocking 1B fixes are merged.
 - **Rights:** pictures in 1C come only from an owner-approved eligible-media allowlist. This is a scoped G8 decision.
 
