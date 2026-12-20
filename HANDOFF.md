@@ -127,7 +127,7 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - **P2:** first-frame camera guarded by session generation; solid line only between consecutive reached stories; Laws labelled optional; legend with the northbound rule.
   - 6 new tests (fail on `921c969`); 5 more mutation checks caught. Cache `loreway-pack-39`.
 
-## M02 · 1A nationwide home (branch m02-1a-national-home)
+## M02 · 1A nationwide home (PR #43, merged at `31ee566` as `78387f6` on 20 Dec 2026)
 - Built from the approved #40 design with Mike's 1A conditions.
   - Header: Explore / My journeys / Passport. California is a state choice, and the guided-tour cards stay on Explore.
   - Passport is a new screen holding the existing trip stamps, albums and keepsakes.
@@ -155,3 +155,15 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - `#rtScope` note when Online mode is off. Editing withdraws an active preview, and Resume still works.
   - 4 new tests (fail on `6d20960`). `open()` in `tests/smoke.js` answers the map search with no results unless a test supplies its own (`mapSearch`).
   - "Show all 56: 50 states, DC and 5 territories" wraps on narrow phones (the longer wording overflowed at 320 and 375 px; caught by the existing overflow tests).
+- After the merge, the full suites were run on main: see "Status after the 1A merge" below.
+
+## Status after the 1A merge (20 Dec 2026)
+- Main is `78387f6`, with a tree identical to Mike's approved head `31ee566`. Offline pack `loreway-pack-42`.
+- Verified on main: data 29 passed / 0 failed / 1 warning; smoke file:// 108/0 and localhost + offline pack 118/0, locally and in CI run 50675284487. Pages deployed. The Drive backup is refreshed to `78387f6`.
+- Merged in Phase 1: 1B pilot (#41), field-test prep (#42), 1A home (#43). PR #40 stays an unmerged design draft.
+- Open:
+  - the Highway 395 iPhone field test (`docs/FIELD-TEST-395.md`);
+  - backlog #44 (Mike's non-blocking planner notes);
+  - gates G1 and G2.
+- Next milestone, proposed only: 1C passenger story view (`docs/proposals/1C-PASSENGER-STORY-VIEW.md`), for Mike's review. Then design-only mockups for Edward. No 1C code yet.
+

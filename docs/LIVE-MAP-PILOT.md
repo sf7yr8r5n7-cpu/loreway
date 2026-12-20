@@ -3,7 +3,7 @@
 A live journey map for **one route only: the Highway 395 tour** (`?tour=395`, Los Angeles to Bishop, 14 stories).
 
 - **Design:** Edward approved the direction on 20 Dec 2026, subject to Mike's review conditions. The design record is the draft PR #40 (`docs/design/m02-1a-1b/README.md`).
-- **Not in this pilot:** 1A (new home), 1C (passenger story view) and 1D (passport) are separate milestones and haven't started.
+- **Not in this pilot:** 1A (new home) is a separate milestone, merged in #43. 1C (passenger story view) is proposed only (`docs/proposals/1C-PASSENGER-STORY-VIEW.md`), and 1D (passport) hasn't started.
 - **No paid or external service:** no map provider was chosen or paid for.
 
 ## What it is

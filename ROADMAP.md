@@ -11,18 +11,25 @@ How this file relates to the others:
 
 The vision is the destination, not permission to build everything now. Each phase below is split into milestones that each fit one branch and one pull request, with tests, Mike's review and Edward's okay.
 
-## Where we are (19 December 2026)
+## Where we are (20 December 2026)
 
-- **Stabilization M01 is complete** (M01a–M01e, PRs #1, #6, #8, #9, #10, #15, #16):
-  - baseline tests and continuous checks;
-  - one Online mode switch;
-  - location privacy and safe trip links;
-  - reliable GPS and narration sessions;
-  - phone layout;
-  - a fingerprint-checked offline pack.
-- **Maps** (#11, #19): calmer, smoother zoom on all five maps, tuned to Edward's feedback.
-- **Already proposed as issues:** #7 (product proposal), #12 (historical sources), #13 (live journey map and passenger view), #14 (nationwide trail search).
-- **Today:** a static web app (no server) with 475 numbered places, California tours, road-trip and travel-mode planners, and a trail guide. It works offline from a saved pack and is published on GitHub Pages.
+- **Stabilization M01 is complete** (M01a–M01e, PRs #1, #6, #8, #9, #10, #15, #16): baseline tests and continuous checks; one Online mode switch; location privacy and safe trip links; reliable GPS and narration sessions; phone layout; a fingerprint-checked offline pack. Maps (#11, #19): calmer, smoother zoom, tuned to Edward's feedback.
+- **Roadmap and design:**
+  - This roadmap was approved (#20).
+  - The 1A/1B design direction was approved on 20 Dec. Its record is the draft PR #40, which stays unmerged.
+- **Phase 1 progress:**
+
+  | Milestone | Status |
+  |---|---|
+  | **1B Live journey map pilot** (#13 A) | Merged (#41, `8e47567`). Highway 395 only, no map background, no outside requests. |
+  | **1B field-test preparation** | Merged (#42, `ad40f34`). Includes the iPhone checklist `docs/FIELD-TEST-395.md`. The **real iPhone test is still pending**: done by a passenger or while safely parked. |
+  | **1A Nationwide home and navigation** | Merged (#43, `78387f6`). Explore / My journeys / Passport, a state list for all 56 states and territories, and a From/To planner that never guesses between same-named places. |
+  | **1C Passenger story view** | **Proposed for Mike's review:** `docs/proposals/1C-PASSENGER-STORY-VIEW.md`. Not authorized for implementation. |
+  | **1D Passport v1** | Not started. |
+
+- **Backlog, not started:** #44, 1A planner hardening (Mike's non-blocking notes on #43).
+- **Gates:** G1 (map background) and G2 (routing) remain open. Nothing has been bought or signed up for.
+- **Today:** a static web app (no server) with 475 numbered places, a nationwide home, California tours with the Highway 395 live map, road-trip and travel-mode planners, and a trail guide. It works offline from a saved pack and is published on GitHub Pages.
 
 ## Phases
 
@@ -38,7 +45,9 @@ Order follows Edward's stated priorities, then dependencies. Phases are a delive
 | **6. Growth** | **6A Children's mode** and **6B school field trips and museum tours.** **6C Themed trips and travel suggestions** (historic highways, parks, railroads, historic hotels). **6D Membership and purchases.** **6E Creator marketplace:** verified creators, moderation, reviews, revenue sharing. **6F Educator and institutional dashboards** | 7, 8, 9, 12 | Local education/themed pilots may precede accounts; account-bearing/institutional/payment features need G5, G8 where rights apply, G9 for commerce, moderation/verification and child/student privacy review |
 | **7. International and aviation** | Languages and other countries' data adapters, then in-flight narration over landmarks (PLAN Future) | 13 | US launch. Partnerships |
 
-**Proposed next step:** mockups for **1A (nationwide home)** and **1B (live journey map)** together, for Edward to review on his iPhone. Then build 1B first (Edward's stated priority) as a small pilot on one California drive. **1D Passport v1** can run alongside only after agreeing the 1A navigation/storage contract and nonoverlapping files. 1A implementation follows the first 1B increment; 1C follows the shared session/map contract. Early no-spend native feasibility/real-device validation runs alongside 1B; if background reliability is critical, present an earlier G6 decision to Edward. Mike can prepare #12 source schema/rights research and #18 voice contract using offline fixtures independently; no production import or spend. Mockups are design-only and do not authorize implementation.
+**Next step (20 Dec 2026):** Mike reviews the 1C proposal. If he and Edward agree the scope, Steve makes design-only 1C mockups in a draft PR, and Edward approves the design before any 1C code. The Highway 395 iPhone field test runs whenever Edward can, as a passenger or while safely parked; any 1B fixes it finds go first.
+
+**Original next step (19 Dec 2026, done):** mockups for **1A (nationwide home)** and **1B (live journey map)** together, for Edward to review on his iPhone. Then build 1B first (Edward's stated priority) as a small pilot on one California drive. **1D Passport v1** can run alongside only after agreeing the 1A navigation/storage contract and nonoverlapping files. 1A implementation follows the first 1B increment; 1C follows the shared session/map contract. Early no-spend native feasibility/real-device validation runs alongside 1B; if background reliability is critical, present an earlier G6 decision to Edward. Mike can prepare #12 source schema/rights research and #18 voice contract using offline fixtures independently; no production import or spend. Mockups are design-only and do not authorize implementation.
 
 ## Decisions only Edward can make (gates)
 
