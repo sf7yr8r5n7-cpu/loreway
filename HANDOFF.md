@@ -143,9 +143,15 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - `docs/FIELD-TEST-395.md` is the iPhone checklist. Cache `loreway-pack-40`. 1 new test (fails on 8e47567).
 - 1A review round 1 (Mike at `1849db3`):
   - Main (#42) integrated, with one pack version `loreway-pack-42`.
-  - Planner `pickTyped` never takes the first suggestion of an ambiguous or partial name (`exactOne`); `plan()` and Enter stop with "Choose which…".
+  - Planner `pickTyped` never takes the first suggestion of an ambiguous or partial name; `plan()` and Enter stop with "Choose which…".
   - `routeFromHome` is a new trip (skips restore, resets stopover/detour, cancels searches and location, clears the old link and summary); `routeResume` opens the saved trip.
   - US guide Near me requests carry a token (`nearTok`/`cancelNear`); a state choice switches Near me off and late replies are ignored.
   - Copy: "50 states, DC and 5 territories", "Lower 48 · approximate route".
-  - 3 new tests (fail on `1849db3`), plus 1 for Online mode: a map-search result within 25 miles of the single built-in match is the same place (`exactOne`). Planner tests answer the map search themselves (`mapSearch`), so CI's network access can't change them.
+  - 3 new tests (fail on `1849db3`).
+- 1A review round 2 (Mike at `6d20960`): name resolution in `route.js`.
+  - `resolveName`/`samePlace`/`ident`: the same place needs the same type (towns and cities only), the same single state (canonical codes), the same name, and to be within 25 miles. Missing type or state means the person picks.
+  - Bare names wait for the map search of the current query generation (`qGen`, `srch`, `waitFor`/`settle`, 6 s limit, then confirm).
+  - A state-qualified unique built-in name needs no search. Same-label map results stay separate unless in the same place.
+  - `#rtScope` note when Online mode is off. Editing withdraws an active preview, and Resume still works.
+  - 4 new tests (fail on `6d20960`). `open()` in `tests/smoke.js` answers the map search with no results unless a test supplies its own (`mapSearch`).
   - "Show all 56: 50 states, DC and 5 territories" wraps on narrow phones (the longer wording overflowed at 320 and 375 px; caught by the existing overflow tests).

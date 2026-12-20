@@ -191,3 +191,4 @@ body.jmDrive #tour .controls .play{width:72px;height:72px}
 @media(max-width:380px){.hpGrid{grid-template-columns:minmax(0,1fr);}.hpSwap{justify-self:end;height:44px}}
 .hsSearch input{min-width:0;width:100%;box-sizing:border-box}
 header nav .nav{min-height:44px;padding:0 10px}
+.rtScope{margin:0 0 10px;font-size:13px;color:#516975}

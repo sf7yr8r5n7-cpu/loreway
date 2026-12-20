@@ -44,8 +44,33 @@ This is the Explore page and header as built from the approved design in draft P
   - Each Near me request has a token. Choosing a state (from Explore or the guide's menu) switches Near me off.
   - Typing a search or leaving the guide cancels a request still waiting, so a late location reply or error is ignored instead of replacing the chosen state. The button resets.
   - No extra location request.
-- **Map-search duplicates (found in CI after the first fix).** With Online mode on, the map search also returns "Denver, Colorado" for "Denver", which made the built-in Denver, CO look ambiguous. A map result within 25 miles of the single built-in match is now the same place; built-in matches are always distinct, and a same-named place farther away still asks. A name only the map search knows is used when there is exactly one result.
+- **Map-search duplicates (found in CI after the first fix).** With Online mode on, the map search also returns "Denver, Colorado" for "Denver", which made the built-in Denver, CO look ambiguous. Round 1 fixed this by distance alone; round 2 replaces that (below).
 - **Wording:** "Show all 56: 50 states, DC and 5 territories"; the road-trip card says "Lower 48 · approximate route". The longer "Show all" label wraps on narrow phones (it overflowed at 320 and 375 px before the wrap fix).
+
+## Review round 2 (Mike at `6d20960`): fixed
+
+- **Distance alone isn't identity.** Two entries are the same place only when:
+  - both are towns or cities (a built-in city, or a map result whose type is city, town, village, hamlet or municipality);
+  - they are in the same single state (state names and codes compared canonically: CO = Colorado, MO ≠ Kansas);
+  - they have the same name;
+  - they are within 25 miles of each other.
+- **What never merges:**
+  - An address never merges with a city.
+  - A Loreway place (a historic site or park) never merges with a town.
+  - A map result with no type or no state never merges, so the person picks.
+  - Two different built-in matches always ask (Portland, OR and Portland, ME).
+- **Kansas City:** the built-in Kansas City, MO and the map search's Kansas City, Kansas (about 3 miles away) are different places, so "Kansas City" asks.
+- **Same-label results stay separate.** A map result is dropped as a repeat only when it has the same label, the same state, and lies within 2 miles of a listed entry. Two different places with the same label both stay, each with "about N mi from <built-in city>" so they can be told apart. That location note is worked out locally, so nothing is sent anywhere.
+- **No resolving before the search answers.** In Online mode, a bare name (no state), or a name the built-in list doesn't have, waits for the map search for exactly that entry before anything is chosen. This applies to the home hand-off, Enter and Plan. Meanwhile the planner says "Checking the online map search for places called “…”…", and no preview or Start button appears.
+  - Both boxes search at once, and the waiting action carries on when the reply comes.
+  - **No answer:** if the search fails or doesn't answer within 6 s, the person confirms from the list ("The online map search didn’t answer, so there may be other places called “…”. Choose from the list…").
+  - **No wait needed:** a state-qualified name with exactly one built-in match (for example "Kansas City, MO") is used at once.
+- **Query generation.** Every edit, choice, swap, reset or new hand-off starts a new generation for that box. A reply counts only for the generation it was asked for, and its results are kept with that search. So a late reply to an earlier entry, even of the same text, can't bring choices back. Focusing a box shows its choices again without starting a new search.
+- **Online mode off:** there are no map-search requests. Built-in names still resolve.
+  - The planner says "Online mode is off, so places are matched only against the built-in cities and Loreway places."
+  - The list ends with "Online mode is off: only built-in cities and Loreway places are searched."
+- **Editing a planned trip** withdraws its preview, Start button, summary and `#route=` link. The saved trip is unchanged, so "Continue your saved road trip" still opens it.
+- No new service, no device location, and no privacy-policy change.
 
 ## Not changed
 
@@ -75,8 +100,34 @@ This is the Explore page and header as built from the approved design in draft P
 6. Review: no guessing between places (both boxes; hand-off, Enter and Plan; a chosen suggestion plans).
 7. Review: new trip vs Resume. Covers a saved Los Angeles → New York trip via Albuquerque at 100 miles, a half-filled new entry, Resume, a full new trip with default options, and a shared-start link not brought back, with no location request.
 8. Review: state choice vs Near me, with late answer, late refusal and a finished Near me, with Online mode off.
-9. Review, Online mode: a map-search result for the same place ("Denver, Colorado") keeps "Denver" unambiguous; "Denver, Pennsylvania" or three Springfields still ask; a single map result ("Bishop, California") is used.
+9. Review 2, identity: "Denver, Colorado" as a city is Denver, CO. A non-city or untyped "Denver" asks. Two "Columbus, Ohio" results about 100 miles apart both stay, told apart, and ask. Three Springfields and two built-in Portlands ask. A single map-only "Bishop, California" is used.
+10. Review 2, "Kansas City": the hand-off, Enter and Plan show "Checking…" while the reply is late, choose nothing and show no preview. After the reply they ask, with Kansas City, Kansas listed. A failed search, or one with no answer in 6 s, asks the person to confirm.
+11. Review 2, generations and full names:
+    - A late reply to an earlier entry of the same text is ignored, and the current reply decides.
+    - Choosing "Kansas City, Kansas" plans to it.
+    - "Kansas City, MO" plans at once while its search is still running.
+    - "Kansas City, Kansas" plans after its reply.
+12. Review 2, Online mode off and editing:
+    - With Online mode off there are no map-search requests. "Kansas City" plans to Kansas City, MO with the scope note shown, and Springfield still asks.
+    - Editing a planned trip withdraws its preview and Start button, and Resume still opens the saved trip.
 
-The planner tests answer the online map search themselves (empty, or the rows above), so they give the same result whether or not the machine can reach it. GitHub's runners can reach it, and the real results made the destination list cover the Plan button in test 6.
+Every test now answers the online map search with "no results" unless the test supplies its own rows or a delay. So no result depends on whether the machine can reach the real service: GitHub's runners can, and this workspace can't. Requests still count in the outside-request checks.
 
-Tests 6–8 fail on `1849db3`. Test 9 fails on `f755df5`, where any second exact match made a name ambiguous; four deliberate breakages of the new rule were all caught (old rule, no distance check, map-only names never used, a 3,000-mile limit). Deliberate breakages were caught by these tests (Plan taking the first suggestion, a kept stopover/detour, an old link left in place, a late Near me reply). The one change they can't see is skipping the planner's restore on a new trip, because the new-trip reset already gives the same result.
+Tests 6–8 fail on `1849db3`, and tests 9–12 fail on `6d20960`.
+
+Round-2 breakages caught:
+- state or type ignored;
+- an untyped result counted as a city;
+- no waiting for the search;
+- replies matched by text instead of generation;
+- same labels always merged;
+- the old preview kept after an edit;
+- a qualified built-in name made to wait;
+- a failed search resolved from built-ins;
+- no 6 s limit;
+- the scope note never shown;
+- built-in matches merged.
+
+Two single edits are blocked by a second safeguard, so the tests can't see them alone:
+- Dropping only the generation check changes nothing, because each search keeps its own results. Removing both is caught.
+- Dropping only the early "two built-in matches" return changes nothing, because built-ins are also grouped separately. Removing both is caught. Deliberate breakages were caught by these tests (Plan taking the first suggestion, a kept stopover/detour, an old link left in place, a late Near me reply). The one change they can't see is skipping the planner's restore on a new trip, because the new-trip reset already gives the same result.
