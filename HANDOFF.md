@@ -137,7 +137,7 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - Hero numbers come from the catalog.
 - 5 "M02 · 1A home" tests; the main-screens test now uses the new header. Cache `loreway-pack-41`; `home.js` added to the pack.
 - Docs: `docs/NATIONAL-HOME.md`.
-- Field-test prep (branch m02-1b-field-prep, after #41 merged as 8e47567):
+- Field-test prep (PR #42, merged at `a8bff6e` as `ad40f34` on Dec 20; built after #41 merged as 8e47567):
   - Mike's nonblocking follow-ups: weak, lost or stale GPS after an off-corridor fix (or past the last stop) now says the next story is unknown, never "No more stories". "No more stories" needs a live fix.
   - "Northbound: Los Angeles → Bishop" shows on every journey screen, including Driver, and in the setup note.
   - `docs/FIELD-TEST-395.md` is the iPhone checklist. Cache `loreway-pack-40`. 1 new test (fails on 8e47567).
@@ -147,4 +147,5 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
   - `routeFromHome` is a new trip (skips restore, resets stopover/detour, cancels searches and location, clears the old link and summary); `routeResume` opens the saved trip.
   - US guide Near me requests carry a token (`nearTok`/`cancelNear`); a state choice switches Near me off and late replies are ignored.
   - Copy: "50 states, DC and 5 territories", "Lower 48 · approximate route".
-  - 3 new tests (fail on `1849db3`).
+  - 3 new tests (fail on `1849db3`), plus 1 for Online mode: a map-search result within 25 miles of the single built-in match is the same place (`exactOne`). Planner tests answer the map search themselves (`mapSearch`), so CI's network access can't change them.
+  - "Show all 56: 50 states, DC and 5 territories" wraps on narrow phones (the longer wording overflowed at 320 and 375 px; caught by the existing overflow tests).

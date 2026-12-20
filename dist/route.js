@@ -155,7 +155,10 @@ function online(w,q){if(!lwOnline())return;lwFetchJSON('https://photon.komoot.io
  const seen=new Set(sugs[w].map(e=>norm(e.name)));for(const f of j.features||[]){const p=f.properties||{};if(p.countrycode&&p.countrycode!=='US')continue;const head=p.housenumber&&p.street?p.housenumber+' '+p.street:(p.name||p.street||p.city);if(!head)continue;
   const name=[head,p.city&&p.city!==head?p.city:'',p.state].filter(Boolean).join(', ');if(seen.has(norm(name)))continue;seen.add(norm(name));sugs[w].push({name,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],kind:p.housenumber?'Address':'Map search'})}
  showSugs(w)}).catch(()=>{})}
-function exactOne(q,list){const n=norm(q.trim()),ex=list.filter(e=>norm(e.name)===n||norm(e.name.split(',')[0])===n);return ex.length===1?ex[0]:null}
+// Exactly one place has this name. A map-search result within 25 miles of the one built-in match is the same place
+// ("Denver, Colorado" next to "Denver, CO"); built-in matches are always distinct, and a farther result makes it ambiguous.
+function exactOne(q,list){const n=norm(q.trim()),ex=list.filter(e=>norm(e.name)===n||norm(e.name.split(',')[0])===n),web=e=>e.kind==='Map search'||e.kind==='Address',
+ own=ex.filter(e=>!web(e)),far=ex.filter(web);if(own.length>1)return null;if(own.length)return far.every(e=>miles(own[0].lat,own[0].lon,e.lat,e.lon)<25)?own[0]:null;return far.length===1?far[0]:null}
 // Resolves a typed box only when the name is exact and unique; otherwise shows the choices, says so and keeps focus there.
 // Never takes the first suggestion of an ambiguous or partial name (1A review). Returns 'chosen', 'empty' or 'choose'.
 function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim();if(!q)return 'empty';const list=sugs[w].length?sugs[w]:localMatches(q),e=exactOne(q,list);
