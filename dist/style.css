@@ -155,3 +155,17 @@ body.rtDriver .rtMode{font-size:16px}
 .jmMe{position:relative}.jmMe .jmDot{position:absolute;left:7px;top:7px;width:16px;height:16px;border-radius:50%;background:#1f6fd1;border:3px solid #fff;box-shadow:0 1px 6px #0004;box-sizing:border-box;font:800 6px/10px system-ui,sans-serif;color:#fff;text-align:center;font-style:normal}
 .jmMe.sim .jmDot{left:3px;top:3px;width:24px;height:24px;background:#153344;font-size:7px;line-height:18px}.jmMe.ghost .jmDot{background:#8a9aa3}
 .jmMe .jmCone{position:absolute;left:5px;top:-10px;width:20px;height:25px;transform-origin:50% 100%;background:linear-gradient(#1f6fd110,#1f6fd1aa);clip-path:polygon(50% 100%,0 0,100% 0)}
+.jmLegend{margin:0;padding:4px 12px 0;font-size:12px;line-height:1.4;color:#6a7d86}
+/* Driver and Cycling on the Highway 395 journey map: compact, audio first. End stays at the top and the player controls
+   stay in a bar at the bottom, so nothing essential needs scrolling on any phone size. No new controls. */
+body.jmDrive header,body.jmDrive footer{display:none}
+body.jmDrive main{padding:0 12px calc(112px + env(safe-area-inset-bottom))}
+body.jmDrive #tour .tourtop{position:sticky;top:0;z-index:1001;background:var(--paper);padding:max(6px,env(safe-area-inset-top)) 0 6px}
+body.jmDrive #endTour{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:15px}
+body.jmDrive .cover,body.jmDrive #gpsStatus,body.jmDrive .jmLegend,body.jmDrive #sessionMode{display:none!important} /* the map chip is the one status line */
+body.jmDrive .jmap{margin-bottom:10px}
+body.jmDrive .jmMap,body.jmDrive .jmMap.leaflet-container{height:clamp(130px,30vh,280px)}
+body.jmDrive .player{margin-top:0;padding:14px 16px 12px}
+body.jmDrive #tour .controls{position:fixed;left:0;right:0;bottom:0;z-index:1001;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 18px #0000000f;gap:30px}
+body.jmDrive #tour .controls .control{min-width:56px;min-height:56px}
+body.jmDrive #tour .controls .play{width:72px;height:72px}

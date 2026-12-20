@@ -120,3 +120,9 @@ Image downloads need loc.gov, commons.wikimedia.org, upload.wikimedia.org, si.ed
 - Tests: `smoke.js --only "M02 · 1B"` runs 9 tests (all fail on main). Five mutation checks were each caught. `smoke.js` gained `--only`.
 - Cache `loreway-pack-38` (`LW_VER=38`); `journey.js` added to `pack.json`.
 - Docs: `docs/LIVE-MAP-PILOT.md`.
+- Mike's review of `921c969` (changes requested):
+  - **One GPS state:** `journey.js` renders the chip, the tour's status pill and the next-story line from one `render()`, and hides the old status line. `app.js` skips its own writes while `lwJourney.owns()`. Weak, lost and stale show a grey last-known marker with no ring, cone or distance. Off-corridor and denied have no next story or highlight. Re-checked on returning from the background.
+  - **Measurement-time freshness:** `lwWatch` passes `fix(c, measuredAt)` and rejects malformed coordinates and accuracy for every player. `strict` (395 only) also rejects missing or future timestamps; the 395 tour uses `maxAge` 45 s. The map uses measured time.
+  - **Driver/Cycling compact screen:** `body.jmDrive` hides the header, cover, pill and legend, pins End at the top and fixes the ▶ |◀ ▶| bar at the bottom with safe-area insets.
+  - **P2:** first-frame camera guarded by session generation; solid line only between consecutive reached stories; Laws labelled optional; legend with the northbound rule.
+  - 6 new tests (fail on `921c969`); 5 more mutation checks caught. Cache `loreway-pack-39`.
