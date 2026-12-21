@@ -116,12 +116,17 @@ function clearRouteHash(){if(/^#route=/.test(location.hash))history.replaceState
 function setRouteHash(A,B,w,v){if(!A||!B||A.priv||B.priv){clearRouteHash();return}history.replaceState(null,'','#route='+[A.needHere?'here':tok(A,true),tok(B,true),w,v||''].join('~'))}
 function linkHash(){if(!trip||trip.custom||!trip.A)return;setRouteHash(trip.A,trip.B,trip.width,trip.via)}
 function clearResult(){stopAll();if(trip&&!trip.custom)trip=null;navReset();$('rtResult').hidden=true;privNote(false);$('rtPlayer').hidden=true;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
+// The route the person asked for is changing (#52 follow-up): a box is edited, the through city changes or Use my location is tapped.
+// The planned trip, its armed Open link and its trip link go at once, and nothing can be armed again until a new trip is planned
+// (with no trip, mapsLinks() does nothing). The saved trip stays as it was, for Resume.
+function withdrawTrip(){if(!$('rtResult').hidden||(trip&&!trip.custom)){clearResult();$('rtSummary').textContent='';clearRouteHash()}}
 // Puts the planner back to a clean state in one step: no player, no result, no tour header, nothing playing or watching GPS.
 function privNote(on){const el=$('rtPrivNote');if(el)el.hidden=!on}
 function resetView(){cancelHere();stopAll();trip=null;navReset();cur=0;heard.clear();privNote(false);$('rtPlayer').hidden=true;$('rtResult').hidden=true;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
 function resetPlanner(){resetView();pendingGo=null;for(const w of ['from','to']){ends[w]=null;sugs[w]=[];qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);const el=$(w==='from'?'rtFromQ':'rtToQ');el.value='';el.classList.remove('chosen')}fullLine()}
 function linkMsg(t,retry){const el=$('rtLinkMsg');if(!el)return;el.textContent=t||'';el.hidden=!t;const b=$('rtRetry');if(b)b.hidden=!(t&&retry)}
-function plan(){stopAll();uncustom();pendingGo=null;for(const w of ['from','to'])if(!ends[w])startSearch(w); // both boxes search at once
+function plan(){stopAll();uncustom();pendingGo=null;if(trip)clearResult(); // a plan that stops below (too close, no route…) never leaves the last trip armed
+ for(const w of ['from','to'])if(!ends[w])startSearch(w); // both boxes search at once
  for(const w of ['from','to'])if(!ends[w]){const r=pickTyped(w);if(r==='choose')return;if(r==='wait'){waitFor(plan);return}}const A=ends.from,B=ends.to,w=+$('rtWidth').value,v=$('rtVia').value;
  if(!A){toastR('Type a starting point, or tap Use my location.');$('rtFromQ').focus();return}if(!B){toastR('Type where you\'re headed.');$('rtToQ').focus();return}
  if(B.here){ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();linkMsg('“My location” can only be the starting point. Type where you’re headed.');$('rtToQ').focus();return}
@@ -215,7 +220,7 @@ function choose(w,e,quiet){if(w==='from')cancelHere();if(ASKING.test(($('rtLinkM
 // trip stays as it was, for Resume). Every edit starts a new query generation for that box.
 function onType(w){if(w==='from')cancelHere();const q=$(w==='from'?'rtFromQ':'rtToQ').value;ends[w]=null;$(w==='from'?'rtFromQ':'rtToQ').classList.remove('chosen');fullLine();
  const g=++qGen[w];srch[w]=null;pendingGo=null;if(ASKING.test(($('rtLinkMsg')||{}).textContent||''))linkMsg('');
- if(!$('rtResult').hidden||(trip&&!trip.custom)){clearResult();$('rtSummary').textContent='';clearRouteHash()}
+ withdrawTrip();
  sugs[w]=localMatches(q);showSugs(w);clearTimeout(geoT[w]);
  if(q.trim().length>=3&&navigator.onLine!==false)geoT[w]=setTimeout(()=>online(w,q,g),550)}
 // ---- Name resolution (1A review, round 2) ----
@@ -341,7 +346,7 @@ function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim()
 // (typed, chosen, swapped), the planner is reset or left, a link opens, or a trip starts. Choosing a destination keeps it.
 let hereTok=0;function cancelHere(){hereTok++;const btn=$('rtHere');if(btn){btn.disabled=false;btn.textContent='📍 Use my location'}}
 function useHere(silent){if(!navigator.geolocation){if(!silent)toastR('Location isn\'t available in this browser. Type your starting point instead.');return}
- const btn=$('rtHere');cancelHere();const my=hereTok;btn.disabled=true;btn.textContent='Finding you…';
+ const btn=$('rtHere');cancelHere();withdrawTrip();const my=hereTok;btn.disabled=true;btn.textContent='Finding you…';
  navigator.geolocation.getCurrentPosition(p=>{if(my!==hereTok)return;btn.disabled=false;btn.textContent='📍 Use my location';const lat=p.coords.latitude,lon=p.coords.longitude,n=nearest(lat,lon,1)[0];
   if(n[1]>350){if(!silent)toastR('You look to be outside the lower 48, so type a starting point there.');return}
   const e={name:'My location'+(n[1]<25?' (near '+C[n[0]][0]+')':''),lat,lon,here:true};choose('from',e);linkMsg('')}, // the place name comes from the built-in city list; the position is not sent anywhere
@@ -449,6 +454,7 @@ function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('
   const next=()=>{pendingGo=null;if(!ends[w]){const r=pickTyped(w);if(r==='choose')return;if(r==='wait'){waitFor(next);return}}if(w==='from')$('rtToQ').focus();else plan()};
   inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();next()}else if(ev.key==='Escape'){sugs[w]=[];showSugs(w)}}}
  $('rtHere').onclick=()=>useHere(false);
+ $('rtVia').addEventListener('change',()=>{pendingGo=null;withdrawTrip()}); // a different through city is a different route
  $('rtRun').addEventListener('change',runNote);runNote();
  document.querySelectorAll('#rtNav [data-navapp]').forEach(b=>b.onclick=()=>{nav.app=b.dataset.navapp;mapsLinks()});
  document.querySelectorAll('#rtNav [data-navmode]').forEach(b=>b.onclick=()=>{if(b.disabled)return;nav.mode=b.dataset.navmode;mapsLinks()});

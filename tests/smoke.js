@@ -2201,6 +2201,68 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'exact parameters for all four with Denver (Google keeps it as a stop; Apple opens the first leg only); bounded wording, no automatic-audio promise, noopener noreferrer; web notice above Open before any choice; GPS-mode note shows only for "When I get close"; the Follow my drive box carries the same caveat' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
+  // ---- #52 follow-up (Mike at a1d88d4): a route-input change withdraws the armed link at once, before any replan ----
+  // The location answer is held until the test releases it, so the state while it is pending can be checked.
+  const heldGeo = () => { window.__geo = []; Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: (ok, err) => window.__geo.push({ ok, err }), watchPosition: () => 1, clearWatch() {} } }); };
+  const geoFix = (page, lat, lon, i = -1) => page.evaluate(([a, b, n]) => window.__geo.at(n).ok({ coords: { latitude: a, longitude: b, accuracy: 20 }, timestamp: Date.now() }), [lat, lon, i]);
+  const geoDeny = page => page.evaluate(() => window.__geo.at(-1).err({ code: 1 }));
+  // Withdrawn: no result, nothing chosen, no Open link, nothing listed, no href left anywhere, and pressing the (hidden) choices can't rearm it.
+  const withdrawn = async (page, re) => { const read = async () => { const n = await navState(page), x = await page.evaluate(() => ({ res: document.getElementById('rtResult').hidden, ends: window.routeEnds() }));
+      return !n.go && !n.send && !n.pressed.length && !n.list.length && !n.fine && !n.google && !n.apple && x.res && !x.ends && !(await anyHref(page, re)).length; };
+    const now = await read(); await page.evaluate(() => { for (const s of ['[data-navapp=apple]', '[data-navmode=preview]', '[data-navapp=google]', '[data-navmode=drive]']) document.querySelector('#rtNav ' + s).click(); });
+    const go = (await navState(page)).go, left = await anyHref(page, re); return { now, rearmed: !!go || left.length > 0 }; };
+
+  await test('#52 follow-up · changing the through city withdraws the armed Open link, the sent list and every old map link at once, before Plan is tapped; it can\'t be rearmed until the new trip is planned, and then holds only the new route; the trip link goes too and the saved trip stays', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); const bad = [], RE = /Los Angeles|New York|Denver|Chicago/;
+    await page.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, ''); }); await page.waitForTimeout(500);
+    for (const [app, mode, via, name] of [['google', 'preview', 'den', 'Denver, CO'], ['apple', 'drive', 'chi', 'Chicago, IL'], ['google', 'drive', '', '']]) {
+      const armed = await pick(page, app, mode), saved = armed.saved; if (!armed.go) bad.push(`not armed before changing to "${via}"`);
+      await page.selectOption('#rtVia', via); const w = await withdrawn(page, RE), n = await navState(page);
+      if (!w.now) bad.push(`through "${via}": old route still open or listed before Plan (${n.google || n.apple})`); if (w.rearmed) bad.push(`through "${via}": rearmed without a plan`);
+      if (n.hash || n.saved !== saved) bad.push(`through "${via}": link "${n.hash}", saved trip changed ${n.saved !== saved}`);
+      await page.click('#rtPlan'); await page.waitForTimeout(500); const fresh = await navState(page); if (!fresh.panel || fresh.go || fresh.pressed.length) bad.push(`through "${via}": new trip starts armed, or has no panel`);
+      const g = await pick(page, 'google', 'preview'); if (!(g.go && qp(g.go.href) === G({ origin: 'Los Angeles, CA', destination: 'New York, NY', ...(name ? { waypoints: name } : {}) }))) bad.push(`through "${via}": new link ${g.go && qp(g.go.href)}`);
+    }
+    await ctx.close();
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'none → Denver → Chicago → none: withdrawn before Plan each time, not rearmable, then only the new route' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('#52 follow-up · tapping Use my location withdraws the armed Open link while the request is pending; denied, outside the lower 48, too close to the destination and success each leave no old route; after a denial Plan brings the typed trip back with nothing chosen; a late answer after typing a new start changes nothing', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812, init: heldGeo }); await addrSearch(ctx, civic); const bad = [], RE = /Centre Street|North Spring Street|Los Angeles|New York/;
+    const arm = async () => { await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Centre St, New York, NY 10007'); await page.waitForTimeout(900); const a = await pick(page, 'google', 'preview'); if (!a.go) bad.push('not armed'); };
+    const gone = async what => { const w = await withdrawn(page, RE); if (!w.now) bad.push(`${what}: old route still open, listed or linked`); if (w.rearmed) bad.push(`${what}: rearmed without a plan`); };
+    const tap = async what => { await page.click('#rtHere'); await gone(what + ', pending'); };
+    await arm(); await tap('denied'); await geoDeny(page); await gone('denied');
+    const typed = await page.evaluate(() => [rtFromQ.value, rtToQ.value]); if (typed[0] !== LA || typed[1] !== NYM) bad.push(`denied: boxes changed ${JSON.stringify(typed)}`);
+    await page.click('#rtPlan'); await page.waitForTimeout(500); let n = await navState(page); if (!n.panel || n.go || n.pressed.length) bad.push('denied, then Plan: not a fresh trip');
+    n = await pick(page, 'apple', 'preview'); if (!(n.go && qp(n.go.href) === AP({ saddr: LA, daddr: NYM }))) bad.push('denied, then Plan: wrong link');
+    await arm(); await tap('outside'); await geoFix(page, 51.5, -0.12); await gone('outside');
+    await arm(); await tap('too close'); await geoFix(page, 40.7135, -74.004); await gone('too close');
+    // the plan can also be remade while the request is pending; a too-close answer must still withdraw it
+    await arm(); await tap('replanned'); await page.click('#rtPlan'); await page.waitForTimeout(400); n = await pick(page, 'google', 'drive'); if (!n.go) bad.push('replanned while pending: not armed');
+    await geoFix(page, 40.7135, -74.004); await gone('replanned, then too close');
+    await arm(); await tap('success'); await geoFix(page, 39.7392, -104.9903); await page.waitForTimeout(1300); /* the page scrolls smoothly to the result; clicks wait for it */ n = await navState(page); if (!n.panel || n.go || n.pressed.length || !n.prevOff) bad.push('success: not a fresh trip from the device location');
+    await pick(page, 'google', null); await page.click('#rtNav [data-navmode=drive]'); /* not forced: waits until the earlier message no longer covers it */ n = await navState(page); if (!(n.go && qp(n.go.href) === G({ destination: NYM, dir_action: 'navigate' }) && !/39\.7|104\.9/.test(n.go.href + n.google + n.apple + n.hash + n.saved))) bad.push(`success: ${n.go && qp(n.go.href)}`);
+    await arm(); await tap('late'); await page.fill('#rtFromQ', '1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102'); await geoFix(page, 39.7392, -104.9903); await gone('late answer');
+    if (!/^1 Dr Carlton/.test(await page.evaluate(() => rtFromQ.value))) bad.push('late answer replaced the typed start');
+    const kept = await page.evaluate(() => localStorage.getItem('lorewayRoute') || ''); if (/Centre|Spring|39\.7|40\.71/.test(kept)) bad.push('a private trip was saved');
+    await ctx.close();
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'pending, denied, outside, too close, replanned-then-too-close, success and late: no old route is left or can be rearmed; the device position is never in a link' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('#52 follow-up · a trip that can\'t be planned never leaves the previous one armed (too close, outside the lower 48); switching app or way on an unchanged trip still works, and the detour width, which isn\'t part of the navigation link, leaves it alone', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); const bad = [], RE = /Los Angeles|New York/;
+    const plan = () => page.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, ''); });
+    for (const [what, f, t] of [['too close', { name: 'Pin A', lat: 40, lon: -100 }, { name: 'Pin B', lat: 40.01, lon: -100 }], ['outside', { name: 'Pin A', lat: 40, lon: -100 }, { name: 'Pin C', lat: 61.2, lon: -149.9 }]]) {
+      await plan(); await page.waitForTimeout(300); if (!(await pick(page, 'google', 'preview')).go) bad.push('not armed');
+      await page.evaluate(([a, b]) => window.routePlan(a, b, 50, ''), [f, t]); const w = await withdrawn(page, RE); if (!w.now || w.rearmed) bad.push(`${what}: previous trip ${w.now ? 'can be rearmed' : 'still armed'}`);
+    }
+    await plan(); await page.waitForTimeout(300); await pick(page, 'google', 'preview'); await page.selectOption('#rtWidth', '100'); const same = await navState(page); if (!same.go || !same.panel) bad.push('detour width withdrew an unchanged route');
+    const a = await pick(page, 'apple', null), d = await pick(page, null, 'drive'); if (!(a.go && qp(a.go.href) === AP({ saddr: 'Los Angeles, CA', daddr: 'New York, NY' }) && d.go && qp(d.go.href) === AP({ daddr: 'New York, NY' }))) bad.push('switching app or way on the same trip broke');
+    await ctx.close();
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'failed plans leave nothing armed; same-trip switching works' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;
