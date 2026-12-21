@@ -12,8 +12,8 @@ concurrency:
 jobs:
   ios:
     name: build, rules and simulated background drive
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: macos-26-intel  # the Apple Silicon runners were out of capacity on Dec 21
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Stops match the website
