@@ -41,3 +41,24 @@ Newest first. Format: **date — decision** (decided by) — reason / link.
 - **2026-12-20 — Edward: prepare 1C-0 design-only mockups once #45 is approved; keep 1C implementation pending until the initial iPhone GPS and narration tests are complete.** No merge of #45 yet, no purchases, no new media without authorization. (Owner)
 - **2026-12-20 — Decision A1 for recorded narration in 1C; A2 kept as a future milestone (#46).** Pictures follow only actual device-voice part starts. With a recording (the iPhone "Automatic" default), Story view holds an eligible still with manual browsing and says why; this is decided by the actual active player, including a fallback. (Mike approved on #45; owner authorized)
 - **2026-12-20 — PR #45 (planning, docs only) merged at 69c6a99 as 5af4e66; 1C-0 design-only mockups authorized** (draft #47, never merged). 1C-1 waits for an approved design, the real-device GPS and narration tests, any blocking fixes, and Edward's approval of the eligible media and of implementation. (Owner)
+- **2026-12-20 — PR #48 (docs only) merged at ed2c700 as 1f6a69a.** (Owner)
+- **2026-12-20 — 1C-0 design approved: Mike approved #47 at 431b2817, and Edward approved the design direction.** #40 and #47 stay unmerged drafts. 1C-1 waits for three things:
+  - Mike's review of the Highway 395 iPhone field-test results (GPS, narration, recorded audio, session reliability);
+  - fixes for any blocking defects;
+  - Edward's approval of the eligible-media list (existing shipped photos only).
+
+  No implementation and no purchases until then. (Owner)
+- **2026-12-20 — Field-test kit v2 and eligible-media review list proposed.**
+  - `docs/FIELD-TEST-395.md` v2 adds check IDs, proposed blocking criteria and known risks K1–K5. K1: iPhone Safari may refuse to start the first GPS-triggered story without a tap.
+  - The media review list `docs/proposals/1C-ELIGIBLE-MEDIA-395.md` covers 68 shipped photos:
+    - 23 shortlisted and 3 optional, all pending the source and licence check;
+    - 42 excluded for relevance, misleading place labels or third-party artwork.
+
+    After Mike's review: 22 shortlisted (1.1 moved out until its 1913 provenance is corroborated), 3 optional and recommended out, 43 excluded.
+
+  (Steve, for Mike's review)
+- **2026-12-20 — #49 review (Mike at 1337a1f): changes requested.**
+  - B1–B6 are confirmed with refined wording, and the field test is tightened (45 s, a 10 s boundary, fresh-page rules, Driver and Cycling, evidence fields).
+  - The media relevance-triage method is approved, not item eligibility. Every row needs full verified evidence for the shipped file.
+  - #49 stays a draft until the source evidence is complete. (Mike; Steve applied)
+- **2026-12-20 — Field-test correction:** all 14 Highway 395 stories use the default 3-mile trigger radius, Cerro Gordo included (the kit had said 15). Cerro Gordo's story point is on the west shore of Owens Lake. With 3-mile radii inside an 8-mile corridor, an off-corridor story trigger can't happen. (Steve)
