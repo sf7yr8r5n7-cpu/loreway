@@ -42,7 +42,7 @@ Then plan the California → New York trip from section A.
 | 3. Tap Open. Does the maps app show the same two addresses, same house numbers and ZIPs? | | |
 | 4. Back in Loreway, choose **Drive from current location**. The box should say "Start: not sent" | | |
 | 5. Tap Open. Does the maps app route from where you are to 1 Centre St? (Apple: tap Go. Google should start spoken directions by itself.) Cancel; don't drive this one. | | |
-| 6. Which road does the maps app pick? (Expected: Interstate 80 for most of the way; see D.) | | |
+| 6. Which road does the maps app pick? (It changes with traffic and weather: Interstate 80 or Interstate 40 in my checks; see D.) | | |
 
 Also check:
 - **"Use my location" start:** plan from 📍 Use my location to the New York address. **Pass if** Preview is greyed out with a reason and Drive works.
@@ -72,12 +72,13 @@ What the current code is expected to do, so a "fail" here is a finding rather th
 **House number in the hand-off.**
 - Apple Maps, given the Manhattan Municipal Building as bare coordinates (today's live build), named it "15 Centre St".
 - Given the address text, both Apple and Google showed "1 Centre St" and "200 N Spring St".
-- #52 sends the text.
+- #52 sends the text. Rechecked at 1:30 am with #52's exact links: Apple showed 200 N Spring St → 1 Centre St, and Google showed "200 N Spring St, Los Angeles, CA 90012 to 1 Centre St, New York, NY 10007".
 
 **Los Angeles → New York.** The maps apps and the road router agree:
 - Google: fastest via I-80 E, about 2,791 mi.
 - Apple: fastest about 2,789 mi.
 - Open road router: 2,796 mi, mostly I-80, I-70, I-15 and I-76.
+- By 1:30 am, Google's fastest had changed to I-40 E (2,779 mi) for traffic, and Apple's (2,775 mi) avoided a wind warning. The road a maps app picks changes with conditions, so Loreway can't assume one road.
 
 Loreway's planner lists 61 stories for this trip, but its line runs city to city, not along roads:
 - 21 of the 61 are within 10 mi of the road the apps choose;
