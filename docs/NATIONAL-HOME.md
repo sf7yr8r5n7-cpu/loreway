@@ -191,3 +191,41 @@ Two single edits are blocked by a second safeguard, so the tests can't see them 
 - **Not in this change:** a new geocoder, a provider or key, Alaska, Hawaii or territory address coverage (the existing lower-48 bounding box stays), unit-level precision, and street-level routing.
 - **Files:** `dist/route.js`, `dist/index.html` (notes, Try again, placeholders), `dist/style.css`. Offline pack cache `loreway-pack-43`.
 - **Tests:** four "#50 ·" tests, two "#51 review ·" tests and one "#51 review 2" test in `tests/smoke.js`, using public addresses and synthetic ZIP variants. The four fail on `1f6a69a`; the two review tests fail on `9d7e678`; the "#51 review 2" test fails on `e9fab07`.
+
+## Start navigation (#52, owner request)
+
+Edward asked for exact addresses and a clean hand-off to a maps app before any other feature work.
+
+- **Where:** a "Start navigation" panel in the road-trip result, replacing the two plain "Open in … Maps" buttons for planner trips. Scenic-drive and bike trips keep the plain buttons. Hike and train trips still have none.
+- **Two choices, then open:**
+  1. Apple Maps or Google Maps.
+  2. **Preview from entered address:** the route between the start and destination as entered.
+     **Drive from current location:** only the destination (and a through city, for Google) is sent. The maps app uses its own location. Google gets `dir_action=navigate`; it starts navigation when it can and otherwise shows the route first. In Apple Maps you tap Go. Nothing promises automatic spoken directions.
+  - The Open button appears only after both choices.
+- **What will be sent, shown first:** a box above the Open button lists, line by line, exactly what goes to which service:
+  - Start, Through and Destination for Google;
+  - for Apple with a through city: "This Apple Maps link opens the first leg only", to the through city; the final destination isn't sent.
+  - Fine print, bounded to what the link carries: "Loreway puts only the route details listed above into the navigation link. It does not pass your phone's live GPS location." Then, as they apply: how the app finds your location in Drive; that a received start is the approximate (~1 km) point from the link; that an address from an older link is sent as written; and that the service handles its own location permissions, connection data, privacy and history.
+- **What is sent for each kind of endpoint:**
+
+  | Endpoint | Sent as |
+  |---|---|
+  | Street address | The full address text, e.g. "1 Centre Street, New York, NY 10007". With bare coordinates, Apple Maps named that building "15 Centre St". With the text, both apps show the right house number and ZIP. |
+  | Built-in city | Its name, as before. |
+  | Received shared start | ~1 km rounded coordinates, labelled "shared approximate start point". |
+  | Other map points | Coordinates, shown with the place name. |
+  | "My location" | Never sent. Preview is disabled with a reason, and Drive is offered. |
+
+- **Still private:** street-address trips are still not saved or put in the page link (#51 rules unchanged). The plain `#rtGoogle`/`#rtApple` hrefs are still computed, defaulting to the panel's mode, so the M01c privacy tests keep checking them.
+- **Chosen address line:** a "Chosen address: …" line under each box shows the full address, with the house number and ZIP, when an address is chosen. On a 320–390 px phone the box itself cuts off the end. The line follows a swap and clears when the box is edited.
+- **Web-version notice:** above the Open button, always visible: "This web version does not reliably trigger new GPS stories while another app is in front. Navigation opens separately; background narration and automatic resume are not yet supported." The same caveat is under "When I get close" in the road-trip settings and in the Follow my drive box.
+- **Review round 1 (Mike at `005dc59`), fixed:**
+  - **Older links:** a street address from an older Loreway link (private, `oldAddr`) goes to the maps app as written, with a note that it wasn't looked up again; the line under its box says the same. No ZIP is added. Pins that aren't addresses and received approximate starts stay coordinates.
+  - **Choices are per trip:** `navReset()` clears both choices, the Open link, the sent list and every hidden map link whenever a trip is planned, cleared, swapped or replaced (including hike/train trips, reopening the planner and Follow my drive). Switching app or way on the same trip still works.
+  - **Disclosure:** the bounded wording above; Apple's first-leg wording; `rel="noopener noreferrer"` on Open; the Drive button no longer promises spoken directions.
+  - **Honest web hand-off:** the notices above; the iPhone guide's audio test now opens the maps app first, then starts the story while parked.
+- **Not in this change:** real-road routing in Loreway's own planner. The stops list still follows a city-to-city line, so stories can be far from the road a maps app picks (see `docs/NAV-HANDOFF-TEST.md`). Also not included: any new provider, key or paid service.
+- **Files:** `dist/route.js`, `dist/index.html`, `dist/style.css`. Offline pack cache `loreway-pack-44`.
+- **Tests:** three "#52 ·" tests, all failing on `7326bee`, and three "#52 review ·" tests, failing on `005dc59`. Two updated tests:
+  - "#50" test 1 checks the endpoints through `window.routeEnds()` and the address text in the maps link.
+  - "#51 review 2" checks the new private-note wording.
