@@ -4,7 +4,11 @@ import os
 /// Joins the rules, location and sound, and keeps the test log. The log lives in memory only. It holds story IDs, times and what
 /// iOS did; never a position, a route or a device name.
 @MainActor final class Trip: ObservableObject {
-    struct Line: Identifiable { let id = UUID(), at: Date, text: String }
+    struct Line: Identifiable {
+        let id = UUID()
+        let at: Date
+        let text: String
+    }
     @Published private(set) var engine: TripEngine
     @Published private(set) var log: [Line] = []
     @Published private(set) var denied = false
