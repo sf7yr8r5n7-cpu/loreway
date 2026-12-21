@@ -60,14 +60,21 @@ These checks target specific risks that only a real iPhone can confirm or rule o
 ## Before you go (setup)
 
 - [ ] **Phone details:** note the iPhone model, iOS version (Settings → General → About; Safari's version goes with it), date, start time, weather and whether the phone is in a mount. Use **Safari**, with only one Loreway tab open.
-- [ ] **Build:** note the date and time you opened the site. Steve matches it to the deployed commit and pack version on GitHub. The public summary gives only the commit; the page address and anything else stays in the private form.
+- [ ] **Build (the exact version you test):** a saved older pack can serve an older version of Loreway, so the opening time alone isn't enough.
+  1. Right before testing, online, open Loreway and reload once.
+  2. Go to Hiking & backpacking (tour setup → Walking → "Hiking & backpacking →") and tap **"Save free offline pack"**, even if one is saved.
+  3. A save that finishes means this page, the saved pack and the website are the same version. Copy its message and the time into the form.
+  4. If it says an earlier or newer version is saved, or the save fails, don't test that session: tell Steve.
+  5. Steve records the exact deployed commit (SHA) and pack version from GitHub for that time, and ties the automated privacy tests (synthetic positions) to that same commit's CI run.
+
+  The public summary gives only the commit and pack version; the page address and phone details stay private.
 - [ ] **Narration only:** in the tour setup, leave **Trivia** off (no hands-free trivia), so only narration is tested.
 - [ ] **Audio route and Online mode:** note phone speaker, Bluetooth or car audio, and whether Online mode is on.
 - [ ] **Location:** Settings → Privacy & Security → Location Services on. Safari Websites set to "Ask" or "While Using the App", with **Precise Location** on.
 - [ ] **Battery:** charge to 100% or note the starting %. Low Power Mode **off** (check S11 turns it on for one stretch).
 - [ ] **Screen:** Settings → Display & Brightness → Auto-Lock "Never" for the test, or note your setting. The page can't keep the screen awake by itself.
 - [ ] **Sound:** volume up, other audio apps closed. Note the ring/silent switch position and whether audio goes through the phone, a Bluetooth speaker or the car (CarPlay itself isn't supported).
-- [ ] **Offline pack (recommended, on Wi-Fi, about 85 MB):**
+- [ ] **Offline pack (recommended, on Wi-Fi, about 85 MB; the Build step above saves or refreshes it):**
   1. Open `?tour=395` and go to the tour setup.
   2. Choose **Walking**, tap **"Hiking & backpacking →"**, then **"Save free offline pack"**, and wait until it says it's saved.
   3. Go back and choose **Passenger** again.
@@ -90,7 +97,7 @@ Open `?tour=395`, choose **Passenger**, then **Play in order** → **Begin journ
 - [ ] **R6 · Speaking pace:** set Speaking pace to a value other than 1.0×, then play one chapter. Note whether the recording's speed changes. Then set it back.
 - [ ] **R7 · Screen locked during a recording:** lock the phone mid-chapter for 1–2 minutes. Note whether the recording keeps playing, and whether the next chapter starts while it's locked. Unlock and note what the screen shows.
 - [ ] **R8 · Offline with the pack:** only with a pack whose save said it finished. Turn on Airplane Mode **and** turn Wi-Fi off, reload the page, and play two chapters. Note whether they play from the pack. (Skip this if you didn't save the pack.)
-- [ ] **R9 · An audio failure in an open page (blocking boundary: 10 seconds):** don't erase your saved pack or progress for this. Use a page that is **already open** and has **no pack**, for example a Private Safari tab opened online (its own storage, so no pack: check that Explore → Hiking & backpacking doesn't say a pack is saved). Start the tour with Play in order and pause it, then turn on Airplane Mode and skip **forward one chapter** with ▶| (Loreway fetches the current chapter's recording ahead of time, so the next one is the true test). Press ▶. Within 10 seconds the screen should either really play (progress moves) or say plainly **"Audio unavailable · Retry recording"**. It must never look as if it's playing. (If the whole site won't open without a pack, that's a different thing from an audio failure: note it separately.)
+- [ ] **R9 · An audio failure in an open page (blocking boundary: 10 seconds):** don't erase your saved pack or progress for this. Use a page that is **already open** and has **no pack**, for example a Private Safari tab opened online (its own storage, so no pack: check that Explore → Hiking & backpacking doesn't say a pack is saved). Start the tour with Play in order and pause it, then turn on Airplane Mode **and turn Wi-Fi off** (as in R8), and check there's no connection (another website won't open). Skip **forward one chapter** with ▶| to a chapter you **haven't played in that tab** (Loreway fetches the current chapter's recording ahead of time, so the next, unplayed one is the true test). Press ▶. Within 10 seconds the screen should either really play (progress moves) or say plainly **"Audio unavailable · Retry recording"**. It must never look as if it's playing. If it plays normally, the recording came from somewhere already saved and the failure path wasn't exercised: try another unplayed chapter, or mark R9 **Not tested**, never Pass. (If the whole site won't open without a pack, that's a different thing from an audio failure: note it separately.)
 
 **Device voice (Settings → Voice → pick a voice)**
 
@@ -129,7 +136,7 @@ Start fresh: reload the page, choose **Passenger**, Voice "Automatic · …", **
 - [ ] **GS4 · Driver role, parked, each voice:** parked within about 3 miles of a story point, with the phone mounted. For each voice: reload the page first and play nothing else, choose **Driver** before starting, then GPS → Begin journey, and see whether the story starts with **no tap**. Record the selected voice and what actually played.
   - **GS4a:** Voice "Automatic · …" (the recording).
   - **GS4b:** a device voice picked in Settings.
-  - **GS4c (optional):** the same with **Cycling**.
+  - **GS4c (Cycling):** the same with **Cycling**, once per voice: **GS4c-1** Voice "Automatic" (the recording) and **GS4c-2** a device voice. B5 covers both roles and both voices; if Cycling is skipped, its safety evidence is **Not tested**, not a pass. Never test while moving, on a bike or in a car.
 
   Nobody touches the phone while the car moves. **If GS1 or GS4 needs a tap (risk K1), stop live Driver testing** until the fix is reviewed (B5).
 
