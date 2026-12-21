@@ -1,4 +1,4 @@
-# Highway 395 road line: rebuilt from the Census file and compared with the committed one, then checked against OpenStreetMap.
+# Highway 395 road line: rebuilt from the Census file and compared with the committed one, then checked against Caltrans' own highway lines.
 # Runs only when the road line or its tools change. Free standard runner; no key, no paid service.
 name: Road 395 data
 on:
@@ -19,11 +19,6 @@ jobs:
           sha256sum /tmp/roads.zip
       - name: Rebuild
         run: |
-          if [ -f dist/road395.js ]; then python3 tools/road395/build.py /tmp/roads.zip --check
-          else python3 tools/road395/build.py /tmp/roads.zip; echo BEGIN-ROAD; gzip -9 -n -c dist/road395.js | base64 -w 120; echo END-ROAD; fi
-      - name: Compare with OpenStreetMap (check only, nothing kept)
-        run: |
-          Q='[out:json][timeout:120];(way["highway"~"^(motorway|trunk|primary|secondary)$"]["ref"~"(I 5|CA 14|US 395|US 101|I 10|CA 110|I 110|CA 2)(;|$)"](33.95,-119.0,37.45,-117.5););out geom;'
-          for u in https://overpass-api.de/api/interpreter https://overpass.kumi.systems/api/interpreter; do
-            curl -fsS --retry 2 --max-time 180 -A 'Loreway-road-check' --data-urlencode "data=$Q" "$u" -o /tmp/osm.json && break; done
-          python3 tools/road395/verify.py /tmp/osm.json
+          python3 tools/road395/build.py /tmp/roads.zip --check
+      - name: Compare with an independent source (check only, nothing kept)
+        run: python3 tools/road395/verify.py
