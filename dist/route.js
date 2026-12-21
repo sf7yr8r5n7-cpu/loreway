@@ -65,7 +65,18 @@ const rtDenied=more=>{setRun('off');$('rtStatus').textContent=LW_DENIED+more;toa
 function nearest(lat,lon,n){return Object.keys(C).map(k=>[k,mi(lat,lon,C[k][1],C[k][2])]).sort((a,b)=>a[1]-b[1]).slice(0,n)}
 function nodeFor(e,id,X){if(isCity(e.key))return e.key;const near=nearest(e.lat,e.lon,3);if(near[0][1]>350)return null;X.pos[id]=[e.lat,e.lon];X.adj[id]=near.map(([k,d])=>[k,d*1.25]);near.forEach(([k,d])=>(X.adj[k]=X.adj[k]||[]).push([id,d*1.25]));return id}
 function cityEnd(k){return isCity(k)?{key:k,name:C[k][0],lat:C[k][1],lon:C[k][2]}:null}
-function stops(A,B,width,via){const X={adj:{},pos:{}};const from=nodeFor(A,'_a',X),to=nodeFor(B,'_b',X);if(!from||!to)return{far:true};
+// Highway 395 road pilot: when both ends are within 3 miles of the bundled road line (Los Angeles to Bishop by I-5, CA-14 and US-395;
+// tools/road395), the trip follows that road, either way. Every other trip keeps the city-to-city line. Nothing is requested: the line
+// ships with the app. It is still a preview; the maps app may choose another road.
+const ROAD_NEAR=3;
+function onLine(lat,lon,pts){const k=Math.cos(lat*R)*69;let best={d:1e9};for(let i=0;i<pts.length-1;i++){const [a,b]=pts[i],[c,e]=pts[i+1],dx=(e-b)*k,dy=(c-a)*69,px=(lon-b)*k,py=(lat-a)*69,
+  t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(px-t*dx,py-t*dy);if(d<best.d)best={d,at:i+t,pt:[a+(c-a)*t,b+(e-b)*t]}}return best} // at: position on the line, as point number and fraction
+function roadTrip(A,B,width,via){const R0=window.ROAD395&&window.ROAD395.pts;if(!R0||via)return null;const a=onLine(A.lat,A.lon,R0),b=onLine(B.lat,B.lon,R0);if(a.d>ROAD_NEAR||b.d>ROAD_NEAR)return null;
+ const [lo,hi]=a.at<b.at?[a,b]:[b,a],pts=[lo.pt,...R0.slice(Math.floor(lo.at)+1,Math.ceil(hi.at)),hi.pt];if(a.at>b.at)pts.reverse();
+ let miles=0;for(let i=1;i<pts.length;i++)miles+=mi(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);if(miles<5)return null;
+ const list=[];for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0]))continue;const o=onLine(row[3],row[4],pts);if(o.d<=width)list.push({row,d:o.d,along:o.at})}
+ list.sort((x,y)=>x.along-y.along);return{p:[],pts,miles,list,A,B,width,via,road:true}}
+function stops(A,B,width,via){const onRoad=roadTrip(A,B,width,via);if(onRoad)return onRoad;const X={adj:{},pos:{}};const from=nodeFor(A,'_a',X),to=nodeFor(B,'_b',X);if(!from||!to)return{far:true};
  if(!C[from]&&!C[to]){const d=mi(A.lat,A.lon,B.lat,B.lon);if(d<250){X.adj[from].push([to,d*1.25]);X.adj[to].push([from,d*1.25])}}
  let r=path(from,to,X);if(via&&via!==from&&via!==to){const r1=path(from,via,X),r2=path(via,to,X);r=r1&&r2?{p:r1.p.concat(r2.p.slice(1)),miles:r1.miles+r2.miles}:null}if(!r)return null;const pts=r.p.map(k=>C[k]?[C[k][1],C[k][2]]:X.pos[k]);const list=[];
  for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0]))continue;const [d,along]=locate(row[3],row[4],pts);if(d<=width)list.push({row,d,along})}
@@ -132,7 +143,7 @@ function plan(){stopAll();uncustom();pendingGo=null;for(const w of ['from','to']
  $('rtResult').hidden=false;$('rtResultWrap').hidden=false;$('rtPlayer').hidden=true;
  $('rtSummary').textContent=A.name+' to '+B.name+(v&&C[v]?' through '+C[v][0]:'')+' · about '+Math.round(trip.miles/10)*10+' miles · '+trip.list.length+(trip.list.length===1?' story':' stories')+' along the way'+(trip.list.length?'':'. Try a wider detour.');
  const ol=$('rtList');ol.replaceChildren();trip.list.forEach((s,i)=>{const li=document.createElement('li');const b=document.createElement('button');b.innerHTML='<b>'+(i+1)+'</b><span><strong></strong><small></small></span>';b.querySelector('strong').textContent=s.row[1];b.querySelector('small').textContent=s.row[2]+' · place #'+s.row[8]+' · '+(s.d<3?'on the route':Math.round(s.d)+' mi off the route');b.onclick=()=>{if(!role){chooseRole('Passenger')}begin(i,false)};li.append(b);ol.append(li)});
- drawMap();mapsLinks();$('rtStart').disabled=!role||!trip.list.length}
+ $('rtRoad').hidden=!trip.road;drawMap();mapsLinks();$('rtStart').disabled=!role||!trip.list.length}
 function drawMap(){const el=$('rtMap');if(!window.L){el.hidden=true;return}if(!map){map=L.map(el,lwMapFeel());lwBaseTiles(map)}
  map.eachLayer(l=>{if(!(l instanceof L.TileLayer))map.removeLayer(l)});if(ovl){map.removeLayer(ovl);ovl=null}const mode=trip.custom&&trip.custom.mode;if(mode&&window.lwOverlay){ovl=window.lwOverlay(mode);if(ovl)ovl.addTo(map)}
  const col=(trip.custom&&trip.custom.color)||'#126d80';let line=L.polyline(trip.pts,{color:col,weight:5,opacity:trip.custom&&trip.custom.lines?0:.9}).addTo(map);if(trip.custom&&trip.custom.lines){L.polyline(trip.custom.lines,{color:'#d9a21b',weight:4}).addTo(map)}
@@ -321,7 +332,7 @@ function startFollow(){cancelHere();stopAll();chooseRole('Driver');trip={list:[]
 const DEF_ROLES=[['Driver','Audio only · no screens'],['Passenger','Stories, photos and trivia']];
 function setRoles(roles){document.querySelectorAll('[data-rtrole]').forEach((b,i)=>{b.querySelector('strong').textContent=roles[i][0];b.querySelector('small').textContent=roles[i][1]})}
 function uncustom(){if(trip&&trip.custom)trip=null;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;setRoles(DEF_ROLES);$('rtRolesH').textContent='Who\'s riding?';$('rtStart').textContent='▶ Start road trip';$('rtEnd').textContent='End road trip'}
-window.routeCustom=o=>{cancelHere();stopAll();window.__rtSkipOpen=true;if(typeof go==='function')go('route');
+window.routeCustom=o=>{cancelHere();stopAll();$('rtRoad').hidden=true;window.__rtSkipOpen=true;if(typeof go==='function')go('route');
  const pts=o.stops.map(s=>[s[1],s[2]]);let miles=o.miles||0;
  const list=[];for(const row of (window.PLACES||[])){const [d,along]=locate(row[3],row[4],pts);if(d<=o.width)list.push({row,d,along})}list.sort((a,b)=>a.along-b.along);
  const f=o.stops[0],t=o.stops[o.stops.length-1];trip={pts,list,miles,A:{name:f[0],lat:f[1],lon:f[2]},B:{name:t[0],lat:t[1],lon:t[2]},width:o.width,via:'',custom:o};heard.clear();
