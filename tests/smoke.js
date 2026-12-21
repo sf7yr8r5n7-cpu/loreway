@@ -1818,6 +1818,10 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     // synthetic: two different addresses with the same street, number and town, one ZIP apart and a mile apart
     main1: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '100', street: 'Main Street', city: 'Springfield', state: 'Illinois', postcode: '62701' }, 39.80, -89.65),
     main2: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '100', street: 'Main Street', city: 'Springfield', state: 'Illinois', postcode: '62702' }, 39.815, -89.65),
+    // #51 review: a numbered street and streets with no street word (public addresses)
+    sev: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '200', street: '7th Avenue', city: 'New York', state: 'New York', postcode: '10011' }, 40.7405, -73.9977),
+    bway: PH({ osm_key: 'building', osm_value: 'yes', name: 'Bowling Green Offices', housenumber: '1', street: 'Broadway', city: 'New York', state: 'New York', postcode: '10004' }, 40.7055, -74.0136),
+    emb: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '100', street: 'The Embarcadero', city: 'San Francisco', state: 'California', postcode: '94105' }, 37.7932, -122.3924),
   };
   // byQuery(q, n) → features, or { features, delay } to answer late, or { abort: true }; every request URL is kept
   const addrSearch = async (ctx, byQuery) => { const urls = [], seen = {};
@@ -1833,6 +1837,9 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     if (/^1 d(octo)?r\.? carlton/.test(n)) return [AD.sfHall, AD.sfStair];
     if (/^1600 penn/.test(n)) return [AD.wh];
     if (/^100 main st/.test(n)) return [AD.main1, AD.main2];
+    if (/^200 (7|7th|seventh) av/.test(n)) return [AD.sev];
+    if (/^1 broadway/.test(n)) return [AD.bway];
+    if (/^100 the embarcadero/.test(n)) return [AD.emb];
     return []; };
   const st50 = page => page.evaluate(() => ({ from: rtFromQ.value, fromChosen: rtFromQ.classList.contains('chosen'), to: rtToQ.value, toChosen: rtToQ.classList.contains('chosen'),
     result: !document.getElementById('rtResult').hidden, msg: document.getElementById('rtLinkMsg').textContent, retry: !!document.getElementById('rtRetry') && !document.getElementById('rtRetry').hidden, sum: document.getElementById('rtSummary').textContent,
@@ -1934,6 +1941,50 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     if (r.oldSaved.resume || r.oldSaved.saved) bad.push(`old saved address trip: Resume shown ${r.oldSaved.resume}, still saved ${!!r.oldSaved.saved}`);
     if (!(r.offCalls === 0 && !r.off.toChosen && !r.off.result && /^Street addresses need Online mode/.test(r.off.msg) && /Street addresses need Online mode/.test(r.offNotes.scope) && !r.offNotes.geo)) bad.push(`Online mode off: ${r.offCalls} requests, chosen ${r.off.toChosen}, "${r.off.msg.slice(0, 60)}", scope "${r.offNotes.scope}", notice shown ${r.offNotes.geo}`);
     return { ok: !r.errors.length && !bad.length, detail: bad.join(' | ') || `notice "${r.notice.slice(0, 60)}…"; map-search requests carry only q, limit, lang and bbox; address trip: no link, not saved, no Resume, note shown; old address link and old saved address trip are not kept; Online mode off: 0 requests, "${r.off.msg.slice(0, 50)}…"` + (r.errors.length ? ' | errors: ' + r.errors.join('; ') : '') };
+  });
+
+
+  await test('#51 review · old links and saved trips whose name is an address without a street word ("1 Broadway, New York, NY", "100 The Embarcadero, San Francisco, CA", older full-state labels) are private: opened but not linked, saved or offered as Resume; an ordinary place link still is', async () => {
+    const names = ['1 Broadway, New York, NY', '100 The Embarcadero, San Francisco, CA', '1 Broadway, New York, New York', '200 7th Avenue, New York, New York'], out = [], errs = [];
+    const tokOf = (lat, lon, n) => '@' + lat + ',' + lon + ',' + encodeURIComponent(n);
+    const coords = { '1 Broadway': [40.7055, -74.0136], '100 The Embarcadero': [37.7932, -122.3924], '200 7th Avenue': [40.7405, -73.9977] };
+    for (const n of names) {
+      const [lat, lon] = coords[n.split(',')[0]];
+      { const { ctx, page, errors } = await open(APP + '#route=' + tokOf(lat, lon, n) + '~den~50~', { width: 390, height: 844 }); await addrSearch(ctx, civic);
+        const r = await st50(page); errs.push(...errors);
+        if (!(r.result && r.sum.startsWith(n + ' to Denver, CO') && r.priv && !r.hash && !r.saved)) out.push(`link "${n}": planned ${r.result}, "${r.sum.slice(0, 50)}", note ${r.priv}, link "${r.hash}", saved ${!!r.saved}`);
+        await ctx.close(); }
+      { const saved = { lorewayRoute: JSON.stringify({ a: 'den', b: tokOf(lat, lon, n), w: '50', v: '' }) };
+        const { ctx, page, errors } = await open(APP, { width: 390, height: 844, storage: saved }); errs.push(...errors);
+        const r = await page.evaluate(() => ({ resume: !document.getElementById('homeResume').hidden, saved: localStorage.getItem('lorewayRoute') }));
+        if (r.resume || r.saved) out.push(`saved "${n}": Resume shown ${r.resume}, still saved ${!!r.saved}`);
+        await ctx.close(); }
+    }
+    { const place = { lorewayRoute: JSON.stringify({ a: 'den', b: tokOf(36.0544, -112.1401, 'Grand Canyon National Park, AZ'), w: '50', v: '' }) };
+      const { ctx, page, errors } = await open(APP, { width: 390, height: 844, storage: place }); errs.push(...errors);
+      const r = await page.evaluate(() => ({ label: document.getElementById('homeResume').hidden ? '' : document.getElementById('homeResume').textContent }));
+      if (!/Denver, CO → Grand Canyon National Park, AZ/.test(r.label)) out.push(`ordinary saved place no longer offered: "${r.label}"`);
+      await ctx.close(); }
+    return { ok: !errs.length && !out.length, detail: out.join(' | ') || `${names.length} legacy address names: each link opens and plans, then the link is cleared, nothing is saved and the private note shows; each saved copy is removed and Resume hidden; an ordinary saved place (Grand Canyon) is still offered` + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
+  await test('#51 review · numbered streets ("200 7 Avenue", "7th Ave", "Seventh Avenue") and streets with no street word ("1 Broadway", "100 The Embarcadero") resolve; a stray number is never dropped ("… 99, …" asks), a marked unit is ("Ste 100", "# 4"); "New York" or "Washington" alone reads as the town', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 }); await addrSearch(ctx, civic);
+    const r = {}, typeTo = async (q, k) => { await page.fill('#rtToQ', q); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(1200); r[k] = await st50(page); };
+    await fromHome(page, '1 Broadway, New York, NY', '100 The Embarcadero, San Francisco, CA'); await page.waitForTimeout(900); r.home = await st50(page);
+    await fromHome(page, 'Denver', 'San Diego'); await page.waitForTimeout(600);
+    await typeTo('200 7 Avenue, New York, NY', 'num'); await typeTo('200 Seventh Ave New York 10011', 'word'); await typeTo('200 7th Avenue, New York', 'cityOnly');
+    await typeTo('200 7 Avenue 99, New York, NY', 'stray'); await typeTo('200 N Spring St 99, Los Angeles, CA 90012', 'stray2');
+    await typeTo('200 N Spring St Ste 100, Los Angeles, CA 90012', 'unit'); await typeTo('200 N Spring St # 4, Los Angeles, CA 90012', 'hash');
+    await typeTo('1600 Pennsylvania Ave NW, Washington', 'dc');
+    await ctx.close();
+    const SEV = '200 7th Avenue, New York, NY 10011', bad = [];
+    if (!(r.home.result && r.home.from === '1 Broadway, New York, NY 10004' && r.home.to === '100 The Embarcadero, San Francisco, CA 94105' && r.home.priv && !r.home.hash && !r.home.saved)) bad.push(`home 1 Broadway → The Embarcadero: "${r.home.from}" → "${r.home.to}", planned ${r.home.result}, "${r.home.msg.slice(0, 60)}", link "${r.home.hash}", saved ${!!r.home.saved}`);
+    for (const k of ['num', 'word', 'cityOnly']) if (!(r[k].toChosen && r[k].to === SEV)) bad.push(`${k}: "${r[k].to}" chosen ${r[k].toChosen}, "${r[k].msg.slice(0, 60)}"`);
+    for (const k of ['stray', 'stray2']) if (r[k].toChosen || r[k].result || !/^No exact match for the address/.test(r[k].msg)) bad.push(`${k} (stray number): "${r[k].to}" chosen ${r[k].toChosen}, "${r[k].msg.slice(0, 60)}"`);
+    for (const k of ['unit', 'hash']) if (!(r[k].toChosen && r[k].to === LA)) bad.push(`${k} (marked unit): "${r[k].to}" chosen ${r[k].toChosen}, "${r[k].msg.slice(0, 60)}"`);
+    if (!(r.dc.toChosen && r.dc.to === '1600 Pennsylvania Avenue Northwest, Washington, DC 20500')) bad.push(`"…, Washington": "${r.dc.to}" chosen ${r.dc.toChosen}, "${r.dc.msg.slice(0, 60)}"`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `1 Broadway → 100 The Embarcadero planned (private); "200 7 Avenue", "Seventh Ave … 10011" and "7th Avenue, New York" → ${SEV}; "… 99, …" asks (twice); "Ste 100" and "# 4" resolve; "…, Washington" → the White House address` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
   // ---- Responsive overflow at PLAN.md widths ----

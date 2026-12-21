@@ -49,3 +49,4 @@ Newest first. Format: **date — decision** (decided by) — reason / link.
   - device GPS rules are unchanged.
 
   (Steve, for Mike's review)
+- **2026-12-20 — Private by default approved (Mike, #51 review); no saving or sharing of addresses without Edward's explicit approval.** Fixes from the review: legacy names without a street word are private; numbered streets match; a stray number is never dropped. No pre-merge iPhone test; the live provider is rechecked after deployment. (Owner)

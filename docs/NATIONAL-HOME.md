@@ -175,6 +175,14 @@ Two single edits are blocked by a second safeguard, so the tests can't see them 
   - Saving or sharing exact typed addresses would need a separate owner decision.
   - Device GPS rules are unchanged.
 - **Other wording:** start and destination less than 5 miles apart now says so for addresses, instead of "the same place".
+- **Review round 1 (Mike at `9d7e678`), fixed:**
+  - **Old links and saved trips:** any name that reads like an address (a house number, then a street with a word in it) is private, with or without a street word: "1 Broadway, New York, NY", "100 The Embarcadero, San Francisco, CA" and older full-state labels.
+  - **Numbered streets:** "200 7 Avenue", "7th Ave" and "Seventh Avenue" match (ordinal words and suffixes are normalized).
+  - **Numbers between the street and the town:**
+    - A unit is ignored only with its marker (Ste, Apt, Unit, Bldg, Fl, Rm, #).
+    - Any other number is kept, so it has to match. A stray number means the planner asks, never silently drops it.
+  - **A town named like a state** ("…, New York", "…, Washington"): read both as the state and as the town, and accepted only if every word is accounted for.
+  - **A trailing "USA"** is ignored.
 - **Not in this change:** a new geocoder, a provider or key, Alaska, Hawaii or territory address coverage (the existing lower-48 bounding box stays), unit-level precision, and street-level routing.
 - **Files:** `dist/route.js`, `dist/index.html` (notes, Try again, placeholders), `dist/style.css`. Offline pack cache `loreway-pack-43`.
-- **Tests:** four "#50 ·" tests in `tests/smoke.js`, using public civic addresses and synthetic ZIP variants. All four fail on `1f6a69a`.
+- **Tests:** four "#50 ·" tests and two "#51 review ·" tests in `tests/smoke.js`, using public addresses and synthetic ZIP variants. The four fail on `1f6a69a`; the two review tests fail on `9d7e678`.

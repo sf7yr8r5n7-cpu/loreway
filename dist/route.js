@@ -231,25 +231,32 @@ const ABBR=Object.assign(Object.create(null),{north:'n',south:'s',east:'e',west:
  highway:'hwy',parkway:'pkwy',square:'sq',trail:'trl',expressway:'expy',freeway:'fwy',plaza:'plz',point:'pt',mount:'mt',saint:'st',fort:'ft',
  center:'ctr',centre:'ctr',alley:'aly',crossing:'xing',route:'rte',heights:'hts',junction:'jct',turnpike:'tpke',causeway:'cswy',
  suite:'ste',apartment:'apt',building:'bldg',floor:'fl',room:'rm',
- first:'1st',second:'2nd',third:'3rd',fourth:'4th',fifth:'5th',sixth:'6th',seventh:'7th',eighth:'8th',ninth:'9th',tenth:'10th'});
-const SUFFIX=new Set(['st','ave','blvd','rd','dr','ln','ct','pl','ter','cir','hwy','pkwy','sq','trl','expy','fwy','plz','way','aly','xing','rte','tpke','cswy','loop','pike','row','run','walk']);
-const UNIT=new Set(['ste','apt','unit','bldg','fl','rm']),HN=/^\d+[a-z]?(?:[-\/]\d+[a-z]?)?$/;
-function rawToks(x){return norm(String(x||'')).replace(/[.'’]/g,'').replace(/[#,]/g,' ').split(/\s+/).filter(Boolean)}
-function toks(x){return rawToks(x).map(t=>ABBR[t]||t)}
-function addrLike(q){const t=toks(q);return t.length>=2&&HN.test(t[0])&&/[a-z]/.test(t[1])}
-// Older links and saved trips carry only a name: "200 North Spring Street, Los Angeles…" (number, then a street word) is an address.
-function looksAddr(name){return addrLike(name)&&toks(String(name).split(',')[0]).slice(1).some(x=>SUFFIX.has(x))}
+ first:'1',second:'2',third:'3',fourth:'4',fifth:'5',sixth:'6',seventh:'7',eighth:'8',ninth:'9',tenth:'10'}); // numbered streets: 7, 7th and Seventh are one token (#51 review)
+// A unit is dropped only with its marker (Ste 100, Apt 4B, # 4); any other number after the street must match, or nothing is chosen.
+const UNIT=new Set(['ste','apt','unit','bldg','fl','rm','#']),HN=/^\d+[a-z]?(?:[-\/]\d+[a-z]?)?$/;
+function rawToks(x){return norm(String(x||'')).replace(/[.'’]/g,'').replace(/#/g,' # ').replace(/,/g,' ').split(/\s+/).filter(Boolean)}
+function canon(t){const a=ABBR[t];if(a)return a;const m=/^(\d+)(?:st|nd|rd|th)$/.exec(t);return m?m[1]:t}
+function toks(x){return rawToks(x).map(canon)}
+// A house number, then a street that has a word in it: "200 N Spring St", "1 Broadway", "100 The Embarcadero", "200 7 Avenue".
+function addrLike(q){const t=toks(String(q).split(',')[0]);return t.length>=2&&HN.test(t[0])&&t.slice(1).some(x=>/[a-z]/.test(x))}
+// Older links and saved trips carry only a name. Any name that reads like an address is treated as one, with or without a street
+// word ("1 Broadway, New York, NY", "100 The Embarcadero…"): wrongly treating a place as private only means it isn't linked or saved.
+function looksAddr(name){return addrLike(name)}
 // How a typed address fits one map result: 'exact' (house number, street, and the city or ZIP, plus the state if typed),
 // 'loose' (house number and street, nothing contradicts, but no city or ZIP to confirm it) or '' (it doesn't fit).
-function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T=raw.map(t=>ABBR[t]||t),S=toks(e.street);
+function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T=raw.map(canon),S=toks(e.street);
  if(T[0]!==norm(String(e.hn)).replace(/\s+/g,''))return '';for(let i=0;i<S.length;i++)if(T[1+i]!==S[i])return '';
- let r=raw.slice(1+S.length),zip='',st='';
+ let r=raw.slice(1+S.length),zip='';
+ if(r.length>=2&&r[r.length-2]==='united'&&r[r.length-1]==='states')r=r.slice(0,-2);else if(r.length&&/^(usa|us)$/.test(r[r.length-1]))r=r.slice(0,-1);
  if(r.length&&/^\d{5}(?:-\d{4})?$/.test(r[r.length-1]))zip=r.pop().slice(0,5);
- for(let k=Math.min(3,r.length);k>=1;k--){const c=stCode(r.slice(r.length-k).join(' '));if(c){st=c;r=r.slice(0,r.length-k);break}}
- let M=r.map(t=>ABBR[t]||t);for(;;){if(M.length>2&&UNIT.has(M[0]))M=M.slice(2);else if(M.length>1&&HN.test(M[0]))M=M.slice(1);else break} // "Ste 100", "#4"
- if(zip&&String(e.postcode||'').slice(0,5)!==zip)return '';if(st&&e.st!==st)return '';
- const city=M.join(' ');if(city&&![e.city,e.locality,e.district].some(c=>c&&toks(c).join(' ')===city))return '';
- return zip||city?'exact':'loose'}
+ if(zip&&String(e.postcode||'').slice(0,5)!==zip)return '';
+ // What is left is the town, then maybe the state. Words like "New York" or "Washington" can be either, so both readings are
+ // tried: the last words as the state, and all of them as the town. Every word must be accounted for.
+ const judge=(rest,st)=>{let M=rest.map(canon);while(M.length>2&&UNIT.has(M[0]))M=M.slice(2); // "Ste 100", "# 4"; a bare number stays, so it must match
+  if(st&&e.st!==st)return '';const city=M.join(' ');if(city&&![e.city,e.locality,e.district].some(c=>c&&toks(c).join(' ')===city))return '';return zip||city?'exact':'loose'};
+ let best=judge(r,'');
+ for(let k=Math.min(3,r.length);k>=1&&best!=='exact';k--){const c=stCode(r.slice(r.length-k).join(' '));if(c){const v=judge(r.slice(0,r.length-k),c);if(v==='exact'||!best)best=v;break}}
+ return best}
 function resolveAddr(w,q){if(!lwOnline())return {offline:true};const s=srch[w],cur=s&&s.g===qGen[w]&&s.state!=='pending';
  if(!cur)return {wait:true};if(s.state==='failed')return {failed:true};
  const fit=s.res.map(e=>[e,addrFit(q,e)]),ex=fit.filter(x=>x[1]==='exact').map(x=>x[0]);
