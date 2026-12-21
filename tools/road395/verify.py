@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Checks dist/road395.js against a second, independent source: Caltrans' State Highway Network lines, or OpenStreetMap
-(contributors, ODbL) if Caltrans doesn't answer. The second source is only compared here; none of it is stored or shipped.
+"""Checks dist/road395.js against a second, independent source: OpenStreetMap highway lines (OSM contributors, ODbL). The second source is only compared here; none of it is stored or shipped.
 Usage: python3 tools/road395/verify.py   (needs internet). Exit 1 = too far off, 2 = nothing to compare with."""
 import json, math, os, sys, urllib.parse, urllib.request
 
@@ -14,20 +13,10 @@ def ask(url, data=None):
     return json.load(urllib.request.urlopen(req, timeout=180))
 
 
-def caltrans():
-    base, out, at = 'https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/SHN_Lines/FeatureServer/0/query', [], 0
-    while True:
-        j = ask(base, {'where': 'Route IN (5,14,395,101,10,110,2)', 'geometry': '-119.0,33.95,-117.5,37.45', 'geometryType': 'esriGeometryEnvelope', 'inSR': 4326,
-                       'outSR': 4326, 'outFields': 'Route', 'returnGeometry': 'true', 'resultOffset': at, 'f': 'json'})
-        if 'features' not in j: raise ValueError(str(j)[:200])
-        out += [[(y, x) for x, y, *_ in p] for f in j['features'] for p in f['geometry']['paths']]; at += len(j['features'])
-        if not j.get('exceededTransferLimit') or not j['features']: return out
-
-
-def osm():
+def osm(url):
     q = ('[out:json][timeout:120];(way["highway"~"^(motorway|trunk|primary|secondary)$"]["ref"~"(I 5|CA 14|US 395|US 101|I 10|CA 110|I 110|CA 2)(;|$)"]'
          '(33.95,-119.0,37.45,-117.5););out geom;')
-    return [[(n['lat'], n['lon']) for n in w.get('geometry', [])] for w in ask('https://overpass-api.de/api/interpreter', {'data': q})['elements']]
+    return [[(n['lat'], n['lon']) for n in w.get('geometry', [])] for w in ask(url, {'data': q})['elements']]
 
 
 def xy(p): return p[1] * math.cos(36 * math.pi / 180) * M, p[0] * M
@@ -35,9 +24,9 @@ def xy(p): return p[1] * math.cos(36 * math.pi / 180) * M, p[0] * M
 
 def main():
     lines = None
-    for name, get in (('Caltrans State Highway Network', caltrans), ('OpenStreetMap', osm)):
+    for name, get in (('OpenStreetMap', 'https://overpass-api.de/api/interpreter'), ('OpenStreetMap (mirror)', 'https://overpass.private.coffee/api/interpreter')) * 2:
         try:
-            lines = get()
+            lines = osm(get)
             if sum(map(len, lines)) > 1000: print('compared with', name + ',', len(lines), 'lines'); break
             print(name, 'gave too little to compare with'); lines = None
         except Exception as e: print(name, 'did not answer:', type(e).__name__, str(e)[:200])
@@ -65,7 +54,10 @@ def main():
     s = sorted(d for d, _, _ in found); q = lambda f: round(s[int(f * (len(s) - 1))])
     within = 100 * sum(d <= 100 for d in s) / len(s)
     print(f'{len(s)} samples; median {q(.5)} m, 95% {q(.95)} m, 99% {q(.99)} m, worst {q(1)} m; within 100 m: {within:.2f}%')
-    for d, lat, lon in sorted(found, reverse=True)[:8]: print(f'  {d:7.0f} m at {lat:.4f},{lon:.4f}')
+    run = None                                       # stretches more than 100 m away, in road order
+    for d, lat, lon in found + [(0, 0, 0)]:
+        if d > 100: run = (run[0], run[1], lat, lon, max(run[4], d), run[5] + 1) if run else (lat, lon, lat, lon, d, 1)
+        elif run: print('  over 100 m: from %.4f,%.4f to %.4f,%.4f, worst %.0f m, %d samples' % run); run = None
     sys.exit(0 if within >= 98 else 1)
 
 

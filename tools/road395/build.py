@@ -10,7 +10,7 @@ file, so where two highways don't share a point a straight joint is added; each 
 """
 import hashlib, heapq, json, math, os, struct, sys, zipfile
 
-URL = 'https://www2.census.gov/geo/tiger/TIGER2025/PRISECROADS/tl_2025_06_prisecroads.zip'
+URL = 'https://www2.census.gov/geo/tiger/TIGER2026/PRISECROADS/tl_2026_06_prisecroads.zip'
 START, END = (34.0522, -118.2437), (37.3635, -118.3951)  # Los Angeles and Bishop, as in Loreway's own tour
 BOX = (33.95, 37.45, -119.0, -117.5)
 PREFER = {'I- 5': 1.0, 'State Rte 14': 1.0, 'US Hwy 395': 1.0}   # the road CA-14 / US-395 north; others cost more
@@ -117,7 +117,11 @@ def main():
     print(json.dumps(meta, indent=1)); print('points', len(way), '->', len(line))
     if '--check' in sys.argv:
         same = os.path.exists(OUT) and open(OUT).read() == text
-        print('dist/road395.js is reproduced exactly' if same else 'dist/road395.js DIFFERS from this build'); sys.exit(0 if same else 1)
+        print('dist/road395.js is reproduced exactly' if same else 'dist/road395.js DIFFERS from this build')
+        if not same:
+            open(OUT, 'w').write(text)
+            import base64, gzip; print('BEGIN-ROAD\n' + base64.b64encode(gzip.compress(text.encode(), 9, mtime=0)).decode() + '\nEND-ROAD')
+        sys.exit(0 if same else 1)
     open(OUT, 'w').write(text)
 
 
