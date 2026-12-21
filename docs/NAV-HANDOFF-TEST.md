@@ -58,6 +58,12 @@ Also check:
 - **"Use my location" start:** plan from "Use my location" to the New York address. **Pass if** Preview is greyed out with a reason and Drive works.
 - **Through city:** plan Los Angeles → New York through Denver (built-in cities). **Pass if** Google lists Through: Denver, CO, and Apple says the link opens the first leg only (to Denver).
 
+**Waze (after the Waze PR is merged; have the Waze app installed):**
+1. On the California → New York trip, choose Waze. **Pass if** Preview is greyed out with a reason.
+2. Choose Drive from current location. **Pass if** the box says "Start: not sent" and the full destination address.
+3. Tap Open. Note whether Waze starts guidance to **1 Centre St, New York, NY 10007**, shows a list to choose from, or finds a different place. Cancel; don't drive this one.
+4. Repeat with a Loreway place as the destination, such as Manzanar. Note the place Waze shows.
+
 ## C. Audio and navigation on a short local drive (passenger runs the phone)
 
 The maps app and Loreway can't both be on screen. You set up the maps app first, come back to Loreway while still parked, and only then start the story.
