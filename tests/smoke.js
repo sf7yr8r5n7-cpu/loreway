@@ -2031,7 +2031,7 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
       ends: window.routeEnds ? JSON.stringify(window.routeEnds()) : '' }; });
   const pick = async (page, app, mode) => { if (app) await page.click(`#rtNav [data-navapp=${app}]`); if (mode) await page.click(`#rtNav [data-navmode=${mode}]`, { force: true }); await page.waitForTimeout(150); return navState(page); };
 
-  await test('#52 · Start navigation: choose Apple Maps or Google Maps, then Preview (start and destination sent as the full address, house number and ZIP) or Drive from current location (start not sent; Google opens spoken directions); nothing opens until both are chosen, and what will be sent is listed first', async () => {
+  await test('#52 · Start navigation: choose Apple Maps or Google Maps, then Preview (start and destination sent as the full address, house number and ZIP) or Drive from current location (start not sent; Google gets dir_action=navigate); nothing opens until both are chosen, and what will be sent is listed first', async () => {
     const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); await addrSearch(ctx, civic);
     await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Centre St, New York, NY 10007'); await page.waitForTimeout(900);
     const r = { none: await navState(page) };
@@ -2043,8 +2043,8 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     if (!(r.none.panel && !r.none.plain && !r.none.go && !r.none.send && !r.none.pressed.length)) bad.push(`before choosing: panel ${r.none.panel}, plain buttons ${r.none.plain}, Open link ${!!r.none.go}, sent-list ${r.none.send}`);
     if (r.appOnly.go || r.appOnly.send) bad.push('an app alone already offers to open');
     const ap = r.applePrev;
-    if (!(ap.go && ap.go.text === 'Open Apple Maps' && ap.go.href === 'https://maps.apple.com/?dirflg=d&saddr=' + E(LA) + '&daddr=' + E(NYM) && ap.go.target === '_blank' && /noopener/.test(ap.go.rel)
-      && JSON.stringify(ap.list) === JSON.stringify(['Start: ' + LA, 'Destination: ' + NYM]) && /sent to Apple Maps/.test(ap.head) && /never sends your device location/.test(ap.fine)))
+    if (!(ap.go && ap.go.text === 'Open Apple Maps' && ap.go.href === 'https://maps.apple.com/?dirflg=d&saddr=' + E(LA) + '&daddr=' + E(NYM) && ap.go.target === '_blank' && ap.go.rel === 'noopener noreferrer'
+      && JSON.stringify(ap.list) === JSON.stringify(['Start: ' + LA, 'Destination: ' + NYM]) && /sent to Apple Maps/.test(ap.head) && /does not pass your phone’s live GPS location/.test(ap.fine)))
       bad.push(`Apple preview: ${JSON.stringify(ap.go)} ${JSON.stringify(ap.list)}`);
     const ad = r.appleDrive;
     if (!(ad.go && ad.go.href === 'https://maps.apple.com/?dirflg=d&daddr=' + E(NYM) && /^Start: not sent/.test(ad.list[0]) && ad.list[1] === 'Destination: ' + NYM && /tap Go/.test(ad.fine))) bad.push(`Apple drive: ${JSON.stringify(ad.go)} ${JSON.stringify(ad.list)} "${ad.fine}"`);
@@ -2078,7 +2078,7 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     if (!(r.shared.go && /&origin=36\.75,-119\.77&/.test(r.shared.go.href) && /^Start: shared approximate start point, within about 1 km \(36\.75,-119\.77\)$/.test(r.shared.list[0]))) bad.push(`shared start: ${JSON.stringify(r.shared.go)} ${JSON.stringify(r.shared.list)}`);
     if (!(r.viaG.go && r.viaG.go.href === 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + E('Los Angeles, CA') + '&destination=' + E('New York, NY') + '&waypoints=' + E('Denver, CO')
       && JSON.stringify(r.viaG.list) === JSON.stringify(['Start: Los Angeles, CA', 'Through: Denver, CO', 'Destination: New York, NY']))) bad.push(`cities via Denver (Google): ${JSON.stringify(r.viaG.go)} ${JSON.stringify(r.viaG.list)}`);
-    if (!(r.viaA.go && r.viaA.go.href === 'https://maps.apple.com/?dirflg=d&saddr=' + E('Los Angeles, CA') + '&daddr=' + E('Denver, CO') && /^Destination: Denver, CO \(Apple Maps can’t take a stop/.test(r.viaA.list[1]) && !r.viaA.list.join(' ').includes('Destination: New York')))
+    if (!(r.viaA.go && r.viaA.go.href === 'https://maps.apple.com/?dirflg=d&saddr=' + E('Los Angeles, CA') + '&daddr=' + E('Denver, CO') && r.viaA.list[1] === 'Destination: Denver, CO. This Apple Maps link opens the first leg only; your final destination (New York, NY) isn’t sent.' && !r.viaA.list.join(' ').includes('Destination: New York')))
       bad.push(`cities via Denver (Apple): ${JSON.stringify(r.viaA.go)} ${JSON.stringify(r.viaA.list)}`);
     return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'My location: Preview disabled with a reason, Drive sends only the destination, no device position anywhere; shared start sent as 36.75,-119.77 and labelled; cities by name; Denver is a Google stop and Apple is told only Denver' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
   });
@@ -2104,6 +2104,101 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     if (r.city[0] !== null) bad.push(`a city shows "${r.city[0] && r.city[0].t}"`);
     for (const t of Object.keys(CUST)) if (!(r[t].plain === CUST[t] && !r[t].nav)) bad.push(`${t}: plain buttons ${r[t].plain}, panel ${r[t].nav}`);
     return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || `at 320 px the box cuts the address off (${r.cut}) and the line under it shows "${r.both[0].t.slice(16)}" in full; follows a swap, clears on edit, none for a city; drive and bike trips keep the plain buttons, hike and train trips unchanged, no panel on any of them` + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
+  // ---- #52 review (Mike at 005dc59) ----
+  const qp = h => { if (!h) return null; const u = new URL(h); return u.origin + u.pathname + ' ' + JSON.stringify(Object.fromEntries([...u.searchParams].sort((a, b) => a[0] < b[0] ? -1 : 1))); };
+  const want = (base, o) => base + ' ' + JSON.stringify(Object.fromEntries(Object.entries(o).sort((a, b) => a[0] < b[0] ? -1 : 1)));
+  const G = o => want('https://www.google.com/maps/dir/', { api: '1', travelmode: 'driving', ...o }), AP = o => want('https://maps.apple.com/', { dirflg: 'd', ...o });
+  const OLD_A = '200 North Spring Street, Los Angeles, California 90012', OLD_B = '1 Centre Street, New York, New York';
+  const LTOK = (lat, lon, n) => '@' + lat + ',' + lon + ',' + encodeURIComponent(n);
+  const anyHref = (page, re) => page.evaluate(src => { const r = new RegExp(src); return [...document.querySelectorAll('a[href]')].map(a => decodeURIComponent(a.getAttribute('href'))).filter(h => r.test(h)); }, re.source);
+
+  await test('#52 review · an address from an older Loreway link (From and To) goes to Apple Maps and Google Maps as its own text, in both Preview and Drive, with a note that it was not looked up again (no ZIP invented); the full line shows it the same way; a non-address pin and a shared approximate start stay coordinates; no link, no save, no Resume, no GPS request', async () => {
+    const r = {}, errs = [];
+    { const { ctx, page, errors } = await open(APP + '#route=' + LTOK('34.0537', '-118.2429', OLD_A) + '~' + LTOK('40.7130', '-74.0035', OLD_B) + '~50~', { width: 375, height: 812, init: countGeo }); await page.waitForTimeout(900);
+      r.open = await page.evaluate(() => ({ sum: document.getElementById('rtSummary').textContent, hash: location.hash, saved: localStorage.getItem('lorewayRoute'), resume: window.routeSavedLabel ? window.routeSavedLabel() : '',
+        full: ['rtFromFull', 'rtToFull'].map(id => document.getElementById(id).hidden ? null : document.getElementById(id).textContent) }));
+      r.ap = await pick(page, 'apple', 'preview'); r.ad = await pick(page, null, 'drive'); r.gd = await pick(page, 'google', null); r.gp = await pick(page, null, 'preview');
+      r.geo = await page.evaluate(() => window.__geoCalls || 0); errs.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP + '#route=@34.05,-118.24,Shared%20start%20point~' + LTOK('40.7130', '-74.0035', OLD_B) + '~50~', { width: 375, height: 812 }); await page.waitForTimeout(900);
+      r.sh = await pick(page, 'google', 'preview'); errs.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP + '#route=' + LTOK('34.0537', '-118.2429', OLD_A) + '~' + LTOK('40.7130', '-74.0035', 'Pinned spot') + '~50~', { width: 375, height: 812 }); await page.waitForTimeout(900);
+      r.pin = await pick(page, 'apple', 'preview'); r.pinFull = await page.evaluate(() => document.getElementById('rtToFull').hidden); errs.push(...errors); await ctx.close(); }
+    const bad = [], SA = 'Start: ' + OLD_A + ' (from an older Loreway link, sent as written)', DB = 'Destination: ' + OLD_B + ' (from an older Loreway link, sent as written)';
+    const line = n => 'Address from an older Loreway link: ' + n + '. It wasn’t looked up again; check the house number and ZIP in the maps app.';
+    if (!(/^200 North Spring Street, Los Angeles, California 90012 to 1 Centre Street, New York, New York/.test(r.open.sum) && !r.open.hash && !r.open.saved && !r.open.resume)) bad.push(`opened: "${r.open.sum.slice(0, 60)}", link "${r.open.hash}", saved ${!!r.open.saved}, Resume "${r.open.resume}"`);
+    if (!(r.open.full[0] === line(OLD_A) && r.open.full[1] === line(OLD_B))) bad.push(`full lines ${JSON.stringify(r.open.full)}`);
+    if (!(r.ap.go && qp(r.ap.go.href) === AP({ saddr: OLD_A, daddr: OLD_B }) && JSON.stringify(r.ap.list) === JSON.stringify([SA, DB]) && /An address from an older Loreway link is sent as written, without a new lookup/.test(r.ap.fine))) bad.push(`Apple preview ${r.ap.go && qp(r.ap.go.href)} ${JSON.stringify(r.ap.list)}`);
+    if (!(r.ad.go && qp(r.ad.go.href) === AP({ daddr: OLD_B }) && r.ad.list[1] === DB)) bad.push(`Apple drive ${r.ad.go && qp(r.ad.go.href)}`);
+    if (!(r.gd.go && qp(r.gd.go.href) === G({ destination: OLD_B, dir_action: 'navigate' }) && /^Start: not sent/.test(r.gd.list[0]))) bad.push(`Google drive ${r.gd.go && qp(r.gd.go.href)}`);
+    if (!(r.gp.go && qp(r.gp.go.href) === G({ origin: OLD_A, destination: OLD_B }))) bad.push(`Google preview ${r.gp.go && qp(r.gp.go.href)}`);
+    if (r.geo !== 0) bad.push(`${r.geo} location requests`);
+    if (!(r.sh.go && qp(r.sh.go.href) === G({ origin: '34.05,-118.24', destination: OLD_B }) && /approximate point \(about 1 km\) from the Loreway link you received/.test(r.sh.fine))) bad.push(`shared start + old address ${r.sh.go && qp(r.sh.go.href)} "${r.sh.fine.slice(0, 80)}"`);
+    if (!(r.pin.go && qp(r.pin.go.href) === AP({ saddr: OLD_A, daddr: '40.71300,-74.00350' }) && r.pin.list[1] === 'Destination: Pinned spot (map point 40.71300,-74.00350)' && r.pinFull)) bad.push(`old address + pin ${r.pin.go && qp(r.pin.go.href)} ${JSON.stringify(r.pin.list)}`);
+    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'old From and To addresses go as written to Apple and Google in Preview and Drive, noted as not looked up again (no ZIP added); a pin and a shared start stay coordinates; no link, save, Resume or location request' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
+  await test('#52 review · choices are per trip: switching app or way on the same trip works, but editing a box, planning a new trip, swapping, changing the through city, opening a hike trip, reopening the planner or starting Follow my drive clears both choices and every old link (none left in hidden links), and Open waits for two new choices', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); await addrSearch(ctx, civic);
+    await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Centre St, New York, NY 10007'); await page.waitForTimeout(900);
+    const r = {};
+    r.a1 = await pick(page, 'apple', 'preview'); r.a2 = await pick(page, 'google', null); r.a3 = await pick(page, null, 'drive');
+    await page.fill('#rtToQ', '1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102'); await page.waitForTimeout(150);
+    r.edit = await navState(page); r.editLinks = await anyHref(page, /Centre Street|North Spring Street|Goodlett Place/);
+    await page.click('#rtPlan'); await page.waitForTimeout(1300); r.b0 = await navState(page); r.bLinks = await anyHref(page, /Centre Street/);
+    r.b1 = await pick(page, 'google', 'drive');
+    await page.click('#rtSwap'); await page.waitForTimeout(1300); r.s0 = await navState(page); r.s1 = await pick(page, 'apple', 'preview');
+    await page.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, ''); }); await page.waitForTimeout(600); r.c1 = await pick(page, 'google', 'preview');
+    await page.selectOption('#rtVia', 'den'); await page.click('#rtPlan'); await page.waitForTimeout(800); r.v0 = await navState(page);
+    await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Centre St, New York, NY 10007'); await page.waitForTimeout(900); await pick(page, 'apple', 'preview');
+    await page.evaluate(() => window.lwTrip('hike', 'jmt')); await page.waitForTimeout(900); r.hikeLinks = await anyHref(page, /Centre Street|North Spring Street/);
+    await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Centre St, New York, NY 10007'); await page.waitForTimeout(900); await pick(page, 'google', 'drive');
+    await page.click('header [data-view=home]'); await page.waitForTimeout(200); await page.click('#home .routeEntry'); await page.waitForTimeout(700); r.reopenLinks = await anyHref(page, /Centre Street|North Spring Street/);
+    await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Centre St, New York, NY 10007'); await page.waitForTimeout(900); await pick(page, 'apple', 'preview');
+    await page.click('#rtFollow'); await page.waitForTimeout(700); r.followLinks = await anyHref(page, /Centre Street|North Spring Street/);
+    await ctx.close();
+    const E = encodeURIComponent, bad = [], reset = x => !x.go && !x.send && !x.pressed.length && !x.list.length && !x.fine;
+    if (!(r.a1.go && qp(r.a1.go.href) === AP({ saddr: LA, daddr: NYM }) && r.a2.go && qp(r.a2.go.href) === G({ origin: LA, destination: NYM }) && r.a3.go && qp(r.a3.go.href) === G({ destination: NYM, dir_action: 'navigate' })))
+      bad.push(`same trip, switching: ${[r.a1, r.a2, r.a3].map(x => x.go && qp(x.go.href)).join(' / ')}`);
+    if (!(reset(r.edit) && !r.editLinks.length)) bad.push(`after editing To: Open ${!!r.edit.go}, chosen ${r.edit.pressed}, old links ${JSON.stringify(r.editLinks)}`);
+    if (!(reset(r.b0) && !r.bLinks.length)) bad.push(`new trip B: Open ${!!r.b0.go}, chosen ${r.b0.pressed}, links to A ${JSON.stringify(r.bLinks)}`);
+    if (!(r.b1.go && qp(r.b1.go.href) === G({ destination: SF, dir_action: 'navigate' }) && r.b1.list[1] === 'Destination: ' + SF)) bad.push(`trip B: ${r.b1.go && qp(r.b1.go.href)}`);
+    if (!(reset(r.s0) && r.s1.go && qp(r.s1.go.href) === AP({ saddr: SF, daddr: LA }))) bad.push(`swap: reset ${reset(r.s0)}, then ${r.s1.go && qp(r.s1.go.href)}`);
+    if (!(r.c1.go && reset(r.v0))) bad.push(`through-city change: Open ${!!r.v0.go}, chosen ${r.v0.pressed}`);
+    if (r.hikeLinks.length) bad.push(`hike trip still holds ${JSON.stringify(r.hikeLinks)}`);
+    if (r.reopenLinks.length) bad.push(`reopening the planner still holds ${JSON.stringify(r.reopenLinks)}`);
+    if (r.followLinks.length) bad.push(`Follow my drive still holds ${JSON.stringify(r.followLinks)}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'same trip: Apple→Google and Preview→Drive switch in place; editing, a new trip, a swap, a through-city change, a hike trip, reopening the planner and Follow my drive each clear both choices and every old link; Open returns only after two new choices, with only the new trip' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('#52 review · disclosure says what the link carries and no more: the exact parameters for Preview and Drive in both apps with a through city (Google: the through city as a stop; Apple: the first leg only); bounded privacy wording; no promise of automatic spoken directions; noopener noreferrer; the web-version notice shows before anything is chosen; GPS mode and the Follow my drive box say background stories are not supported', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 });
+    await page.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, 'den'); }); await page.waitForTimeout(600);
+    const r = { none: await navState(page) };
+    r.notice = await page.evaluate(() => { const n = document.getElementById('rtNavWeb'), go = document.getElementById('rtNavGo');
+      return { text: n && !n.hidden && n.getBoundingClientRect().height > 0 ? n.textContent : '', before: !!(n && n.compareDocumentPosition(go) & Node.DOCUMENT_POSITION_FOLLOWING), drive: document.querySelector('#rtNav [data-navmode=drive] small').textContent }; });
+    r.gp = await pick(page, 'google', 'preview'); r.gd = await pick(page, null, 'drive'); r.ad = await pick(page, 'apple', null); r.ap = await pick(page, null, 'preview');
+    r.follow = await page.evaluate(() => (document.querySelector('.rtFollowBox') || {}).innerText || '');
+    r.run = await page.evaluate(async () => { const n = () => document.getElementById('rtRunNote'); const a = n() ? n().hidden : null; const s = document.getElementById('rtRun');
+      s.value = 'gps'; s.dispatchEvent(new Event('change')); const b = n() ? { hidden: n().hidden, t: n().textContent } : null; s.value = 'sim'; s.dispatchEvent(new Event('change')); return { a, b, c: n() ? n().hidden : null }; });
+    await ctx.close();
+    const bad = [], LAc = 'Los Angeles, CA', NYc = 'New York, NY', DEN = 'Denver, CO';
+    const NOTICE = 'This web version does not reliably trigger new GPS stories while another app is in front. Navigation opens separately; background narration and automatic resume are not yet supported.';
+    if (!(r.notice.text === NOTICE && r.notice.before && !r.none.go)) bad.push(`notice before choosing: "${r.notice.text.slice(0, 50)}", above Open ${r.notice.before}`);
+    if (/spoken directions/i.test(r.notice.drive) || !/starts guidance when it can/.test(r.notice.drive)) bad.push(`Drive button promises: "${r.notice.drive}"`);
+    if (!(r.gp.go && qp(r.gp.go.href) === G({ origin: LAc, destination: NYc, waypoints: DEN }) && JSON.stringify(r.gp.list) === JSON.stringify(['Start: ' + LAc, 'Through: ' + DEN, 'Destination: ' + NYc]))) bad.push(`Google preview ${r.gp.go && qp(r.gp.go.href)}`);
+    if (!(r.gd.go && qp(r.gd.go.href) === G({ destination: NYc, waypoints: DEN, dir_action: 'navigate' }) && JSON.stringify(r.gd.list) === JSON.stringify(['Start: not sent. Google Maps uses its own current location.', 'Through: ' + DEN, 'Destination: ' + NYc])
+      && /It starts navigation when it can; otherwise it shows the route first\./.test(r.gd.fine))) bad.push(`Google drive ${r.gd.go && qp(r.gd.go.href)} ${JSON.stringify(r.gd.list)}`);
+    const first = 'Destination: Denver, CO. This Apple Maps link opens the first leg only; your final destination (New York, NY) isn’t sent.';
+    if (!(r.ad.go && qp(r.ad.go.href) === AP({ daddr: DEN }) && r.ad.list[1] === first && /tap Go there to start guidance/.test(r.ad.fine))) bad.push(`Apple drive ${r.ad.go && qp(r.ad.go.href)} ${JSON.stringify(r.ad.list)}`);
+    if (!(r.ap.go && qp(r.ap.go.href) === AP({ saddr: LAc, daddr: DEN }) && r.ap.list[1] === first)) bad.push(`Apple preview ${r.ap.go && qp(r.ap.go.href)}`);
+    for (const k of ['gp', 'gd', 'ad', 'ap']) { const f = r[k].fine;
+      if (!(f.startsWith('Loreway puts only the route details listed above into the navigation link. It does not pass your phone’s live GPS location.') && /handles its own location permissions, connection data, privacy and history/.test(f) && !/Nothing else is sent|Come back to Loreway/.test(f) && r[k].go.rel === 'noopener noreferrer'))
+        bad.push(`${k} fine print/rel: "${f.slice(0, 90)}…" rel "${r[k].go.rel}"`); }
+    if (!(r.run.a === true && r.run.b && !r.run.b.hidden && /starts stories by GPS only while Loreway is open on screen/.test(r.run.b.t) && /background narration and automatic resume aren’t supported yet/.test(r.run.b.t) && r.run.c === true)) bad.push(`GPS-mode note ${JSON.stringify(r.run)}`);
+    if (!/Keep Loreway open on screen: your maps app can keep giving directions in the background, but this web version can’t reliably start new stories while another app is in front or the phone is locked, and background narration isn’t supported yet\./.test(r.follow)) bad.push(`Follow my drive box: "${r.follow.slice(0, 120)}"`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'exact parameters for all four with Denver (Google keeps it as a stop; Apple opens the first leg only); bounded wording, no automatic-audio promise, noopener noreferrer; web notice above Open before any choice; GPS-mode note shows only for "When I get close"; the Follow my drive box carries the same caveat' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
   // ---- Responsive overflow at PLAN.md widths ----

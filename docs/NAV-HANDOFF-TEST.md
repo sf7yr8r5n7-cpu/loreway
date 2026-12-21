@@ -2,10 +2,17 @@
 
 Edward's checks for exact addresses (#51, live now) and Start navigation (#52, live only after it's approved and merged).
 
+**What these tests can and can't prove:**
+- #52 is a standalone web hand-off: Loreway opens Apple Maps or Google Maps with the route details it lists.
+- It is not proof of the full feature (navigation and narration working together).
+- This web version does not reliably start new GPS stories while another app is in front. Background narration and automatic resume aren't supported yet.
+- Section C records what actually happens, so the next step (a native iPhone proof of concept) starts from real evidence.
+
 ## Safety and privacy
 
 - **Public addresses only.** Use the public civic buildings below. Never put a home address in notes, screenshots or GitHub.
 - **Driving:** set up while parked. A passenger runs the phone; the driver never touches it.
+- **Directions come first:** if a story ever covers up a spoken direction, the passenger pauses Loreway at once and notes it as a failure.
 - **Screenshots:** none that show your own position on a map.
 
 ## Test addresses
@@ -15,7 +22,9 @@ Edward's checks for exact addresses (#51, live now) and Start navigation (#52, l
 | California | 200 N Spring St, Los Angeles, CA 90012 (Los Angeles City Hall) |
 | New York | 1 Centre St, New York, NY 10007 (Manhattan Municipal Building) |
 
-## A. Addresses on iPhone Safari (can be done now on the live build)
+## A. Addresses on iPhone Safari (available now on the live build)
+
+This is also in Drive on its own as "iPhone address check (live now)".
 
 1. In Safari, open https://sf7yr8r5n7-cpu.github.io/loreway/dist/index.html. Online mode must be on, which is the default.
 2. **Home page:** From `200 N Spring St, Los Angeles, CA 90012`, To `1 Centre St, New York, NY 10007`, then tap Preview route.
@@ -30,7 +39,7 @@ Edward's checks for exact addresses (#51, live now) and Start navigation (#52, l
 
 First make sure the new version is loaded:
 - reload twice;
-- after planning, the result should show a "Start navigation" box. If it still shows two "Open in … Maps" buttons, close the tab and open the link again;
+- after planning, the result should show a "Start navigation" box with a yellow notice about the web version. If it still shows two "Open in … Maps" buttons, close the tab and open the link again;
 - if you saved the offline pack before, Hiking & backpacking will say a pack from an earlier version is saved: tap Save again while online.
 
 Then plan the California → New York trip from section A.
@@ -41,31 +50,61 @@ Then plan the California → New York trip from section A.
 | 2. The box lists Start "200 North Spring Street, Los Angeles, CA 90012" and Destination "1 Centre Street, New York, NY 10007" | | |
 | 3. Tap Open. Does the maps app show the same two addresses, same house numbers and ZIPs? | | |
 | 4. Back in Loreway, choose **Drive from current location**. The box should say "Start: not sent" | | |
-| 5. Tap Open. Does the maps app route from where you are to 1 Centre St? (Apple: tap Go. Google should start spoken directions by itself.) Cancel; don't drive this one. | | |
-| 6. Which road does the maps app pick? (It changes with traffic and weather: Interstate 80 or Interstate 40 in my checks; see D.) | | |
+| 5. Tap Open. Does the maps app plan from where you are to 1 Centre St? Apple: tap Go to start guidance. Google may start navigation right away or show the route first. Cancel; don't drive this one. | | |
+| 6. Which road does the maps app pick? It changes with traffic and weather: Interstate 80 or Interstate 40 in my checks; see D. | | |
 
 Also check:
-- **"Use my location" start:** plan from 📍 Use my location to the New York address. **Pass if** Preview is greyed out with a reason and Drive works.
-- **Through city:** plan Los Angeles → New York through Denver (built-in cities). **Pass if** Google lists Through: Denver, CO, and Apple says it opens the drive to Denver first.
+- **Choices are per trip:** after choosing an app and a way, change the destination and plan again. **Pass if** both choices clear and Open disappears until you choose again.
+- **"Use my location" start:** plan from "Use my location" to the New York address. **Pass if** Preview is greyed out with a reason and Drive works.
+- **Through city:** plan Los Angeles → New York through Denver (built-in cities). **Pass if** Google lists Through: Denver, CO, and Apple says the link opens the first leg only (to Denver).
 
-## C. Audio on a short local drive (passenger runs the phone)
+## C. Audio and navigation on a short local drive (passenger runs the phone)
 
-Pick a public destination a few miles away, such as a library or a city hall. Don't write it down here.
+The maps app and Loreway can't both be on screen. You set up the maps app first, come back to Loreway while still parked, and only then start the story.
 
-1. **Parked:** plan from 📍 Use my location to that destination.
-2. **Parked:** choose Passenger and "In order, one after another" (plays stories without needing a stop nearby).
-3. **Parked:** tap ▶ Start road trip. Confirm a story is being read aloud.
-4. Start navigation → Apple Maps → Drive from current location. Read the box, tap Open, then tap Go in Apple Maps.
-5. Switch back to Loreway with the app switcher. **Note:** is the story still talking? Did it stop when Maps opened?
-6. Drive. At the first spoken direction, **note** whether the story (a) keeps talking over it, (b) gets quieter and then louder again, (c) pauses and continues by itself, or (d) pauses and needs a tap. If (d), does ▶ continue the sentence or restart the story?
-7. **Note** whether Maps keeps speaking directions while Loreway is on screen.
-8. Park, then repeat steps 4–7 with Google Maps.
-9. **Optional, recorded voice:** open the Highway 395 tour (`?tour=395`). While Maps is navigating, play a chapter by hand ("Automatic" plays the recording), then check as in step 6.
+**Before you drive (parked):**
+
+1. Pick a public destination at least 5 miles away, such as a library or a city hall. Don't write it down here.
+2. Note your voice setting: Settings › Voice. Road-trip stories are read by the device voice; recordings exist only on the Highway 395 tour.
+3. In the planner: From "Use my location", To that destination. Set "How far off the road?" to the widest option and tap Line up the stories. **At least one story must be listed**; if none is, pick another destination.
+4. Start navigation → Apple Maps → Drive from current location. Read the yellow notice and the "what will be sent" box, then tap Open. In Apple Maps, tap Go so guidance starts.
+5. Switch back to Loreway with the app switcher, still parked. Choose Passenger and "In order, one after another" (plays the listed stories without needing GPS), then tap ▶ Start road trip. Confirm a story is being read aloud.
+
+**Drive test 1, Loreway in front:**
+
+6. Drive with Loreway on screen; the maps app guides in the background. At each spoken direction, note whether you could hear the direction clearly and what the story did: (a) kept talking over it, (b) got quieter and then louder again, (c) paused and continued by itself, or (d) stopped and needed a tap. If (d), note whether ▶ continued the sentence or restarted the story.
+
+**Drive test 2, maps app in front:**
+
+7. The passenger switches to the maps app and leaves it in front through at least one spoken direction. Note whether the story kept playing, paused or stopped.
+8. Switch back to Loreway. Note whether the story continued, showed Paused or had stopped, any message on screen, and anything lost: a story skipped, or marked as heard without being heard.
+
+**Drive test 3, new GPS stories (only if the drive allows it):**
+
+9. Park. End the road trip, choose "When I get close (uses my location)" and start again. A story starts when you're within about 15 miles of it (further for stories far off the route). If no listed story is that close to your drive, mark this test "not testable here"; the Highway 395 field test covers it.
+10. With Loreway in front, note whether the story starts by itself when you get close.
+11. With the maps app in front, note whether a new story starts. Expected: it doesn't, because this web version can't do that yet. Then switch back and note whether it starts late or was missed.
+
+12. Park, then repeat steps 4–11 with Google Maps.
+13. **Optional, recorded voice:** open the Highway 395 tour (`?tour=395`). While Maps is guiding, play a chapter by hand ("Automatic" plays the recording), then check as in steps 6–8.
+
+**Record for each maps app:**
+
+| | Apple Maps | Google Maps |
+|---|---|---|
+| Voice selected / voice actually heard | | |
+| Story already playing, Loreway in front: what it did at a direction | | |
+| Story already playing, maps app in front: kept playing, paused or stopped | | |
+| New GPS story, Loreway in front: started? | | |
+| New GPS story, maps app in front: started, late, or missed? | | |
+| Recovery: by itself, needed a tap, or never | | |
+| Anything lost (skipped, or marked heard without playing) | | |
+| Any direction covered up by a story (should be none) | | |
 
 What the current code is expected to do, so a "fail" here is a finding rather than a surprise:
 - **Recording interrupted:** the player shows "Paused" and waits for a tap. It doesn't resume by itself.
 - **Device voice:** nothing tells it to resume after an interruption. It may stop, or stall until ▶ is tapped.
-- **GPS mode** ("When I get close"): GPS pauses whenever Loreway isn't on screen. Loreway says so when you come back. Keep Loreway in front while driving.
+- **GPS mode:** GPS pauses whenever Loreway isn't on screen or the phone is locked. Loreway says so when you come back, and stories passed meanwhile may be missed.
 
 ## D. Desktop findings (Steve, December 21, live build 7326bee)
 
@@ -73,6 +112,7 @@ What the current code is expected to do, so a "fail" here is a finding rather th
 - Apple Maps, given the Manhattan Municipal Building as bare coordinates (today's live build), named it "15 Centre St".
 - Given the address text, both Apple and Google showed "1 Centre St" and "200 N Spring St".
 - #52 sends the text. Rechecked at 1:30 am with #52's exact links: Apple showed 200 N Spring St → 1 Centre St, and Google showed "200 N Spring St, Los Angeles, CA 90012 to 1 Centre St, New York, NY 10007".
+- An address from an older Loreway link is sent as written, with a note that it wasn't looked up again; Loreway adds nothing to it.
 
 **Los Angeles → New York.** The maps apps and the road router agree:
 - Google: fastest via I-80 E, about 2,791 mi.
@@ -103,10 +143,7 @@ Missed:
 - The optional Laws stop is about 3.8 mi.
 - Flag for the field test; no change made.
 
-**Needs Edward's decision (not started):** whether Loreway's planner should follow real roads. Options:
-- a routing service, which may cost money and would need approval;
-- bundled road lines for main routes;
-- wider corridors.
+**Needs Edward's decision (not started):** real-road route previews and roadside trigger points. See the next development proposal.
 
 ## Results to send back
 
