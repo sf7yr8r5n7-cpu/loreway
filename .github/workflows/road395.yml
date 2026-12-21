@@ -23,3 +23,14 @@ jobs:
       - name: Compare with an independent source (check only, nothing kept)
         if: always()
         run: python3 tools/road395/verify.py
+      - name: TEMPORARY probe of the county file near Olancha
+        if: always()
+        run: |
+          curl -fsSL --retry 4 -o /tmp/inyo.zip https://www2.census.gov/geo/tiger/TIGER2026/ROADS/tl_2026_06027_roads.zip
+          python3 - <<'PY'
+          import sys; sys.path.insert(0,'tools/road395'); import build
+          build.BOX=(36.20,36.33,-118.06,-117.95); seen={}
+          for n,p in build.read('/tmp/inyo.zip'):
+              L=sum(build.metres(a,b) for a,b in zip(p,p[1:]))
+              if L>1500: print(round(L), repr(n), p[0], p[-1])
+          PY
