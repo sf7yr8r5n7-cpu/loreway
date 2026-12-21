@@ -1822,6 +1822,8 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     sev: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '200', street: '7th Avenue', city: 'New York', state: 'New York', postcode: '10011' }, 40.7405, -73.9977),
     bway: PH({ osm_key: 'building', osm_value: 'yes', name: 'Bowling Green Offices', housenumber: '1', street: 'Broadway', city: 'New York', state: 'New York', postcode: '10004' }, 40.7055, -74.0136),
     emb: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '100', street: 'The Embarcadero', city: 'San Francisco', state: 'California', postcode: '94105' }, 37.7932, -122.3924),
+    // #52: a public New York civic building
+    nyMuni: PH({ osm_key: 'building', osm_value: 'yes', name: 'David N. Dinkins Manhattan Municipal Building', housenumber: '1', street: 'Centre Street', city: 'New York', state: 'New York', postcode: '10007' }, 40.71303, -74.00347),
   };
   // byQuery(q, n) → features, or { features, delay } to answer late, or { abort: true }; every request URL is kept
   const addrSearch = async (ctx, byQuery) => { const urls = [], seen = {};
@@ -1840,11 +1842,12 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     if (/^200 (7|7th|seventh) av/.test(n)) return [AD.sev];
     if (/^1 broadway/.test(n)) return [AD.bway];
     if (/^100 the embarcadero/.test(n)) return [AD.emb];
+    if (/^1 centre st/.test(n)) return [AD.nyMuni];
     return []; };
   const st50 = page => page.evaluate(() => ({ from: rtFromQ.value, fromChosen: rtFromQ.classList.contains('chosen'), to: rtToQ.value, toChosen: rtToQ.classList.contains('chosen'),
     result: !document.getElementById('rtResult').hidden, msg: document.getElementById('rtLinkMsg').textContent, retry: !!document.getElementById('rtRetry') && !document.getElementById('rtRetry').hidden, sum: document.getElementById('rtSummary').textContent,
     focus: document.activeElement && document.activeElement.id, hash: decodeURIComponent(location.hash), saved: localStorage.getItem('lorewayRoute'), priv: !!document.getElementById('rtPrivNote') && !document.getElementById('rtPrivNote').hidden,
-    google: document.getElementById('rtGoogle').getAttribute('href') || '', lists: [...document.querySelectorAll('#rtFromList li, #rtToList li')].map(l => l.textContent) }));
+    google: document.getElementById('rtGoogle').getAttribute('href') || '', lists: [...document.querySelectorAll('#rtFromList li, #rtToList li')].map(l => l.textContent), ends: window.routeEnds ? JSON.stringify(window.routeEnds()) : '' }));
   const LA = '200 North Spring Street, Los Angeles, CA 90012', SF = '1 Dr. Carlton B. Goodlett Place, San Francisco, CA 94102';
 
   await test('#50 · full street addresses resolve in From and To from the home page and the planner (commas or none, ZIP, N/St/Dr/Pl/Ave/NW abbreviations; Enter and Plan), with the ZIP in the label and the returned coordinates as the endpoints', async () => {
@@ -1857,13 +1860,13 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     await page.fill('#rtToQ', '200 N Spring St'); await page.focus('#rtToQ'); await page.waitForTimeout(1200); r.list = await st50(page);
     await ctx.close();
     const bad = [];
-    if (!(r.home.result && r.home.from === LA && r.home.to === SF && r.home.sum.startsWith(LA + ' to ' + SF) && r.home.google.includes('destination=37.77929,-122.41926') && r.home.google.includes('origin=34.05370,-118.24292')))
-      bad.push(`home: "${r.home.from}" → "${r.home.to}", planned ${r.home.result}, "${r.home.msg.slice(0, 60)}", maps "${r.home.google.slice(0, 120)}"`);
+    if (!(r.home.result && r.home.from === LA && r.home.to === SF && r.home.sum.startsWith(LA + ' to ' + SF) && r.home.ends === '[[34.0537,-118.24292],[37.77929,-122.41926]]' && r.home.google.includes('origin=' + encodeURIComponent(LA)) && r.home.google.includes('destination=' + encodeURIComponent(SF))))
+      bad.push(`home: "${r.home.from}" → "${r.home.to}", planned ${r.home.result}, "${r.home.msg.slice(0, 60)}", endpoints ${r.home.ends}, maps "${r.home.google.slice(0, 160)}"`);
     if (!(r.enterFrom.fromChosen && r.enterFrom.from === '1600 Pennsylvania Avenue Northwest, Washington, DC 20500')) bad.push(`Enter in From (no commas): "${r.enterFrom.from}" chosen ${r.enterFrom.fromChosen}, "${r.enterFrom.msg.slice(0, 60)}"`);
     if (!(r.enterTo.result && r.enterTo.to === LA)) bad.push(`Enter in To (no commas): "${r.enterTo.to}", planned ${r.enterTo.result}, "${r.enterTo.msg.slice(0, 60)}"`);
     if (!(r.plan.result && r.plan.from === SF && /^1600 Pennsylvania Avenue Northwest, Washington, DC 20500/.test(r.plan.to))) bad.push(`Plan (spelled out, ZIP only / state name only): "${r.plan.from}" → "${r.plan.to}", planned ${r.plan.result}, "${r.plan.msg.slice(0, 70)}"`);
     if (!(r.list.lists.some(t => t === LA + 'Address · Los Angeles City Hall') && r.list.lists.some(t => /^200 North Spring Street, Fordyce, AR 71742/.test(t)))) bad.push(`suggestions: ${JSON.stringify(r.list.lists)}`);
-    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `home hand-off → "${r.home.sum.slice(0, 90)}…" (maps link uses the returned coordinates); Enter and Plan resolve unpunctuated and spelled-out addresses; suggestions read "${LA} · Address · Los Angeles City Hall"` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `home hand-off → "${r.home.sum.slice(0, 90)}…" (endpoints are the returned coordinates; the maps link carries the full address text); Enter and Plan resolve unpunctuated and spelled-out addresses; suggestions read "${LA} · Address · Los Angeles City Hall"` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
   await test('#50 · an address is never guessed: no city or ZIP, a state alone, a different house number, a street without the number, or two addresses that both fit → the person chooses; same street and number in another city or ZIP is told apart; different addresses are never merged', async () => {
@@ -2012,8 +2015,95 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     if (!clean(r.bUntick)) bad.push(`(b) after forcing the share box off: link "${r.bUntick.hash}", saved ${!!r.bUntick.saved}`);
     if (!(r.c.hash === '#route=here~den~50~' && /"a":"here"/.test(r.c.saved || '') && /^The shared starting point was removed from this link/.test(r.c.msg))) bad.push(`(c) ordinary removal: link "${r.c.hash}", saved ${r.c.saved}, "${r.c.msg.slice(0, 60)}"`);
     if (writers !== 1 || replaces !== 2) bad.push(`route.js has ${writers} '#route=' writers and ${replaces} replaceState calls (expected 1 and 2: setRouteHash and clearRouteHash only)`);
-    if (!/sent to that maps service/.test(r.note || '') || /stays on this screen only/.test(r.note || '')) bad.push(`privacy note: "${r.note}"`);
+    if (!/Start navigation shows exactly what will be sent before Apple Maps or Google Maps opens/.test(r.note || '') || /stays on this screen only/.test(r.note || '')) bad.push(`privacy note: "${r.note}"`);
     return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || `(a) old shared-start → address link: planned, no link, nothing saved, no share box, forcing it off changes nothing; (b) a shared-start trip edited to an address: same; (c) an ordinary shared start is still removed as "#route=here~den~50~"; one guarded #route= writer; the note says Maps links send the chosen endpoints` + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
+  // ---- #52 Start navigation: Apple Maps or Google Maps, preview between the two places or drive from the maps app's own location ----
+  const NYM = '1 Centre Street, New York, NY 10007';
+  const navState = page => page.evaluate(() => { const q = s => document.querySelector(s), go = q('#rtNavGo');
+    return { panel: !!q('#rtNav') && !q('#rtNav').hidden, plain: !q('#rtResult .rtMapsBtns').hidden, send: !!q('#rtNavSend') && !q('#rtNavSend').hidden,
+      go: go && !go.hidden ? { text: go.textContent, href: go.getAttribute('href') || '', target: go.target, rel: go.rel } : null,
+      list: q('#rtNavList') ? [...q('#rtNavList').children].map(li => li.textContent) : [], head: (q('#rtNavSendH') || {}).textContent || '', fine: (q('#rtNavFine') || {}).textContent || '',
+      pressed: [...document.querySelectorAll('#rtNav [aria-pressed=true]')].map(b => b.dataset.navapp || b.dataset.navmode),
+      prevOff: !!q('#rtNav [data-navmode=preview]') && q('#rtNav [data-navmode=preview]').disabled, prevSub: (q('#rtNavPrevSub') || {}).textContent || '',
+      google: q('#rtGoogle').getAttribute('href') || '', apple: q('#rtApple').getAttribute('href') || '', hash: location.hash, saved: localStorage.getItem('lorewayRoute') || '',
+      ends: window.routeEnds ? JSON.stringify(window.routeEnds()) : '' }; });
+  const pick = async (page, app, mode) => { if (app) await page.click(`#rtNav [data-navapp=${app}]`); if (mode) await page.click(`#rtNav [data-navmode=${mode}]`, { force: true }); await page.waitForTimeout(150); return navState(page); };
+
+  await test('#52 · Start navigation: choose Apple Maps or Google Maps, then Preview (start and destination sent as the full address, house number and ZIP) or Drive from current location (start not sent; Google opens spoken directions); nothing opens until both are chosen, and what will be sent is listed first', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); await addrSearch(ctx, civic);
+    await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Centre St, New York, NY 10007'); await page.waitForTimeout(900);
+    const r = { none: await navState(page) };
+    r.appOnly = await pick(page, 'apple', null);
+    r.applePrev = await pick(page, null, 'preview'); r.appleDrive = await pick(page, null, 'drive');
+    r.googleDrive = await pick(page, 'google', null); r.googlePrev = await pick(page, null, 'preview');
+    await ctx.close();
+    const E = encodeURIComponent, bad = [];
+    if (!(r.none.panel && !r.none.plain && !r.none.go && !r.none.send && !r.none.pressed.length)) bad.push(`before choosing: panel ${r.none.panel}, plain buttons ${r.none.plain}, Open link ${!!r.none.go}, sent-list ${r.none.send}`);
+    if (r.appOnly.go || r.appOnly.send) bad.push('an app alone already offers to open');
+    const ap = r.applePrev;
+    if (!(ap.go && ap.go.text === 'Open Apple Maps' && ap.go.href === 'https://maps.apple.com/?dirflg=d&saddr=' + E(LA) + '&daddr=' + E(NYM) && ap.go.target === '_blank' && /noopener/.test(ap.go.rel)
+      && JSON.stringify(ap.list) === JSON.stringify(['Start: ' + LA, 'Destination: ' + NYM]) && /sent to Apple Maps/.test(ap.head) && /never sends your device location/.test(ap.fine)))
+      bad.push(`Apple preview: ${JSON.stringify(ap.go)} ${JSON.stringify(ap.list)}`);
+    const ad = r.appleDrive;
+    if (!(ad.go && ad.go.href === 'https://maps.apple.com/?dirflg=d&daddr=' + E(NYM) && /^Start: not sent/.test(ad.list[0]) && ad.list[1] === 'Destination: ' + NYM && /tap Go/.test(ad.fine))) bad.push(`Apple drive: ${JSON.stringify(ad.go)} ${JSON.stringify(ad.list)} "${ad.fine}"`);
+    const gd = r.googleDrive;
+    if (!(gd.go && gd.go.text === 'Open Google Maps' && gd.go.href === 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + E(NYM) + '&dir_action=navigate' && /^Start: not sent/.test(gd.list[0]) && /Maps history/.test(gd.fine)))
+      bad.push(`Google drive: ${JSON.stringify(gd.go)} ${JSON.stringify(gd.list)}`);
+    const gp = r.googlePrev;
+    if (!(gp.go && gp.go.href === 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + E(LA) + '&destination=' + E(NYM) && gp.list[0] === 'Start: ' + LA && JSON.stringify(gp.pressed) === '["google","preview"]'))
+      bad.push(`Google preview: ${JSON.stringify(gp.go)} pressed ${JSON.stringify(gp.pressed)}`);
+    if ([r.none, ap, ad, gd, gp].some(x => x.hash || x.saved)) bad.push('an address trip was linked or saved');
+    if (gp.ends !== '[[34.0537,-118.24292],[40.71303,-74.00347]]') bad.push(`endpoints ${gp.ends}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `nothing opens until an app and a way are chosen; Apple and Google get "${LA}" → "${NYM}" in Preview, and only the destination in Drive (Google: dir_action=navigate); listed before opening; no link, nothing saved` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('#52 · Start navigation never sends the device location: from "My location" Preview is unavailable and explained, Drive sends only the destination; a shared start goes rounded to about 1 km and says so; cities go by name; a through city is a Google stop, and Apple (one stop) is told only the through city', async () => {
+    const r = {}, errs = [];
+    { const { ctx, page, errors } = await open(APP, { geo: GEO, width: 375, height: 812 });
+      await page.click('#home .routeEntry'); await page.waitForTimeout(400); await page.click('#rtHere'); await page.waitForTimeout(800);
+      await page.fill('#rtToQ', 'new york'); await page.waitForTimeout(300); await page.click('#rtToList li:first-child button'); await page.waitForTimeout(800);
+      r.here0 = await navState(page); r.herePrev = await pick(page, 'google', 'preview'); r.hereDrive = await pick(page, null, 'drive'); r.hereApple = await pick(page, 'apple', null); errs.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP + '#route=@36.75,-119.77,Shared%20start%20point~nyc~50~', { width: 375, height: 812 });
+      r.shared = await pick(page, 'google', 'preview'); errs.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP, { width: 375, height: 812 });
+      await page.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, 'den'); }); await page.waitForTimeout(600);
+      r.viaG = await pick(page, 'google', 'preview'); r.viaA = await pick(page, 'apple', null); errs.push(...errors); await ctx.close(); }
+    const E = encodeURIComponent, bad = [], all = x => [x.google, x.apple, x.go ? x.go.href : '', ...x.list, x.hash, x.saved].join(' ');
+    if ([r.here0, r.herePrev, r.hereDrive, r.hereApple].some(x => DEVICE.test(all(x)))) bad.push('the device position reached a maps link or the sent list');
+    if (!(r.here0.prevOff && /Loreway never sends/.test(r.here0.prevSub) && !r.herePrev.pressed.includes('preview') && !r.herePrev.go)) bad.push(`My location → Preview: disabled ${r.here0.prevOff}, chosen ${r.herePrev.pressed}, opens ${!!r.herePrev.go}`);
+    if (!(r.hereDrive.go && !/origin=/.test(r.hereDrive.go.href) && /destination=New%20York/.test(r.hereDrive.go.href) && /^Start: not sent/.test(r.hereDrive.list[0]))) bad.push(`My location → Drive (Google): ${JSON.stringify(r.hereDrive.go)}`);
+    if (!(r.hereApple.go && !/saddr=/.test(r.hereApple.go.href))) bad.push(`My location → Drive (Apple): ${JSON.stringify(r.hereApple.go)}`);
+    if (!(r.shared.go && /&origin=36\.75,-119\.77&/.test(r.shared.go.href) && /^Start: shared approximate start point, within about 1 km \(36\.75,-119\.77\)$/.test(r.shared.list[0]))) bad.push(`shared start: ${JSON.stringify(r.shared.go)} ${JSON.stringify(r.shared.list)}`);
+    if (!(r.viaG.go && r.viaG.go.href === 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + E('Los Angeles, CA') + '&destination=' + E('New York, NY') + '&waypoints=' + E('Denver, CO')
+      && JSON.stringify(r.viaG.list) === JSON.stringify(['Start: Los Angeles, CA', 'Through: Denver, CO', 'Destination: New York, NY']))) bad.push(`cities via Denver (Google): ${JSON.stringify(r.viaG.go)} ${JSON.stringify(r.viaG.list)}`);
+    if (!(r.viaA.go && r.viaA.go.href === 'https://maps.apple.com/?dirflg=d&saddr=' + E('Los Angeles, CA') + '&daddr=' + E('Denver, CO') && /^Destination: Denver, CO \(Apple Maps can’t take a stop/.test(r.viaA.list[1]) && !r.viaA.list.join(' ').includes('Destination: New York')))
+      bad.push(`cities via Denver (Apple): ${JSON.stringify(r.viaA.go)} ${JSON.stringify(r.viaA.list)}`);
+    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'My location: Preview disabled with a reason, Drive sends only the destination, no device position anywhere; shared start sent as 36.75,-119.77 and labelled; cities by name; Denver is a Google stop and Apple is told only Denver' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
+  await test('#52 · the full chosen address (house number and ZIP) stays readable under each box on a phone, follows a swap, and clears when the box is edited; ordinary places show no extra line; scenic-drive and bike trips keep their plain Maps buttons, and hike and train trips still show none; none of them gets the Start navigation panel', async () => {
+    const r = {}, errs = [];
+    const full = page => page.evaluate(() => ['rtFromFull', 'rtToFull'].map(id => { const el = document.getElementById(id); if (!el || el.hidden) return null; const b = el.getBoundingClientRect(); return { t: el.textContent, inside: b.right <= innerWidth && b.width > 0 && b.height > 0 }; }));
+    { const { ctx, page, errors } = await open(APP, { width: 320, height: 640 }); await addrSearch(ctx, civic);
+      await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Centre St, New York, NY 10007'); await page.waitForTimeout(900);
+      r.cut = await page.evaluate(() => { const i = document.getElementById('rtFromQ'); return i.scrollWidth > i.clientWidth; });
+      r.both = await full(page); await page.click('#rtSwap'); await page.waitForTimeout(900); r.swap = await full(page);
+      await page.fill('#rtFromQ', '1 Centre St'); await page.waitForTimeout(200); r.edit = await full(page);
+      await page.fill('#rtFromQ', 'denver'); await page.waitForTimeout(300); await page.click('#rtFromList li:first-child button'); await page.waitForTimeout(600); r.city = await full(page);
+      errs.push(...errors); await ctx.close(); }
+    const CUST = { 'drive-route66': true, 'bike-katy': true, 'hike-jmt': false, 'train-zephyr': false };
+    for (const t of Object.keys(CUST)) { const { ctx, page, errors } = await open(APP + '#trip=' + t, { width: 375, height: 812 }); await page.waitForTimeout(900);
+      r[t] = await page.evaluate(() => ({ plain: !document.querySelector('#rtResult .rtMapsBtns').hidden && !!document.getElementById('rtGoogle').getAttribute('href'), nav: !!document.getElementById('rtNav') && !document.getElementById('rtNav').hidden }));
+      errs.push(...errors); await ctx.close(); }
+    const bad = [], line = a => a && a.inside ? a.t : (a && 'outside: ' + a.t);
+    if (!(line(r.both[0]) === 'Chosen address: ' + LA && line(r.both[1]) === 'Chosen address: ' + NYM)) bad.push(`after choosing: ${JSON.stringify(r.both)}`);
+    if (!(r.swap[0] && r.swap[0].t === 'Chosen address: ' + NYM && r.swap[1] && r.swap[1].t === 'Chosen address: ' + LA)) bad.push(`after swap: ${JSON.stringify(r.swap)}`);
+    if (!(r.edit[0] === null && r.edit[1] && r.edit[1].t === 'Chosen address: ' + LA)) bad.push(`after editing From: ${JSON.stringify(r.edit)}`);
+    if (r.city[0] !== null) bad.push(`a city shows "${r.city[0] && r.city[0].t}"`);
+    for (const t of Object.keys(CUST)) if (!(r[t].plain === CUST[t] && !r[t].nav)) bad.push(`${t}: plain buttons ${r[t].plain}, panel ${r[t].nav}`);
+    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || `at 320 px the box cuts the address off (${r.cut}) and the line under it shows "${r.both[0].t.slice(16)}" in full; follows a swap, clears on edit, none for a city; drive and bike trips keep the plain buttons, hike and train trips unchanged, no panel on any of them` + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
   });
 
   // ---- Responsive overflow at PLAN.md widths ----
