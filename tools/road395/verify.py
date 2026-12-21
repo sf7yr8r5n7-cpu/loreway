@@ -6,6 +6,9 @@ import json, math, os, sys, urllib.parse, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 road = json.loads(open(os.path.join(HERE, '..', '..', 'dist', 'road395.js')).read().split('window.ROAD395=')[1].rstrip(';\n'))
 M = 111195
+# Caltrans moved US-395 to a new road between Olancha and Cartago (all traffic on it since June 11, 2025). The 2026 Census file still has
+# the old road, so this stretch is reported and expected; the planner says so. Remove it once the Census file has the new road.
+KNOWN = (36.22, 36.32)
 
 
 def ask(url, data=None):
@@ -58,7 +61,10 @@ def main():
     for d, lat, lon in found + [(0, 0, 0)]:
         if d > 100: run = (run[0], run[1], lat, lon, max(run[4], d), run[5] + 1) if run else (lat, lon, lat, lon, d, 1)
         elif run: print('  over 100 m: from %.4f,%.4f to %.4f,%.4f, worst %.0f m, %d samples' % run); run = None
-    sys.exit(0 if within >= 98 else 1)
+    rest = sorted(d for d, lat, _ in found if not KNOWN[0] <= lat <= KNOWN[1]); known = [d for d, lat, _ in found if KNOWN[0] <= lat <= KNOWN[1]]
+    ok = 100 * sum(d <= 100 for d in rest) / len(rest)
+    print(f'outside the known Olancha stretch: {ok:.2f}% within 100 m, worst {rest[-1]:.0f} m; Olancha stretch: worst {max(known):.0f} m')
+    sys.exit(0 if ok >= 99 and rest[-1] <= 500 and max(known) <= 2000 else 1)
 
 
 if __name__ == '__main__': main()

@@ -2020,12 +2020,12 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   await test('395 road · a trip whose ends are both on the Los Angeles–Bishop road follows I-5, CA-14 and US-395 in both directions, with the road\'s own length and distances, a plain "approximate, not navigation" note, and no routing request; other trips, a through city and ends off the road keep the city-to-city line', async () => {
     const log = [], { ctx, page, errors } = await open(APP, { width: 375, height: 812, log }); const bad = [];
     await page.evaluate(() => go('route')); await page.waitForTimeout(300);
-    const go2 = (f, t, w = 25, v = '') => page.evaluate(([a, b, c, d]) => { const r = window.routePlan(a, b, c, d); return { road: !!r.road, miles: r.miles, pts: r.pts, list: r.list.map(s => [s.row[1], +s.d.toFixed(2)]), note: document.getElementById('rtRoad').hidden ? '' : document.getElementById('rtRoad').textContent, sum: document.getElementById('rtSummary').textContent }; }, [f, t, w, v]);
+    const go2 = (f, t, w = 25, v = '') => page.evaluate(([a, b, c, d]) => { const r = window.routePlan(a, b, c, d); return { road: !!r.road, miles: r.miles, pts: r.pts, list: r.list.map(s => [s.row[1], +s.d.toFixed(2)]), note: document.getElementById('rtRoad').hidden ? '' : document.getElementById('rtRoad').innerText, sum: document.getElementById('rtSummary').textContent }; }, [f, t, w, v]);
     const BIS = { name: 'Bishop City Hall', lat: 37.3622, lon: -118.3957 }, LP = { name: 'Lone Pine', lat: 36.6061, lon: -118.0629 };
     const n = await go2('lax', BIS), s = await go2(BIS, 'lax'), part = await go2(LP, BIS);
     const man = x => (x.list.find(y => /Manzanar/.test(y[0])) || [])[1];
     if (!(n.road && n.miles > 262 && n.miles < 272 && man(n) < 1 && /about 270 miles/.test(n.sum))) bad.push(`north: road ${n.road}, ${n.miles} mi, Manzanar ${man(n)} mi, "${n.sum}"`);
-    if (!/I-5, CA-14 and US-395.*approximate and not navigation/.test(n.note)) bad.push(`note "${n.note}"`);
+    if (!/I-5, CA-14 and US-395.*approximate and not navigation.*Olancha was rebuilt in 2025/.test(n.note) || /Olancha/.test(part.note)) bad.push(`note "${n.note}" / "${part.note}"`);
     if (!(s.road && Math.abs(s.miles - n.miles) < .5 && s.list.map(x => x[0]).join() === n.list.map(x => x[0]).reverse().join() && s.pts[0][0] > 37 && s.pts.at(-1)[0] < 34.2)) bad.push('southbound is not the same road reversed');
     if (!(part.road && part.miles > 50 && part.miles < 66 && Math.abs(part.pts[0][0] - LP.lat) < .01 && Math.abs(part.pts.at(-1)[0] - BIS.lat) < .01)) bad.push(`Lone Pine to Bishop: ${part.miles} mi from ${part.pts[0]} to ${part.pts.at(-1)}`);
     for (const [what, r] of [['through city', await go2('lax', BIS, 25, 'bfl')], ['other trip', await go2('lax', 'nyc')], ['end off the road', await go2('lax', { name: 'Mammoth Lakes', lat: 37.6485, lon: -118.9721 })]]) if (r.road || r.note) bad.push(`${what}: uses the road line`);
