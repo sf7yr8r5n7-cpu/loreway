@@ -238,3 +238,11 @@ Edward asked for exact addresses and a clean hand-off to a maps app before any o
 - **Same rules as #52:** the "what will be sent" box, per-trip choices, the web-version notice, nothing opens without the Open tap, no address in Loreway links or saves.
 - **Needs an iPhone check (Not tested):** Waze's page doesn't say what a text destination (`q`) does with `navigate=yes` and no map point. The panel says Waze may show results first and to check the place. See `docs/NAV-HANDOFF-TEST.md` B.
 - **Offline pack:** `loreway-pack-45`. **Test:** one "Waze ·" test in `tests/smoke.js`.
+
+## Direct address hand-off (separate PR, after Waze)
+
+- **When it's offered:** Loreway found no exact match for a street address, the map search didn't answer, Online mode is off, or the trip is under 5 miles (only the story preview is refused).
+- **When it isn't:** several addresses match, the city or ZIP is missing, or the text isn't an address. The person picks or completes it instead.
+- **What is sent:** the destination only, to the app the person chooses, after they see the exact text and tap Open. Typed text is labelled "Loreway has not checked it". Neither Google's `dir_action` nor Waze's `navigate=yes` is used, so guidance isn't asked to start before the person checks the place.
+- **Never:** a start, the device location, a Loreway link, a save, a trip or stories. Any change to the boxes, through city, Online mode or trip clears it (`handReset()`).
+- **Offline pack:** `loreway-pack-46`. **Tests:** three "typed address ·" tests.
