@@ -1801,6 +1801,141 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !out.length, detail: out.join(' | ') || 'Near me pending → Texas chosen → late answer and late refusal both ignored (Texas · 18 places, button reset); finished Near me → California chosen → Near me off, California · 34 places with its 3 tours; copy says "50 states, DC and 5 territories" and "Lower 48"' };
   });
 
+  // ---- #50 · street addresses in From and To (owner-reported; Mike's acceptance criteria) ----
+  // Public civic addresses only. The answers follow the shape of the live map search (Photon) captured on 20 Dec 2026.
+  const PH = (o, lat, lon) => ({ properties: { countrycode: 'US', type: 'house', ...o }, geometry: { coordinates: [lon, lat] } });
+  const AD = {
+    laHall: PH({ osm_key: 'amenity', osm_value: 'townhall', name: 'Los Angeles City Hall', housenumber: '200', street: 'North Spring Street', city: 'Los Angeles', district: 'Downtown', locality: 'Civic Center', state: 'California', postcode: '90012' }, 34.0537, -118.24292),
+    laDiner: PH({ osm_key: 'amenity', osm_value: 'restaurant', name: 'Homeboy Diner', housenumber: '200', street: 'North Spring Street', city: 'Los Angeles', state: 'California', postcode: '90012' }, 34.05367, -118.24303),
+    ar: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '200', street: 'North Spring Street', city: 'Fordyce', state: 'Arkansas', postcode: '71742' }, 33.81481, -92.41168),
+    va: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '200', street: 'North Spring Street', city: 'Falls Church', state: 'Virginia', postcode: '22046' }, 38.89026, -77.17997),
+    ncEast: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '200', street: 'East Spring Street', city: 'Seven Springs', state: 'North Carolina', postcode: '28578' }, 35.22712, -77.8447),
+    sfHall: PH({ osm_key: 'amenity', osm_value: 'townhall', name: 'San Francisco City Hall', housenumber: '1', street: 'Dr. Carlton B. Goodlett Place', city: 'San Francisco', locality: 'Civic Center', state: 'California', postcode: '94102' }, 37.77929, -122.41926),
+    sfStair: PH({ osm_key: 'information', osm_value: 'board', name: 'Staircase', housenumber: '1', street: 'Dr. Carlton B. Goodlett Place', city: 'San Francisco', state: 'California', postcode: '94102' }, 37.77923, -122.41922),
+    wh: PH({ osm_key: 'office', osm_value: 'government', name: 'White House', housenumber: '1600', street: 'Pennsylvania Avenue Northwest', city: 'Washington', district: 'Ward 2', state: 'District of Columbia', postcode: '20500' }, 38.89764, -77.03655),
+    // a street without the house number (what comes back when the number isn't known), and a different house number
+    springSt: PH({ osm_key: 'highway', osm_value: 'secondary', type: 'street', name: 'North Spring Street', city: 'Los Angeles', state: 'California', postcode: '90012' }, 34.056, -118.243),
+    // synthetic: two different addresses with the same street, number and town, one ZIP apart and a mile apart
+    main1: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '100', street: 'Main Street', city: 'Springfield', state: 'Illinois', postcode: '62701' }, 39.80, -89.65),
+    main2: PH({ osm_key: 'building', osm_value: 'yes', housenumber: '100', street: 'Main Street', city: 'Springfield', state: 'Illinois', postcode: '62702' }, 39.815, -89.65),
+  };
+  // byQuery(q, n) → features, or { features, delay } to answer late, or { abort: true }; every request URL is kept
+  const addrSearch = async (ctx, byQuery) => { const urls = [], seen = {};
+    await ctx.route('https://photon.komoot.io/api/**', async r => { const u = r.request().url(), q = new URL(u).searchParams.get('q') || ''; urls.push(u); seen[q] = (seen[q] || 0) + 1;
+      let a = byQuery(q, seen[q]) || []; if (Array.isArray(a)) a = { features: a }; if (a.abort) return r.abort().catch(() => {}); if (a.delay) await new Promise(res => setTimeout(res, a.delay));
+      r.fulfill({ contentType: 'application/json', body: JSON.stringify({ features: a.features }) }).catch(() => {}); });
+    return urls; };
+  const SPRING = q => /^200 n(orth)? spring st(reet)?$/i.test(q) || /^200 n spring st, ca$/i.test(q);
+  const civic = q => { const n = q.toLowerCase();
+    if (/^20[01] n(orth)? spring/.test(n) && /(los angeles|90012)/.test(n)) return [AD.laHall, AD.laDiner];
+    if (/^200 n(orth)? spring/.test(n)) return [AD.laHall, AD.ar, AD.va, AD.laDiner, AD.ncEast];
+    if (/^123 n spring/.test(n)) return [AD.springSt];
+    if (/^1 d(octo)?r\.? carlton/.test(n)) return [AD.sfHall, AD.sfStair];
+    if (/^1600 penn/.test(n)) return [AD.wh];
+    if (/^100 main st/.test(n)) return [AD.main1, AD.main2];
+    return []; };
+  const st50 = page => page.evaluate(() => ({ from: rtFromQ.value, fromChosen: rtFromQ.classList.contains('chosen'), to: rtToQ.value, toChosen: rtToQ.classList.contains('chosen'),
+    result: !document.getElementById('rtResult').hidden, msg: document.getElementById('rtLinkMsg').textContent, retry: !!document.getElementById('rtRetry') && !document.getElementById('rtRetry').hidden, sum: document.getElementById('rtSummary').textContent,
+    focus: document.activeElement && document.activeElement.id, hash: decodeURIComponent(location.hash), saved: localStorage.getItem('lorewayRoute'), priv: !!document.getElementById('rtPrivNote') && !document.getElementById('rtPrivNote').hidden,
+    google: document.getElementById('rtGoogle').getAttribute('href') || '', lists: [...document.querySelectorAll('#rtFromList li, #rtToList li')].map(l => l.textContent) }));
+  const LA = '200 North Spring Street, Los Angeles, CA 90012', SF = '1 Dr. Carlton B. Goodlett Place, San Francisco, CA 94102';
+
+  await test('#50 · full street addresses resolve in From and To from the home page and the planner (commas or none, ZIP, N/St/Dr/Pl/Ave/NW abbreviations; Enter and Plan), with the ZIP in the label and the returned coordinates as the endpoints', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 }); await addrSearch(ctx, civic);
+    const r = {};
+    await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102'); await page.waitForTimeout(900); r.home = await st50(page);
+    await page.fill('#rtFromQ', '1600 Pennsylvania Ave NW Washington DC 20500'); await page.press('#rtFromQ', 'Enter'); await page.waitForTimeout(1200); r.enterFrom = await st50(page);
+    await page.fill('#rtToQ', '200 N Spring St Los Angeles CA 90012'); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(1200); r.enterTo = await st50(page);
+    await page.fill('#rtFromQ', '1 Doctor Carlton B Goodlett Place San Francisco 94102'); await page.fill('#rtToQ', '1600 Pennsylvania Avenue Northwest, Washington, District of Columbia'); await page.click('#rtPlan'); await page.waitForTimeout(1500); r.plan = await st50(page);
+    await page.fill('#rtToQ', '200 N Spring St'); await page.focus('#rtToQ'); await page.waitForTimeout(1200); r.list = await st50(page);
+    await ctx.close();
+    const bad = [];
+    if (!(r.home.result && r.home.from === LA && r.home.to === SF && r.home.sum.startsWith(LA + ' to ' + SF) && r.home.google.includes('destination=37.77929,-122.41926') && r.home.google.includes('origin=34.05370,-118.24292')))
+      bad.push(`home: "${r.home.from}" → "${r.home.to}", planned ${r.home.result}, "${r.home.msg.slice(0, 60)}", maps "${r.home.google.slice(0, 120)}"`);
+    if (!(r.enterFrom.fromChosen && r.enterFrom.from === '1600 Pennsylvania Avenue Northwest, Washington, DC 20500')) bad.push(`Enter in From (no commas): "${r.enterFrom.from}" chosen ${r.enterFrom.fromChosen}, "${r.enterFrom.msg.slice(0, 60)}"`);
+    if (!(r.enterTo.result && r.enterTo.to === LA)) bad.push(`Enter in To (no commas): "${r.enterTo.to}", planned ${r.enterTo.result}, "${r.enterTo.msg.slice(0, 60)}"`);
+    if (!(r.plan.result && r.plan.from === SF && /^1600 Pennsylvania Avenue Northwest, Washington, DC 20500/.test(r.plan.to))) bad.push(`Plan (spelled out, ZIP only / state name only): "${r.plan.from}" → "${r.plan.to}", planned ${r.plan.result}, "${r.plan.msg.slice(0, 70)}"`);
+    if (!(r.list.lists.some(t => t === LA + 'Address · Los Angeles City Hall') && r.list.lists.some(t => /^200 North Spring Street, Fordyce, AR 71742/.test(t)))) bad.push(`suggestions: ${JSON.stringify(r.list.lists)}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `home hand-off → "${r.home.sum.slice(0, 90)}…" (maps link uses the returned coordinates); Enter and Plan resolve unpunctuated and spelled-out addresses; suggestions read "${LA} · Address · Los Angeles City Hall"` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('#50 · an address is never guessed: no city or ZIP, a state alone, a different house number, a street without the number, or two addresses that both fit → the person chooses; same street and number in another city or ZIP is told apart; different addresses are never merged', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 }); await addrSearch(ctx, civic);
+    const r = {}, typeTo = async (q, k) => { await page.fill('#rtToQ', q); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(1200); r[k] = await st50(page); };
+    await fromHome(page, 'Denver', 'San Diego'); await page.waitForTimeout(600);
+    await typeTo('200 N Spring St', 'noCity'); await typeTo('200 N Spring St, CA', 'stateOnly'); await typeTo('201 N Spring St, Los Angeles, CA 90012', 'otherNumber');
+    await typeTo('100 Main St, Springfield, IL', 'twoFit'); await typeTo('100 Main St, Springfield, IL 62702', 'zipPicks');
+    await typeTo('200 N Spring St, Fordyce, AR', 'otherCity'); await typeTo('200 N Spring St 22046', 'zipCity'); await typeTo('200 N Spring St, Falls Church', 'cityOnly');
+    await typeTo('123 N Spring St, Los Angeles, CA 90012', 'partial');
+    if (await page.$('#rtToList li button')) await page.click('#rtToList li button'); await page.waitForTimeout(900); r.partialChosen = await st50(page);
+    await ctx.close();
+    const asks = (x, re) => !x.toChosen && !x.result && re.test(x.msg) && x.focus === 'rtToQ';
+    const bad = [];
+    if (!(asks(r.noCity, /^Add the city or ZIP code to “200 N Spring St”/) && r.noCity.lists.filter(t => /^200 (North|East) Spring Street/.test(t)).length === 4)) bad.push(`no city: chosen ${r.noCity.toChosen}, "${r.noCity.msg.slice(0, 60)}", ${JSON.stringify(r.noCity.lists)}`);
+    if (!asks(r.stateOnly, /^Add the city or ZIP code/)) bad.push(`state only: "${r.stateOnly.to}" chosen ${r.stateOnly.toChosen}, "${r.stateOnly.msg.slice(0, 60)}"`);
+    if (!asks(r.otherNumber, /^No exact match for the address/)) bad.push(`201 vs 200: "${r.otherNumber.to}" chosen ${r.otherNumber.toChosen}, "${r.otherNumber.msg.slice(0, 60)}"`);
+    if (!(asks(r.twoFit, /^More than one address matches/) && r.twoFit.lists.filter(t => /^100 Main Street, Springfield, IL 6270[12]Address/.test(t)).length === 2)) bad.push(`two 100 Main Streets: chosen ${r.twoFit.toChosen}, "${r.twoFit.msg.slice(0, 60)}", ${JSON.stringify(r.twoFit.lists)}`);
+    if (!(r.zipPicks.toChosen && r.zipPicks.to === '100 Main Street, Springfield, IL 62702')) bad.push(`ZIP picks: "${r.zipPicks.to}" chosen ${r.zipPicks.toChosen}`);
+    if (!(r.otherCity.toChosen && r.otherCity.to === '200 North Spring Street, Fordyce, AR 71742')) bad.push(`Fordyce: "${r.otherCity.to}" chosen ${r.otherCity.toChosen}, "${r.otherCity.msg.slice(0, 60)}"`);
+    if (!(r.zipCity.toChosen && r.zipCity.to === '200 North Spring Street, Falls Church, VA 22046')) bad.push(`ZIP 22046: "${r.zipCity.to}" chosen ${r.zipCity.toChosen}`);
+    if (!(r.cityOnly.toChosen && r.cityOnly.to === '200 North Spring Street, Falls Church, VA 22046')) bad.push(`city without a state: "${r.cityOnly.to}" chosen ${r.cityOnly.toChosen}, "${r.cityOnly.msg.slice(0, 60)}"`);
+    if (!(asks(r.partial, /^No exact match for the address/) && r.partial.lists.some(t => /not an exact address/.test(t)))) bad.push(`street without number: chosen ${r.partial.toChosen}, "${r.partial.msg.slice(0, 60)}", ${JSON.stringify(r.partial.lists)}`);
+    if (!(r.partialChosen.toChosen && r.partialChosen.result && r.partialChosen.priv && !r.partialChosen.hash && !r.partialChosen.saved)) bad.push(`choosing the street on purpose: chosen ${r.partialChosen.toChosen}, planned ${r.partialChosen.result}, private ${r.partialChosen.priv}, link "${r.partialChosen.hash}", saved ${!!r.partialChosen.saved}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `asks for: no city (4 distinct addresses listed, East Spring kept apart), a state alone, 201 vs 200, two 100 Main Streets (both listed, ZIPs shown); ZIP 62702 and "Fordyce, AR" and "22046" pick exactly; a street without the number is used only when chosen` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('#50 · looking up, failure and Try again, no answer in 6 s, late answers after an edit, swapping and editing: the newest entry always wins and nothing stale is used', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    let mode = 'ok'; await addrSearch(ctx, q => mode === 'failAll' || (mode === 'fail' && /^\d/.test(q)) ? { abort: true } : mode === 'slow' ? { features: civic(q), delay: 1500 } : mode === 'never' && /^\d/.test(q) ? { features: civic(q), delay: 9000 } : civic(q));
+    const r = {};
+    mode = 'failAll'; await fromHome(page, 'Denver', '200 N Spring St, Los Angeles, CA 90012'); await page.waitForTimeout(400); r.failedCity = await st50(page);
+    mode = 'fail'; await fromHome(page, 'Denver', '200 N Spring St, Los Angeles, CA 90012'); await page.waitForTimeout(400); r.failed = await st50(page);
+    mode = 'ok'; if (r.failed.retry) await page.click('#rtRetry'); else await page.evaluate(() => document.getElementById('rtPlan').click()); await page.waitForTimeout(1200); r.retried = await st50(page); // an old build has no Try again
+    mode = 'never'; await fromHome(page, 'Denver', '1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102'); await page.waitForTimeout(400); r.waiting = await st50(page); await page.focus('#rtToQ'); await page.waitForTimeout(150); r.waitingList = (await st50(page)).lists; await page.waitForTimeout(6000); r.noAnswer = await st50(page);
+    mode = 'slow'; await fromHome(page, 'Denver', '200 N Spring St, Los Angeles, CA 90012'); await page.waitForTimeout(300);
+    await page.fill('#rtToQ', '1600 Pennsylvania Ave NW, Washington, DC 20500'); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(2600); r.edited = await st50(page);
+    mode = 'ok'; await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102'); await page.waitForTimeout(900);
+    await page.evaluate(() => document.getElementById('rtSwap').click()); await page.waitForTimeout(900); r.swapped = await st50(page);
+    await page.fill('#rtToQ', '1600 Pennsylvania'); await page.waitForTimeout(300); r.editing = await st50(page);
+    await ctx.close();
+    const bad = [];
+    if (!(!r.failedCity.fromChosen && r.failedCity.retry && /^The online map search didn’t answer, so there may be other places called “Denver”/.test(r.failedCity.msg))) bad.push(`both searches failed: Denver chosen ${r.failedCity.fromChosen}, retry ${r.failedCity.retry}, "${r.failedCity.msg.slice(0, 60)}"`);
+    if (!(!r.failed.toChosen && !r.failed.result && r.failed.retry && /^The online map search didn’t answer, so the address “200 N Spring St, Los Angeles, CA 90012” couldn’t be looked up/.test(r.failed.msg))) bad.push(`failed: chosen ${r.failed.toChosen}, retry button ${r.failed.retry}, "${r.failed.msg.slice(0, 70)}"`);
+    if (!(r.retried.result && r.retried.to === LA && !r.retried.retry && !r.retried.msg)) bad.push(`Try again: "${r.retried.to}", planned ${r.retried.result}, "${r.retried.msg.slice(0, 60)}"`);
+    if (!(!r.waiting.toChosen && /^Looking up the address/.test(r.waiting.msg) && r.waitingList.includes('Searching the online map…'))) bad.push(`while looking up: "${r.waiting.msg.slice(0, 60)}", ${JSON.stringify(r.waitingList)}`);
+    if (!(!r.noAnswer.toChosen && !r.noAnswer.result && r.noAnswer.retry && /^The online map search didn’t answer/.test(r.noAnswer.msg))) bad.push(`no answer in 6 s: chosen ${r.noAnswer.toChosen}, "${r.noAnswer.msg.slice(0, 60)}"`);
+    if (!(r.edited.result && r.edited.to === '1600 Pennsylvania Avenue Northwest, Washington, DC 20500')) bad.push(`late answer after an edit: "${r.edited.to}", planned ${r.edited.result}, "${r.edited.msg.slice(0, 60)}"`);
+    if (!(r.swapped.result && r.swapped.from === SF && r.swapped.to === LA && r.swapped.sum.startsWith(SF + ' to ' + LA) && !r.swapped.hash && !r.swapped.saved)) bad.push(`swap: "${r.swapped.from}" → "${r.swapped.to}", planned ${r.swapped.result}, link "${r.swapped.hash}", saved ${!!r.swapped.saved}`);
+    if (r.editing.result || r.editing.toChosen || r.editing.sum) bad.push(`editing a planned address trip: preview ${r.editing.result}, summary "${r.editing.sum}"`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `failure → "${r.failed.msg.slice(0, 55)}…" + Try again → planned; "Looking up the address…" and "Searching the online map…" while waiting; no answer in 6 s → failure message; an older late reply never overrides the edited box; swap keeps both exact addresses; editing withdraws the preview` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('#50 · privacy and Online mode: the notice says what is sent before anything is typed; no position or bias is sent; a trip with a street address is not put in the link or saved (old links and saved trips too); Online mode off sends nothing and explains addresses need it', async () => {
+    const r = {};
+    { const { ctx, page, errors } = await open(APP + '#route=lax-den-50', { width: 390, height: 844 }); const urls = await addrSearch(ctx, civic);
+      r.cityHash = await page.evaluate(() => location.hash); r.notice = await page.evaluate(() => { const e = document.getElementById('rtGeoNote'); return e && !e.hidden ? e.textContent : ''; });
+      await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102'); await page.waitForTimeout(900); r.addr = await st50(page);
+      await page.click('header [data-view=home]'); await page.waitForTimeout(200); r.resume = await page.evaluate(() => !document.getElementById('homeResume').hidden);
+      r.urls = urls.slice(); r.errors = errors.slice(); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP + '#route=@34.0537,-118.2429,200%20North%20Spring%20Street%2C%20Los%20Angeles%2C%20California~sfo~50~', { width: 390, height: 844 }); await addrSearch(ctx, civic);
+      r.oldLink = await st50(page); r.errors.push(...errors); await ctx.close(); }
+    { const old = { lorewayRoute: JSON.stringify({ a: '@34.0537,-118.2429,' + encodeURIComponent('200 North Spring Street, Los Angeles, California'), b: 'sfo', w: '50', v: '' }) };
+      const { ctx, page, errors } = await open(APP, { width: 390, height: 844, storage: old }); r.oldSaved = await page.evaluate(() => ({ resume: !document.getElementById('homeResume').hidden, saved: localStorage.getItem('lorewayRoute') })); r.errors.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP, { width: 390, height: 844 }); const urls = await addrSearch(ctx, civic);
+      await page.evaluate(() => lwSetOnline(false)); await fromHome(page, 'Denver', '200 N Spring St, Los Angeles, CA 90012'); await page.waitForTimeout(900); r.off = await st50(page);
+      r.offNotes = await page.evaluate(() => ({ scope: document.getElementById('rtScope').hidden ? '' : document.getElementById('rtScope').textContent, geo: !!document.getElementById('rtGeoNote') && !document.getElementById('rtGeoNote').hidden }));
+      r.offCalls = urls.length; r.errors.push(...errors); await ctx.close(); }
+    const bad = [];
+    if (!/^#route=lax~den~50/.test(r.cityHash)) bad.push(`a city trip link still works: "${r.cityHash}"`);
+    if (!(/sent there/.test(r.notice) && /Photon/.test(r.notice) && /device location is never sent/i.test(r.notice) && /lower 48/.test(r.notice))) bad.push(`notice before typing: "${r.notice}"`);
+    if (!r.urls.length || r.urls.some(u => { const p = new URL(u).searchParams; return [...p.keys()].sort().join() !== 'bbox,lang,limit,q'; })) bad.push(`map-search requests: ${JSON.stringify(r.urls.map(u => new URL(u).search.slice(0, 80)))}`);
+    if (!(r.addr.result && r.addr.priv && !r.addr.hash && !r.addr.saved && !r.resume)) bad.push(`address trip: planned ${r.addr.result}, note ${r.addr.priv}, link "${r.addr.hash}", saved ${!!r.addr.saved}, Resume shown ${r.resume}`);
+    if (!(r.oldLink.result && /^200 North Spring Street, Los Angeles, California to San Francisco, CA/.test(r.oldLink.sum) && !r.oldLink.hash && !r.oldLink.saved && r.oldLink.priv)) bad.push(`old link with an address: planned ${r.oldLink.result}, "${r.oldLink.sum.slice(0, 60)}", link "${r.oldLink.hash}", saved ${!!r.oldLink.saved}`);
+    if (r.oldSaved.resume || r.oldSaved.saved) bad.push(`old saved address trip: Resume shown ${r.oldSaved.resume}, still saved ${!!r.oldSaved.saved}`);
+    if (!(r.offCalls === 0 && !r.off.toChosen && !r.off.result && /^Street addresses need Online mode/.test(r.off.msg) && /Street addresses need Online mode/.test(r.offNotes.scope) && !r.offNotes.geo)) bad.push(`Online mode off: ${r.offCalls} requests, chosen ${r.off.toChosen}, "${r.off.msg.slice(0, 60)}", scope "${r.offNotes.scope}", notice shown ${r.offNotes.geo}`);
+    return { ok: !r.errors.length && !bad.length, detail: bad.join(' | ') || `notice "${r.notice.slice(0, 60)}…"; map-search requests carry only q, limit, lang and bbox; address trip: no link, not saved, no Resume, note shown; old address link and old saved address trip are not kept; Online mode off: 0 requests, "${r.off.msg.slice(0, 50)}…"` + (r.errors.length ? ' | errors: ' + r.errors.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;

@@ -131,3 +131,50 @@ Round-2 breakages caught:
 Two single edits are blocked by a second safeguard, so the tests can't see them alone:
 - Dropping only the generation check changes nothing, because each search keeps its own results. Removing both is caught.
 - Dropping only the early "two built-in matches" return changes nothing, because built-ins are also grouped separately. Removing both is caught. Deliberate breakages were caught by these tests (Plan taking the first suggestion, a kept stopover/detour, an old link left in place, a late Near me reply). The one change they can't see is skipping the planner's restore on a new trip, because the new-trip reset already gives the same result.
+
+## Street addresses in From and To (#50, owner-reported bug)
+
+**What was wrong (reproduced on the deployed build `1f6a69a`, 20 Dec 2026):**
+- **Test setup:** desktop browser (the Claude app's browser pane, Chromium 156 on macOS), Online mode on, public civic addresses only.
+- **Reproduction:** typing "200 N Spring St, Los Angeles, CA 90012" (Los Angeles City Hall) into the home From box, then "Preview route".
+- **What happened:** the map search found the exact address, but the planner said "Choose which … you mean" and asked again.
+- **Root cause:** a typed entry was accepted only when its first comma part matched a result's label letter for letter.
+  - "N Spring St" never matches "North Spring Street", and "Dr … Pl" never matches "Dr. … Place".
+  - A ZIP code after the state ("CA 90012") stopped the state from being recognised.
+  - Entries without commas had no city or state at all.
+- **Other findings:**
+  - Picking the suggestion by hand did work, but the label dropped the ZIP.
+  - Two results at the same address (City Hall and a diner) were merged by name alone.
+  - The exact address and coordinates were then written to the page link and saved for Resume automatically.
+- **Two separate cases:** with Online mode off, addresses can't be looked up at all (by design). The map search did answer; there was no network failure.
+
+**Now:**
+- **What counts as an address:** an entry starting with a house number ("200 N Spring St…") is matched as an address, with or without commas, with or without a ZIP. Other names keep the 1A rules unchanged.
+- **When it's used without asking:** only when all of these hold:
+  - the house number and the whole street match a result, with common abbreviations counting both ways (N/North, St/Street, Ave/Avenue, Dr/Drive/Doctor, Pl/Place, NW…);
+  - the city or the ZIP code matches too;
+  - the state matches, if one is typed;
+  - exactly one address fits.
+- **When the person chooses instead:** a state alone, no city or ZIP, a different house number, a street without the house number ("Map search · not an exact address") and two addresses that both fit are never chosen for the person. The planner asks, with a message saying what to add, and lists the candidates.
+- **Labels:** suggestions read "200 North Spring Street, Los Angeles, CA 90012", with the building's name as a detail when the map search gives one.
+- **Duplicates:**
+  - Results merge only when they're the same address within about 300 m (0.2 mi).
+  - Different addresses are never merged, however close.
+  - Identical labels far apart stay separate and are told apart by the nearest city.
+- **Endpoints:** the chosen address's coordinates are used as the endpoint. The route preview stays approximate (no street-level directions).
+- **Messages:**
+  - "Looking up the address … with the online map search…", with "Searching the online map…" in the list while it waits.
+  - No match, several matches, and "Add the city or ZIP code".
+  - A failure or no answer within 6 s gets a **Try again** button. The older "may be other places called …" message gets the same button.
+  - With Online mode off, an address gets "Street addresses need Online mode…", and the offline note says so too.
+- **Disclosure before anything is sent:** with Online mode on, the planner says that what you type (three letters or more) is looked up with an online map search (Photon, run by Komoot), so it is sent there. It also says your device location is never sent, and that address search covers the lower 48 states. The home page note says the same in short.
+  - The request still carries only `q`, `limit`, `lang` and `bbox`: no position and no location bias (tested).
+- **Private by default:**
+  - A trip with a street address isn't put in the page link and isn't saved for Resume. The result says so.
+  - Older links and saved trips whose name is a street address get the same treatment: the trip opens, but the link is cleared and the saved copy is removed.
+  - Saving or sharing exact typed addresses would need a separate owner decision.
+  - Device GPS rules are unchanged.
+- **Other wording:** start and destination less than 5 miles apart now says so for addresses, instead of "the same place".
+- **Not in this change:** a new geocoder, a provider or key, Alaska, Hawaii or territory address coverage (the existing lower-48 bounding box stays), unit-level precision, and street-level routing.
+- **Files:** `dist/route.js`, `dist/index.html` (notes, Try again, placeholders), `dist/style.css`. Offline pack cache `loreway-pack-43`.
+- **Tests:** four "#50 ·" tests in `tests/smoke.js`, using public civic addresses and synthetic ZIP variants. All four fail on `1f6a69a`.

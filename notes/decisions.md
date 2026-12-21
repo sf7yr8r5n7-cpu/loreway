@@ -41,3 +41,11 @@ Newest first. Format: **date — decision** (decided by) — reason / link.
 - **2026-12-20 — Edward: prepare 1C-0 design-only mockups once #45 is approved; keep 1C implementation pending until the initial iPhone GPS and narration tests are complete.** No merge of #45 yet, no purchases, no new media without authorization. (Owner)
 - **2026-12-20 — Decision A1 for recorded narration in 1C; A2 kept as a future milestone (#46).** Pictures follow only actual device-voice part starts. With a recording (the iPhone "Automatic" default), Story view holds an eligible still with manual browsing and says why; this is decided by the actual active player, including a fallback. (Mike approved on #45; owner authorized)
 - **2026-12-20 — PR #45 (planning, docs only) merged at 69c6a99 as 5af4e66; 1C-0 design-only mockups authorized** (draft #47, never merged). 1C-1 waits for an approved design, the real-device GPS and narration tests, any blocking fixes, and Edward's approval of the eligible media and of implementation. (Owner)
+- **2026-12-20 — #50 street addresses: authorized as a separate bug-fix PR, ahead of the readiness docs (#49 stays a draft).** Mike's criteria apply. (Owner)
+- **2026-12-20 — Exact typed addresses are private by default (#50):**
+  - a trip with a street address is not written to the page link or saved for Resume;
+  - older address links and saved trips are not kept either;
+  - saving or sharing exact addresses needs a separate owner decision;
+  - device GPS rules are unchanged.
+
+  (Steve, for Mike's review)

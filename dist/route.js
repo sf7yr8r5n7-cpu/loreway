@@ -91,34 +91,40 @@ function untok(t){if(typeof t!=='string'||!t||t.length>240)return null;if(isCity
  const m=/^@(-?\d{1,3}(?:\.\d{1,6})?),(-?\d{1,3}(?:\.\d{1,6})?),([^~]{0,200})$/.exec(t);if(!m)return null;const lat=+m[1],lon=+m[2];if(!validPoint(lat,lon))return null;
  const n=safeDecode(m[3]);if(n===null)return null;let name=cleanName(n)||'Pinned spot';
  // A device position shared by an older version ("My location…") or by the share box is kept only to 2 decimals (about 1 km).
- if(/^(📍\s*)?my location/i.test(name)||name==='Shared start point')return{lat:Math.round(lat*100)/100,lon:Math.round(lon*100)/100,name:'Shared start point',shared:true};return{lat,lon,name}}
+ if(/^(📍\s*)?my location/i.test(name)||name==='Shared start point')return{lat:Math.round(lat*100)/100,lon:Math.round(lon*100)/100,name:'Shared start point',shared:true};
+ // A street address (from a link or a trip saved by an older version) is private: used for this trip, never linked or saved (#50).
+ return looksAddr(name)?{lat,lon,name,priv:true}:{lat,lon,name}}
 function parseRoute(raw){if(typeof raw!=='string'||raw.length>600)return{error:'too long'};
  let m=/^([a-z]{3})-([a-z]{3})-(\d{1,3})(?:-([a-z]{3}))?$/.exec(raw);
  if(m)return isCity(m[1])&&isCity(m[2])&&WIDTHS.includes(m[3])&&(!m[4]||isCity(m[4]))?{A:cityEnd(m[1]),B:cityEnd(m[2]),w:m[3],v:m[4]||''}:{error:'unknown city or width'};
  const p=raw.split('~');if(p.length<2||p.length>4)return{error:'wrong number of parts'};const A=untok(p[0]),B=untok(p[1]),w=p[2]||'50',v=p[3]||'';
  if(!A||!B||(B&&B.needHere))return{error:'bad start or destination'};if(!WIDTHS.includes(w))return{error:'bad detour width'};if(v&&!isCity(v))return{error:'bad stopover'};return{A,B,w,v}}
 // A shared start (received in a link, or our own after a reload) is link-only: it is never written to storage.
-function saveTrip(A,B,w,v){try{if(A.shared||B.shared||B.here){localStorage.removeItem('lorewayRoute');return}localStorage.setItem('lorewayRoute',JSON.stringify({a:tok(A,false),b:tok(B,false),w:String(w),v:v||''}))}catch{}}
+// A trip with a street address (#50) is never saved either: exact typed addresses stay on screen only, by default.
+function saveTrip(A,B,w,v){try{if(A.shared||B.shared||B.here||A.priv||B.priv){localStorage.removeItem('lorewayRoute');return}localStorage.setItem('lorewayRoute',JSON.stringify({a:tok(A,false),b:tok(B,false),w:String(w),v:v||''}))}catch{}}
 function loadSaved(){let raw=null,o=null;try{raw=localStorage.getItem('lorewayRoute');o=JSON.parse(raw||'null')}catch{}const drop=()=>{try{localStorage.removeItem('lorewayRoute')}catch{}return null};if(raw===null)return null;if(!o||typeof o!=='object')return drop();let a,b;
  const old=e=>e&&typeof e==='object'?(e.here||/^(📍\s*)?my location/i.test(e.name||'')?'here':isCity(e.key)?e.key:'@'+(+e.lat).toFixed(4)+','+(+e.lon).toFixed(4)+','+encName(e.name||'')):'';
  if(typeof o.a==='string'){a=o.a;b=o.b}else if(o.A&&o.B){a=old(o.A);b=old(o.B)}else if(o.f&&o.t){a=o.f;b=o.t}else return drop();
  const r=parseRoute([a,b,String(o.w||50),o.v||''].join('~'));
  // Parse first, then write back only the normalized trip; invalid or shared-start snapshots are removed, never kept.
- try{if(r.error||r.A.shared||r.B.shared)localStorage.removeItem('lorewayRoute');else localStorage.setItem('lorewayRoute',JSON.stringify({a:r.A.needHere?'here':tok(r.A,false),b:tok(r.B,false),w:r.w,v:r.v}))}catch{}
- return r.error||r.A.shared||r.B.shared?null:r}
-function linkHash(){if(!trip||trip.custom||!trip.A)return;history.replaceState(null,'','#route='+[tok(trip.A,true),tok(trip.B,true),trip.width,trip.via||''].join('~'))}
-function clearResult(){stopAll();if(trip&&!trip.custom)trip=null;$('rtResult').hidden=true;$('rtPlayer').hidden=true;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
+ const off=r.error||r.A.shared||r.B.shared||r.A.priv||r.B.priv; // a street address saved by an older version is removed too (#50)
+ try{if(off)localStorage.removeItem('lorewayRoute');else localStorage.setItem('lorewayRoute',JSON.stringify({a:r.A.needHere?'here':tok(r.A,false),b:tok(r.B,false),w:r.w,v:r.v}))}catch{}
+ return off?null:r}
+function linkHash(){if(!trip||trip.custom||!trip.A)return;if(trip.A.priv||trip.B.priv){if(/^#route=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);return} // street addresses: no link (#50)
+ history.replaceState(null,'','#route='+[tok(trip.A,true),tok(trip.B,true),trip.width,trip.via||''].join('~'))}
+function clearResult(){stopAll();if(trip&&!trip.custom)trip=null;$('rtResult').hidden=true;privNote(false);$('rtPlayer').hidden=true;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
 // Puts the planner back to a clean state in one step: no player, no result, no tour header, nothing playing or watching GPS.
-function resetView(){cancelHere();stopAll();trip=null;cur=0;heard.clear();$('rtPlayer').hidden=true;$('rtResult').hidden=true;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
+function privNote(on){const el=$('rtPrivNote');if(el)el.hidden=!on}
+function resetView(){cancelHere();stopAll();trip=null;cur=0;heard.clear();privNote(false);$('rtPlayer').hidden=true;$('rtResult').hidden=true;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
 function resetPlanner(){resetView();pendingGo=null;for(const w of ['from','to']){ends[w]=null;sugs[w]=[];qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);const el=$(w==='from'?'rtFromQ':'rtToQ');el.value='';el.classList.remove('chosen')}}
-function linkMsg(t){const el=$('rtLinkMsg');if(!el)return;el.textContent=t||'';el.hidden=!t}
+function linkMsg(t,retry){const el=$('rtLinkMsg');if(!el)return;el.textContent=t||'';el.hidden=!t;const b=$('rtRetry');if(b)b.hidden=!(t&&retry)}
 function plan(){stopAll();uncustom();pendingGo=null;for(const w of ['from','to'])if(!ends[w])startSearch(w); // both boxes search at once
  for(const w of ['from','to'])if(!ends[w]){const r=pickTyped(w);if(r==='choose')return;if(r==='wait'){waitFor(plan);return}}const A=ends.from,B=ends.to,w=+$('rtWidth').value,v=$('rtVia').value;
  if(!A){toastR('Type a starting point, or tap Use my location.');$('rtFromQ').focus();return}if(!B){toastR('Type where you\'re headed.');$('rtToQ').focus();return}
  if(B.here){ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();linkMsg('“My location” can only be the starting point. Type where you’re headed.');$('rtToQ').focus();return}
- if(mi(A.lat,A.lon,B.lat,B.lon)<5){toastR('Your start and destination are the same place.');return}
+ if(mi(A.lat,A.lon,B.lat,B.lon)<5){toastR(A.priv||B.priv?'Your start and destination are less than 5 miles apart. Road trips need a longer drive.':'Your start and destination are the same place.');return}
  const r=stops(A,B,w,v);if(!r||r.far){toastR(r&&r.far?'Road trips cover the lower 48 states. Pick a start and destination there.':'No route found between those places.');return}trip=r;
- saveTrip(A,B,w,v);linkHash();linkMsg('');const sh=$('rtShareWrap');if(sh){sh.hidden=!(A.here||A.shared);$('rtShare').checked=A.here?!!A.share:true;$('rtShareText').textContent=A.here?SHARE_OWN:SHARE_GOT}
+ saveTrip(A,B,w,v);linkHash();linkMsg('');privNote(!!(A.priv||B.priv));const sh=$('rtShareWrap');if(sh){sh.hidden=!(A.here||A.shared);$('rtShare').checked=A.here?!!A.share:true;$('rtShareText').textContent=A.here?SHARE_OWN:SHARE_GOT}
  $('rtResult').hidden=false;$('rtResultWrap').hidden=false;$('rtPlayer').hidden=true;
  $('rtSummary').textContent=A.name+' to '+B.name+(v&&C[v]?' through '+C[v][0]:'')+' · about '+Math.round(trip.miles/10)*10+' miles · '+trip.list.length+(trip.list.length===1?' story':' stories')+' along the way'+(trip.list.length?'':'. Try a wider detour.');
  const ol=$('rtList');ol.replaceChildren();trip.list.forEach((s,i)=>{const li=document.createElement('li');const b=document.createElement('button');b.innerHTML='<b>'+(i+1)+'</b><span><strong></strong><small></small></span>';b.querySelector('strong').textContent=s.row[1];b.querySelector('small').textContent=s.row[2]+' · place #'+s.row[8]+' · '+(s.d<3?'on the route':Math.round(s.d)+' mi off the route');b.onclick=()=>{if(!role){chooseRole('Passenger')}begin(i,false)};li.append(b);ol.append(li)});
@@ -151,10 +157,12 @@ function showSugs(w){const ul=$(w==='from'?'rtFromList':'rtToList');ul.replaceCh
  const count={};for(const e of list)count[norm(e.name)]=(count[norm(e.name)]||0)+1;
  list.forEach((e,i)=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=e.name;
   // two different places with the same label are told apart by where they are (built-in city list; nothing is sent anywhere)
-  let k=e.kind||'';if(count[norm(e.name)]>1){const n=nearest(e.lat,e.lon,1)[0];if(n)k+=' · '+(n[1]<3?'in ':'about '+Math.round(n[1])+' mi from ')+C[n[0]][0]}
+  let k=(e.kind||'')+(e.detail?' · '+e.detail:'');if(count[norm(e.name)]>1){const n=nearest(e.lat,e.lon,1)[0];if(n)k+=' · '+(n[1]<3?'in ':'about '+Math.round(n[1])+' mi from ')+C[n[0]][0]}
   b.querySelector('small').textContent=k;b.onmousedown=ev=>ev.preventDefault();b.onclick=()=>choose(w,e);li.append(b);ul.append(li)});
- if(list.length&&!lwOnline()){const li=document.createElement('li');li.className='rtSugNote';li.textContent='Online mode is off: only built-in cities and Loreway places are searched.';ul.append(li)}}
-const ASKING=/^(Choose which|No place called|Checking the online map search|The online map search didn)/;
+ if(list.length&&!lwOnline()){const li=document.createElement('li');li.className='rtSugNote';li.textContent='Online mode is off: only built-in cities and Loreway places are searched.';ul.append(li)}
+ // while this exact entry is being looked up, or when the lookup failed, the list says so (#50)
+ const s=srch[w];if(lwOnline()&&q.length>=3&&s&&s.g===qGen[w]&&s.state!=='done'&&document.activeElement===$(w==='from'?'rtFromQ':'rtToQ')){const li=document.createElement('li');li.className='rtSugNote';li.textContent=s.state==='pending'?'Searching the online map…':'The online map search didn’t answer.';ul.append(li);ul.hidden=false}}
+const ASKING=/^(Choose which|No place called|Checking the online map search|The online map search didn|Looking up the address|More than one address|Add the city or ZIP|No exact match|No address matching|Street addresses need Online mode)/;
 function choose(w,e,quiet){if(w==='from')cancelHere();if(ASKING.test(($('rtLinkMsg')||{}).textContent||''))linkMsg('');qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);ends[w]=e;$(w==='from'?'rtFromQ':'rtToQ').value=e.here?'📍 '+e.name:e.name;sugs[w]=[];showSugs(w);$(w==='from'?'rtFromQ':'rtToQ').classList.toggle('chosen',true);
  const other=w==='from'?'to':'from',ready=ends[other]||$(other==='from'?'rtFromQ':'rtToQ').value.trim(); // the other box may still need resolving: plan() resolves it, waits or asks
  if(!quiet&&ready){plan();if(trip&&!$('rtResult').hidden)setTimeout(()=>$('rtSummary').scrollIntoView({behavior:'smooth',block:'start'}),120)}}
@@ -182,19 +190,29 @@ function ident(e){if(e.kind==='City')return {type:'city',sts:[stCode(e.name.spli
 function samePlace(a,b){const A=ident(a),B=ident(b);return A.type==='city'&&B.type==='city'&&A.sts.length===1&&B.sts.length===1&&A.sts[0]===B.sts[0]&&base(a)===base(b)&&miles(a.lat,a.lon,b.lat,b.lon)<25}
 function localExact(b){const out=[];for(const k in C)if(norm(C[k][0].split(',')[0])===b)out.push({...cityEnd(k),kind:'City'});
  for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0]))continue;if(norm(row[1])===b)out.push({name:row[1]+', '+row[2],lat:row[3],lon:row[4],kind:'Loreway place #'+row[8],sts:row[2].split(',')})}return out}
-function online(w,q,g){if(!lwOnline()||qGen[w]!==g||(srch[w]&&srch[w].g===g))return;const s=srch[w]={g,state:'pending',res:[]};
- const t=setTimeout(()=>{if(qGen[w]===g&&s.state==='pending'){s.state='failed';settle()}},6000);
+function online(w,q,g){if(!lwOnline()||qGen[w]!==g||(srch[w]&&srch[w].g===g))return;const s=srch[w]={g,state:'pending',res:[]};const box=$(w==='from'?'rtFromQ':'rtToQ'),note=()=>{if(document.activeElement===box)refill(w)};note();
+ const t=setTimeout(()=>{if(qGen[w]===g&&s.state==='pending'){s.state='failed';note();settle()}},6000);
  lwFetchJSON('https://photon.komoot.io/api/?limit=5&lang=en&bbox=-125,24.3,-66.9,49.5&q='+encodeURIComponent(q)).then(j=>{if(qGen[w]!==g)return;
-  for(const f of j.features||[]){const p=f.properties||{};if(p.countrycode&&p.countrycode!=='US')continue;const head=p.housenumber&&p.street?p.housenumber+' '+p.street:(p.name||p.street||p.city);if(!head)continue;
+  const aq=addrLike(q);
+  for(const f of j.features||[]){const p=f.properties||{};if(p.countrycode&&p.countrycode!=='US')continue;const c=(f.geometry||{}).coordinates||[],lat=+c[1],lon=+c[0];if(!validPoint(lat,lon))continue;
+   // A street address (#50): "number street, city, ST ZIP". Two results are one choice only when they are the same address (a
+   // building and a shop inside it, say); different addresses are never merged, however close. Addresses are private (no link, no saving).
+   if(p.housenumber&&p.street){const st=stCode(p.state),zip=String(p.postcode||'').trim(),town=p.city||p.locality||p.district||p.county||'',line=p.housenumber+' '+p.street;
+    const akey=[norm(String(p.housenumber)).replace(/\s+/g,''),toks(p.street).join(' '),toks(town).join(' '),zip.slice(0,5),st].join('|');
+    if(s.res.some(x=>x.akey===akey&&miles(x.lat,x.lon,lat,lon)<0.2))continue;
+    s.res.push({name:[line,town,[st||p.state||'',zip].filter(Boolean).join(' ')].filter(Boolean).join(', '),lat,lon,kind:'Address',detail:p.name&&norm(p.name)!==norm(line)?String(p.name).slice(0,60):'',
+     type:'address',addr:true,priv:true,st,akey,hn:p.housenumber,street:p.street,city:p.city||'',locality:p.locality||'',district:p.district||'',postcode:zip});continue}
+   const head=p.name||p.street||p.city;if(!head)continue;
    const name=[head,p.city&&p.city!==head?p.city:'',p.state].filter(Boolean).join(', '),
-    type=p.housenumber?'address':(p.osm_key==='place'&&/^(city|town|village|hamlet|municipality)$/.test(p.osm_value||''))||p.type==='city'?'city':(p.osm_key||p.type?'other':''),
-    e={name,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],kind:p.housenumber?'Address':'Map search',type,st:stCode(p.state)};
+    type=(p.osm_key==='place'&&/^(city|town|village|hamlet|municipality)$/.test(p.osm_value||''))||p.type==='city'?'city':(p.osm_key||p.type?'other':''),
+    // for an address entry, anything without a house number is only near it: shown as such, chosen only by the person, kept private
+    e={name,lat,lon,kind:aq?'Map search · not an exact address':'Map search',type,st:stCode(p.state),...(aq?{priv:true}:{})};
    // a repeat of a listed entry only when it is also in the same place; same-named places elsewhere stay separate choices
-   if(localMatches(q).concat(s.res).some(x=>norm(x.name)===norm(name)&&ident(x).sts.join()===ident(e).sts.join()&&miles(x.lat,x.lon,e.lat,e.lon)<2))continue;s.res.push(e)}
-  s.state='done';if(!$(w==='from'?'rtFromList':'rtToList').hidden||document.activeElement===$(w==='from'?'rtFromQ':'rtToQ'))refill(w);settle()}).catch(()=>{if(qGen[w]===g&&s.state==='pending'){s.state='failed';settle()}}).finally(()=>clearTimeout(t))}
+   if(localMatches(q).concat(s.res).some(x=>!x.addr&&norm(x.name)===norm(name)&&ident(x).sts.join()===ident(e).sts.join()&&miles(x.lat,x.lon,e.lat,e.lon)<2))continue;s.res.push(e)}
+  s.state='done';if(!$(w==='from'?'rtFromList':'rtToList').hidden||document.activeElement===$(w==='from'?'rtFromQ':'rtToQ'))refill(w);settle()}).catch(()=>{if(qGen[w]===g&&s.state==='pending'){s.state='failed';note();settle()}}).finally(()=>clearTimeout(t))}
 // The list for a box: built-in matches, then the map results for this exact entry (if any).
 function refill(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value,s=srch[w];sugs[w]=localMatches(q).concat(s&&s.g===qGen[w]?s.res:[]);showSugs(w)}
-function scopeNote(){const el=$('rtScope');if(el)el.hidden=lwOnline()}
+function scopeNote(){const el=$('rtScope');if(el)el.hidden=lwOnline();const g=$('rtGeoNote');if(g)g.hidden=!lwOnline()} // what is sent, said before anything is typed (#50)
 function startSearch(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value;if(!lwOnline()||q.trim().length<3||(srch[w]&&srch[w].g===qGen[w]))return;clearTimeout(geoT[w]);online(w,q,qGen[w])}
 // When a search answers, an action that was waiting for it (Plan, Enter, the home hand-off) carries on, but only if neither
 // box has changed since and the planner is still showing.
@@ -203,6 +221,51 @@ function waitFor(run){pendingGo={g:{from:qGen.from,to:qGen.to},run}}
 // Who the typed name can be. {e}: exactly one place. {wait}: the map search for this exact entry hasn't answered yet.
 // Otherwise the person chooses ({unverified} when the search didn't answer). A state-qualified name with exactly one built-in
 // match needs no search; two different built-in matches always ask.
+// ---- Street addresses (#50) ----
+// An entry that starts with a house number is matched as an address. It is used without asking only when the house number
+// and the whole street match a map-search result (common abbreviations count: N/North, St/Street, Dr/Drive/Doctor…), the city
+// or the ZIP code matches too, the state matches if one is typed, and exactly one address fits. A state alone, a street
+// without the house number, a different house number or a near match is never chosen for the person: they choose or revise.
+const ABBR=Object.assign(Object.create(null),{north:'n',south:'s',east:'e',west:'w',northeast:'ne',northwest:'nw',southeast:'se',southwest:'sw',
+ street:'st',avenue:'ave',av:'ave',boulevard:'blvd',road:'rd',drive:'dr',doctor:'dr',lane:'ln',court:'ct',place:'pl',terrace:'ter',circle:'cir',
+ highway:'hwy',parkway:'pkwy',square:'sq',trail:'trl',expressway:'expy',freeway:'fwy',plaza:'plz',point:'pt',mount:'mt',saint:'st',fort:'ft',
+ center:'ctr',centre:'ctr',alley:'aly',crossing:'xing',route:'rte',heights:'hts',junction:'jct',turnpike:'tpke',causeway:'cswy',
+ suite:'ste',apartment:'apt',building:'bldg',floor:'fl',room:'rm',
+ first:'1st',second:'2nd',third:'3rd',fourth:'4th',fifth:'5th',sixth:'6th',seventh:'7th',eighth:'8th',ninth:'9th',tenth:'10th'});
+const SUFFIX=new Set(['st','ave','blvd','rd','dr','ln','ct','pl','ter','cir','hwy','pkwy','sq','trl','expy','fwy','plz','way','aly','xing','rte','tpke','cswy','loop','pike','row','run','walk']);
+const UNIT=new Set(['ste','apt','unit','bldg','fl','rm']),HN=/^\d+[a-z]?(?:[-\/]\d+[a-z]?)?$/;
+function rawToks(x){return norm(String(x||'')).replace(/[.'’]/g,'').replace(/[#,]/g,' ').split(/\s+/).filter(Boolean)}
+function toks(x){return rawToks(x).map(t=>ABBR[t]||t)}
+function addrLike(q){const t=toks(q);return t.length>=2&&HN.test(t[0])&&/[a-z]/.test(t[1])}
+// Older links and saved trips carry only a name: "200 North Spring Street, Los Angeles…" (number, then a street word) is an address.
+function looksAddr(name){return addrLike(name)&&toks(String(name).split(',')[0]).slice(1).some(x=>SUFFIX.has(x))}
+// How a typed address fits one map result: 'exact' (house number, street, and the city or ZIP, plus the state if typed),
+// 'loose' (house number and street, nothing contradicts, but no city or ZIP to confirm it) or '' (it doesn't fit).
+function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T=raw.map(t=>ABBR[t]||t),S=toks(e.street);
+ if(T[0]!==norm(String(e.hn)).replace(/\s+/g,''))return '';for(let i=0;i<S.length;i++)if(T[1+i]!==S[i])return '';
+ let r=raw.slice(1+S.length),zip='',st='';
+ if(r.length&&/^\d{5}(?:-\d{4})?$/.test(r[r.length-1]))zip=r.pop().slice(0,5);
+ for(let k=Math.min(3,r.length);k>=1;k--){const c=stCode(r.slice(r.length-k).join(' '));if(c){st=c;r=r.slice(0,r.length-k);break}}
+ let M=r.map(t=>ABBR[t]||t);for(;;){if(M.length>2&&UNIT.has(M[0]))M=M.slice(2);else if(M.length>1&&HN.test(M[0]))M=M.slice(1);else break} // "Ste 100", "#4"
+ if(zip&&String(e.postcode||'').slice(0,5)!==zip)return '';if(st&&e.st!==st)return '';
+ const city=M.join(' ');if(city&&![e.city,e.locality,e.district].some(c=>c&&toks(c).join(' ')===city))return '';
+ return zip||city?'exact':'loose'}
+function resolveAddr(w,q){if(!lwOnline())return {offline:true};const s=srch[w],cur=s&&s.g===qGen[w]&&s.state!=='pending';
+ if(!cur)return {wait:true};if(s.state==='failed')return {failed:true};
+ const fit=s.res.map(e=>[e,addrFit(q,e)]),ex=fit.filter(x=>x[1]==='exact').map(x=>x[0]);
+ return ex.length===1?{e:ex[0]}:{many:ex.length>1,loose:fit.some(x=>x[1]==='loose')}}
+function pickAddr(w,q,id){const r=resolveAddr(w,q),box=w==='from'?'starting point':'destination';
+ if(r.e){choose(w,r.e,true);return 'chosen'}
+ if(r.wait){startSearch(w);linkMsg('Looking up the address “'+q+'” with the online map search…');return 'wait'}
+ refill(w);const n=sugs[w].length;
+ if(r.offline)linkMsg('Street addresses need Online mode, because Loreway looks them up with an online map search. Turn on Online mode in Settings, or type a city or Loreway place instead of “'+q+'”.');
+ else if(r.failed)linkMsg('The online map search didn’t answer, so the address “'+q+'” couldn’t be looked up. Check your connection, then try again.',true);
+ else if(r.many)linkMsg('More than one address matches “'+q+'”. Choose the right one from the list under the '+box+'.');
+ else if(r.loose)linkMsg('Add the city or ZIP code to “'+q+'”, or choose the right address from the list under the '+box+'.');
+ else linkMsg(n?'No exact match for the address “'+q+'”. Choose from the list under the '+box+' if one is right, or check the house number, street, city and ZIP code.'
+  :'No address matching “'+q+'” was found. Check the house number, street, city and ZIP code. Address search covers the lower 48 states.');
+ $(id).focus();return 'choose'}
+window.routeAddr={addrLike,addrFit,looksAddr}; // for tests
 function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=parts.length>1,qst=qual?stCode(parts[parts.length-1]):'',full=norm(q.replace(/\s*,\s*/g,', '));
  const fit=e=>base(e)===b&&(!qual||norm(e.name)===full||(!!qst&&ident(e).sts.includes(qst)));
  const local=localExact(b).filter(fit);if(qual&&local.length===1)return {e:local[0]};if(local.length>1)return {};
@@ -214,13 +277,13 @@ function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=
  return groups.length===1?{e:groups[0][0]}:{}}
 // Resolves a typed box only when exactly one place has that name; otherwise shows the choices, says so and keeps focus there.
 // Never takes the first suggestion of an ambiguous or partial name. Returns 'chosen', 'empty', 'choose' or 'wait'.
-function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim();if(!q)return 'empty';const r=resolveName(w,q);
+function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim();if(!q)return 'empty';if(addrLike(q))return pickAddr(w,q,id);const r=resolveName(w,q);
  if(r.e){choose(w,r.e,true);return 'chosen'}
  if(r.wait){startSearch(w);linkMsg('Checking the online map search for places called “'+q+'”…');return 'wait'}
  refill(w);const list=sugs[w];
  const box=w==='from'?'starting point':'destination';
  linkMsg(r.unverified?(list.length?'The online map search didn’t answer, so there may be other places called “'+q+'”. Choose from the list under the '+box+' to confirm.':'The online map search didn’t answer and no built-in place is called “'+q+'”. Check the spelling, or try again.')
-  :list.length?'Choose which “'+q+'” you mean from the list under the '+box+'.':'No place called “'+q+'” was found. Check the spelling, or pick a suggestion.');$(id).focus();return 'choose'}
+  :list.length?'Choose which “'+q+'” you mean from the list under the '+box+'.':'No place called “'+q+'” was found. Check the spelling, or pick a suggestion.',!!r.unverified);$(id).focus();return 'choose'}
 // A "Use my location" request belongs to the start the person asked for. It is invalidated when the start is replaced
 // (typed, chosen, swapped), the planner is reset or left, a link opens, or a trip starts. Choosing a destination keeps it.
 let hereTok=0;function cancelHere(){hereTok++;const btn=$('rtHere');if(btn){btn.disabled=false;btn.textContent='📍 Use my location'}}
@@ -294,7 +357,7 @@ window.stopRoute=()=>{cancelHere();stopAll()}; // leaving the planner
 window.stopRouteVoice=()=>stopVoice(); // used when Online mode switches off during narration that needs the internet
 window.openRoute=()=>{scopeNote();if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}resetView();uncustom();cityOptions();linkMsg('');let saved=null;
  if(/^#route=/.test(location.hash)){const r=parseRoute(location.hash.slice(7));if(r.error){resetPlanner();linkMsg('This trip link isn’t valid, so it wasn’t opened. Choose a start and destination below.');history.replaceState(null,'',location.pathname+location.search)}
-  else{saved=r;history.replaceState(null,'','#route='+[r.A.needHere?'here':tok(r.A,true),tok(r.B,true),r.w,r.v].join('~'))}} // rewritten at once, so an old exact position never stays in the address bar
+  else{saved=r;history.replaceState(null,'',r.A.priv||r.B.priv?location.pathname+location.search:'#route='+[r.A.needHere?'here':tok(r.A,true),tok(r.B,true),r.w,r.v].join('~'))}} // rewritten at once, so an old exact position never stays in the address bar
  else saved=loadSaved();
  if(!saved)return; // no automatic location request: "Use my location" is only used when tapped
  resetPlanner();choose('to',saved.B,true);$('rtWidth').value=saved.w;$('rtVia').value=isCity(saved.v)?saved.v:'';
@@ -333,6 +396,8 @@ function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('
   const next=()=>{pendingGo=null;if(!ends[w]){const r=pickTyped(w);if(r==='choose')return;if(r==='wait'){waitFor(next);return}}if(w==='from')$('rtToQ').focus();else plan()};
   inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();next()}else if(ev.key==='Escape'){sugs[w]=[];showSugs(w)}}}
  $('rtHere').onclick=()=>useHere(false);
+ // Try again (#50): only the boxes whose search failed are looked up again, then Plan carries on as usual
+ $('rtRetry').onclick=()=>{for(const w of ['from','to'])if(!ends[w]&&srch[w]&&srch[w].state==='failed'){qGen[w]++;srch[w]=null}linkMsg('');plan()};
  addEventListener('lw-online-change',()=>{scopeNote();for(const w of ['from','to'])if(!ends[w]&&sugs[w].length)showSugs(w)});
  addEventListener('hashchange',()=>{if(/^#route=/.test(location.hash)&&!$('route').hidden)window.openRoute()}); // a pasted trip link opens even if the planner is already showing
  $('rtShare').onchange=()=>{if(!trip||!trip.A)return;if(trip.A.here){trip.A.share=$('rtShare').checked;linkHash();return}
