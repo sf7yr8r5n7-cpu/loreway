@@ -2015,7 +2015,7 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     if (!clean(r.bUntick)) bad.push(`(b) after forcing the share box off: link "${r.bUntick.hash}", saved ${!!r.bUntick.saved}`);
     if (!(r.c.hash === '#route=here~den~50~' && /"a":"here"/.test(r.c.saved || '') && /^The shared starting point was removed from this link/.test(r.c.msg))) bad.push(`(c) ordinary removal: link "${r.c.hash}", saved ${r.c.saved}, "${r.c.msg.slice(0, 60)}"`);
     if (writers !== 1 || replaces !== 2) bad.push(`route.js has ${writers} '#route=' writers and ${replaces} replaceState calls (expected 1 and 2: setRouteHash and clearRouteHash only)`);
-    if (!/Start navigation shows exactly what will be sent before Apple Maps or Google Maps opens/.test(r.note || '') || /stays on this screen only/.test(r.note || '')) bad.push(`privacy note: "${r.note}"`);
+    if (!/Start navigation shows exactly what will be sent before a maps app opens/.test(r.note || '') || /stays on this screen only/.test(r.note || '')) bad.push(`privacy note: "${r.note}"`);
     return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || `(a) old shared-start → address link: planned, no link, nothing saved, no share box, forcing it off changes nothing; (b) a shared-start trip edited to an address: same; (c) an ordinary shared start is still removed as "#route=here~den~50~"; one guarded #route= writer; the note says Maps links send the chosen endpoints` + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
   });
 
@@ -2261,6 +2261,33 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     const a = await pick(page, 'apple', null), d = await pick(page, null, 'drive'); if (!(a.go && qp(a.go.href) === AP({ saddr: 'Los Angeles, CA', daddr: 'New York, NY' }) && d.go && qp(d.go.href) === AP({ daddr: 'New York, NY' }))) bad.push('switching app or way on the same trip broke');
     await ctx.close();
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'failed plans leave nothing armed; same-trip switching works' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  // ---- Waze hand-off (after #52): destination only, per Waze's documented deep links ----
+  await test('Waze · destination only: Preview is unavailable and explained; Drive opens waze.com/ul with the full address as text, a city by name or a pin as its map point, plus navigate=yes and nothing else; the sent list names Waze, the start and any through city are listed as not sent; the device location is never sent', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 320, height: 700, geo: { latitude: 39.7392, longitude: -104.9903 } }); await addrSearch(ctx, civic); const bad = [], r = {};
+    const W = o => want('https://waze.com/ul', { ...o, navigate: 'yes' });
+    const chk = (n, x, href, dest) => { if (!(x.go && x.go.text === 'Open Waze' && qp(x.go.href) === href && x.go.rel === 'noopener noreferrer' && x.go.target === '_blank' && x.list[0] === 'Start: not sent. Waze uses its own current location.' && x.list.at(-1) === 'Destination: ' + dest && /sent to Waze \(waze\.com\)/.test(x.head) && /does not pass your phone’s live GPS location/.test(x.fine) && /Waze handles its own location permissions, connection data, privacy and history\./.test(x.fine)))
+      bad.push(`${n}: ${x.go && qp(x.go.href)} ${JSON.stringify(x.list)} "${x.fine}"`); };
+    await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', '1 Centre St, New York, NY 10007'); await page.waitForTimeout(900);
+    // from an armed Apple preview: choosing Waze must not carry the preview (which includes the start) over
+    r.ap = await pick(page, 'apple', 'preview'); r.w0 = await pick(page, 'waze', null);
+    if (!(r.ap.go && !r.w0.go && !r.w0.send && r.w0.prevOff && /links take only a destination/.test(r.w0.prevSub) && JSON.stringify(r.w0.pressed) === '["waze"]')) bad.push(`Apple preview → Waze: Open ${!!r.w0.go}, Preview off ${r.w0.prevOff}, pressed ${r.w0.pressed}`);
+    r.forced = await pick(page, null, 'preview'); if (r.forced.go) bad.push('Waze Preview can be chosen');
+    r.addr = await pick(page, null, 'drive'); chk('address', r.addr, W({ q: NYM }), NYM); if (!/searches for the destination text/.test(r.addr.fine)) bad.push('address: no advice to check what Waze found');
+    if (r.addr.go && decodeURIComponent(r.addr.go.href).includes('Spring')) bad.push('the start went to Waze'); if (r.addr.hash || r.addr.saved) bad.push('address trip linked or saved');
+    r.back = await pick(page, 'google', null); if (!(r.back.go && qp(r.back.go.href) === G({ destination: NYM, dir_action: 'navigate' }) && !r.back.prevOff)) bad.push('Waze → Google on the same trip');
+    r.over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (r.over > 1) bad.push(`overflow ${r.over}px at 320`);
+    await page.selectOption('#rtVia', 'den'); await page.click('#rtPlan'); await page.waitForTimeout(500); r.reset = await navState(page); if (r.reset.go || r.reset.pressed.length) bad.push('a new trip kept the Waze choice');
+    await page.evaluate(() => window.routePlan('lax', 'nyc', 50, 'den')); await page.waitForTimeout(300); r.via = await pick(page, 'waze', 'drive'); chk('through city', r.via, W({ q: 'New York, NY' }), 'New York, NY');
+    if (r.via.list[1] !== 'Through: not sent. Waze links take no stops, so Waze goes straight to your destination, not through Denver, CO.') bad.push(`through: ${r.via.list[1]}`);
+    await page.evaluate(() => window.routePlan('lax', { name: 'Pinned spot', lat: 37.3639, lon: -118.3951 }, 50, '')); await page.waitForTimeout(300); r.pin = await pick(page, 'waze', 'drive'); chk('pin', r.pin, W({ ll: '37.36390,-118.39510' }), 'Pinned spot (map point 37.36390,-118.39510)');
+    await page.evaluate(() => window.routePlan({ name: 'My location', lat: 39.7392, lon: -104.9903, here: true }, 'nyc', 50, '')); await page.waitForTimeout(300); r.here = await pick(page, 'waze', 'drive'); chk('My location', r.here, W({ q: 'New York, NY' }), 'New York, NY');
+    if (/39\.7|104\.9/.test(JSON.stringify(r.here))) bad.push('the device location is in the Waze hand-off');
+    await ctx.close();
+    { const o = await open(APP + '#route=lax~' + LTOK('40.7130', '-74.0035', OLD_B) + '~50~', { width: 375, height: 812 }); await o.page.waitForTimeout(900); r.old = await pick(o.page, 'waze', 'drive'); errors.push(...o.errors); await o.ctx.close();
+      chk('older-link address', r.old, W({ q: OLD_B }), OLD_B + ' (from an older Loreway link, sent as written)'); if (!/without a new lookup/.test(r.old.fine)) bad.push('older-link address: no note'); }
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'address and city as text, pin as its point, nothing but the destination; Preview unavailable; stops and start listed as not sent' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
   // ---- Responsive overflow at PLAN.md widths ----

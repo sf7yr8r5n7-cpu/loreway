@@ -229,3 +229,12 @@ Edward asked for exact addresses and a clean hand-off to a maps app before any o
 - **Tests:** three "#52 ·" tests, all failing on `7326bee`, and three "#52 review ·" tests, failing on `005dc59`. Two updated tests:
   - "#50" test 1 checks the endpoints through `window.routeEnds()` and the address text in the maps link.
   - "#51 review 2" checks the new private-note wording.
+
+## Waze in Start navigation (separate PR, after #52)
+
+- **Drive only.** Waze's documented links (developers.google.com/waze/deeplinks) take a destination; no start or stops are documented. So Preview is greyed out with a reason when Waze is chosen, and a Preview chosen for another app is dropped, never carried over.
+- **What is sent:** `https://waze.com/ul` with the destination and `navigate=yes`. An address or city goes as its text (`q`), any other place as its map point (`ll`). No start, no device location, no tracking tag (`utm_source`).
+- **Through city:** listed as "not sent"; Waze goes straight to the destination.
+- **Same rules as #52:** the "what will be sent" box, per-trip choices, the web-version notice, nothing opens without the Open tap, no address in Loreway links or saves.
+- **Needs an iPhone check (Not tested):** Waze's page doesn't say what a text destination (`q`) does with `navigate=yes` and no map point. The panel says Waze may show results first and to check the place. See `docs/NAV-HANDOFF-TEST.md` B.
+- **Offline pack:** `loreway-pack-45`. **Test:** one "Waze ·" test in `tests/smoke.js`.

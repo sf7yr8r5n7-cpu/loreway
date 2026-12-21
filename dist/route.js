@@ -153,11 +153,14 @@ function mapsLinks(){if(!trip||trip.follow)return;const md=trip.custom?trip.cust
  // Planner trips use the Start navigation panel instead of the two plain buttons (navShow below).
  const v=isCity(trip.via)?trip.via:'',A=trip.A,B=trip.B,o=navEnd(A),d=navEnd(B);document.querySelector('#rtResult .rtMapsBtns').hidden=true;$('rtAppleNote').hidden=true;
  if(!d){$('rtNav').hidden=true;return}$('rtNav').hidden=false;
- if(nav.mode==='preview'&&!o)nav.mode=null; // nothing to preview from: the start is the device's own location, which is never sent
+ if(nav.mode==='preview'&&(!o||nav.app==='waze'))nav.mode=null; // nothing to preview from (the start is the device's own location, which is never sent), or Waze, whose links take no start
  const mode=nav.mode||(o?'preview':'drive'),pre=mode==='preview';
  $('rtGoogle').href='https://www.google.com/maps/dir/?api=1&travelmode=driving'+(pre?'&origin='+o.q:'')+'&destination='+d.q+(v?'&waypoints='+encodeURIComponent(C[v][0]):'')+(pre?'':'&dir_action=navigate');
  $('rtApple').href='https://maps.apple.com/?dirflg=d'+(pre?'&saddr='+o.q:'')+'&daddr='+(v?encodeURIComponent(C[v][0]):d.q);
  navShow(o,d,v,mode)}
+// Waze (documented deep links, developers.google.com/waze/deeplinks): a destination only, no start and no stops. An address or city goes
+// as text (q), anything else as its map point (ll). Loreway adds no tracking tag (utm_source).
+function wazeHref(d,point){return 'https://waze.com/ul?'+(point?'ll=':'q=')+d.q+'&navigate=yes'}
 // ---- Start navigation (#52): choose Apple Maps or Google Maps, then preview the route between the two places, or drive from
 // the maps app's own current location with spoken directions. Before anything opens, the panel lists exactly what will be
 // sent and to whom. Loreway never sends the device position. A street address goes as its full text, so the maps app shows
@@ -167,29 +170,29 @@ function navEnd(e){if(!e||e.here)return null;if(e.addr)return{q:encodeURICompone
  // An address from an older Loreway link goes as written: it wasn't looked up again, so it may lack a ZIP. Say so, and invent nothing.
  if(e.oldAddr)return{q:encodeURIComponent(e.name),show:e.name+' (from an older Loreway link, sent as written)',name:e.name,old:true};
  const q=mq(e);if(!q)return null;
- return{q,show:e.shared?'shared approximate start point, within about 1 km ('+q+')':isCity(e.key)?C[e.key][0]:e.name+' (map point '+q+')',name:isCity(e.key)?C[e.key][0]:e.name,shared:!!e.shared}}
+ return{q,show:e.shared?'shared approximate start point, within about 1 km ('+q+')':isCity(e.key)?C[e.key][0]:e.name+' (map point '+q+')',name:isCity(e.key)?C[e.key][0]:e.name,shared:!!e.shared,point:!isCity(e.key)}}
 // Per-trip consent (#52 review): nothing chosen, nothing armed and no old route left in the page, not even in hidden links.
 function navReset(){nav.app=null;nav.mode=null;const go=$('rtNavGo');if(!go)return;for(const id of ['rtNavGo','rtGoogle','rtApple'])$(id).removeAttribute('href');
  go.hidden=true;go.textContent='';$('rtNavSend').hidden=true;$('rtNavList').textContent='';$('rtNavSendH').textContent='';$('rtNavFine').textContent='';
  $('rtAppleNote').textContent='';$('rtAppleNote').hidden=true;document.querySelectorAll('#rtNav [aria-pressed]').forEach(b=>b.setAttribute('aria-pressed','false'))}
-function navShow(o,d,v,mode){const pb=document.querySelector('#rtNav [data-navmode=preview]');pb.disabled=!o;
- $('rtNavPrevSub').textContent=o?'See the whole route between your start and destination.':'Not available: your start is your current location, which Loreway never sends. Use Drive from current location.';
+function navShow(o,d,v,mode){const pb=document.querySelector('#rtNav [data-navmode=preview]');const waze=nav.app==='waze';pb.disabled=!o||waze;
+ $('rtNavPrevSub').textContent=waze?'Not available with Waze: its links take only a destination. Use Drive from current location, or choose another maps app.':o?'See the whole route between your start and destination.':'Not available: your start is your current location, which Loreway never sends. Use Drive from current location.';
  document.querySelectorAll('#rtNav [data-navapp]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.navapp===nav.app)));
  document.querySelectorAll('#rtNav [data-navmode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.navmode===nav.mode)));
  const ready=!!(nav.app&&nav.mode);$('rtNavSend').hidden=!ready;$('rtNavGo').hidden=!ready;if(!ready)return;
- const apple=nav.app==='apple',name=apple?'Apple Maps':'Google Maps',ul=$('rtNavList');
- $('rtNavSendH').textContent='Before it opens: this is what will be sent to '+name+' ('+(apple?'maps.apple.com':'google.com/maps')+').';
+ const apple=nav.app==='apple',name=waze?'Waze':apple?'Apple Maps':'Google Maps',ul=$('rtNavList');
+ $('rtNavSendH').textContent='Before it opens: this is what will be sent to '+name+' ('+(waze?'waze.com':apple?'maps.apple.com':'google.com/maps')+').';
  ul.textContent='';const add=(k,t)=>{const li=document.createElement('li'),b=document.createElement('strong');b.textContent=k+': ';li.append(b,t);ul.append(li)};
  add('Start',mode==='preview'?o.show:'not sent. '+name+' uses its own current location.');
  if(v&&apple)add('Destination',C[v][0]+'. This Apple Maps link opens the first leg only; your final destination ('+d.name+') isn’t sent.');
- else{if(v)add('Through',C[v][0]);add('Destination',d.show)}
+ else{if(v)add('Through',waze?'not sent. Waze links take no stops, so Waze goes straight to your destination, not through '+C[v][0]+'.':C[v][0]);add('Destination',d.show)}
  const fine=['Loreway puts only the route details listed above into the navigation link. It does not pass your phone’s live GPS location.'];
- if(mode==='drive')fine.push(apple?'Apple Maps finds your location itself; tap Go there to start guidance.':'Google Maps finds your location itself. It starts navigation when it can; otherwise it shows the route first.');
+ if(mode==='drive')fine.push(waze?'Waze finds your location itself. '+(d.point?'It starts guidance when it can; you may need to tap Go.':'It searches for the destination text and may show results first, so check that it found the right place before you go.')+' If Waze isn’t installed, its website opens instead.':apple?'Apple Maps finds your location itself; tap Go there to start guidance.':'Google Maps finds your location itself. It starts navigation when it can; otherwise it shows the route first.');
  if(mode==='preview'&&o.shared)fine.push('The start is the approximate point (about 1 km) from the Loreway link you received, not your own location.');
  if(mode==='preview'&&o.old||!(v&&apple)&&d.old)fine.push('An address from an older Loreway link is sent as written, without a new lookup. Check the house number and ZIP in the maps app.');
- fine.push(name+' handles its own location permissions, connection data, privacy and history'+(apple?'.':'; if you’re signed in, Google may keep this trip in your Maps history.'));
+ fine.push(name+' handles its own location permissions, connection data, privacy and history'+(apple||waze?'.':'; if you’re signed in, Google may keep this trip in your Maps history.'));
  $('rtNavFine').textContent=fine.join(' ');
- const go=$('rtNavGo');go.textContent='Open '+name;go.href=(apple?$('rtApple'):$('rtGoogle')).getAttribute('href')}
+ const go=$('rtNavGo');go.textContent='Open '+name;go.href=waze?wazeHref(d,d.point):(apple?$('rtApple'):$('rtGoogle')).getAttribute('href')}
 // GPS mode (#52 review): a web page can't reliably start stories by location while another app is in front.
 function runNote(){const n=$('rtRunNote');if(n)n.hidden=$('rtRun').value!=='gps'}
 // The full chosen address under each box: on a narrow screen the box cuts off the end, so the house number and ZIP stay visible here.
