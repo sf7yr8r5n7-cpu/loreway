@@ -110,8 +110,11 @@ function loadSaved(){let raw=null,o=null;try{raw=localStorage.getItem('lorewayRo
  const off=r.error||r.A.shared||r.B.shared||r.A.priv||r.B.priv; // a street address saved by an older version is removed too (#50)
  try{if(off)localStorage.removeItem('lorewayRoute');else localStorage.setItem('lorewayRoute',JSON.stringify({a:r.A.needHere?'here':tok(r.A,false),b:tok(r.B,false),w:r.w,v:r.v}))}catch{}
  return off?null:r}
-function linkHash(){if(!trip||trip.custom||!trip.A)return;if(trip.A.priv||trip.B.priv){if(/^#route=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);return} // street addresses: no link (#50)
- history.replaceState(null,'','#route='+[tok(trip.A,true),tok(trip.B,true),trip.width,trip.via||''].join('~'))}
+// Every trip link (#route=) is written by setRouteHash and nowhere else (#51 review). If either end is private (a street address),
+// no link is written and any #route= already in the address bar is removed. A device position is never written exactly (see tok()).
+function clearRouteHash(){if(/^#route=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search)}
+function setRouteHash(A,B,w,v){if(!A||!B||A.priv||B.priv){clearRouteHash();return}history.replaceState(null,'','#route='+[A.needHere?'here':tok(A,true),tok(B,true),w,v||''].join('~'))}
+function linkHash(){if(!trip||trip.custom||!trip.A)return;setRouteHash(trip.A,trip.B,trip.width,trip.via)}
 function clearResult(){stopAll();if(trip&&!trip.custom)trip=null;$('rtResult').hidden=true;privNote(false);$('rtPlayer').hidden=true;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
 // Puts the planner back to a clean state in one step: no player, no result, no tour header, nothing playing or watching GPS.
 function privNote(on){const el=$('rtPrivNote');if(el)el.hidden=!on}
@@ -124,7 +127,8 @@ function plan(){stopAll();uncustom();pendingGo=null;for(const w of ['from','to']
  if(B.here){ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();linkMsg('“My location” can only be the starting point. Type where you’re headed.');$('rtToQ').focus();return}
  if(mi(A.lat,A.lon,B.lat,B.lon)<5){toastR(A.priv||B.priv?'Your start and destination are less than 5 miles apart. Road trips need a longer drive.':'Your start and destination are the same place.');return}
  const r=stops(A,B,w,v);if(!r||r.far){toastR(r&&r.far?'Road trips cover the lower 48 states. Pick a start and destination there.':'No route found between those places.');return}trip=r;
- saveTrip(A,B,w,v);linkHash();linkMsg('');privNote(!!(A.priv||B.priv));const sh=$('rtShareWrap');if(sh){sh.hidden=!(A.here||A.shared);$('rtShare').checked=A.here?!!A.share:true;$('rtShareText').textContent=A.here?SHARE_OWN:SHARE_GOT}
+ saveTrip(A,B,w,v);linkHash();linkMsg('');privNote(!!(A.priv||B.priv));const sh=$('rtShareWrap');if(sh){sh.hidden=!(A.here||A.shared)||!!(A.priv||B.priv); // a private trip has no link, so nothing to add to or remove from it
+ $('rtShare').checked=A.here?!!A.share:true;$('rtShareText').textContent=A.here?SHARE_OWN:SHARE_GOT}
  $('rtResult').hidden=false;$('rtResultWrap').hidden=false;$('rtPlayer').hidden=true;
  $('rtSummary').textContent=A.name+' to '+B.name+(v&&C[v]?' through '+C[v][0]:'')+' · about '+Math.round(trip.miles/10)*10+' miles · '+trip.list.length+(trip.list.length===1?' story':' stories')+' along the way'+(trip.list.length?'':'. Try a wider detour.');
  const ol=$('rtList');ol.replaceChildren();trip.list.forEach((s,i)=>{const li=document.createElement('li');const b=document.createElement('button');b.innerHTML='<b>'+(i+1)+'</b><span><strong></strong><small></small></span>';b.querySelector('strong').textContent=s.row[1];b.querySelector('small').textContent=s.row[2]+' · place #'+s.row[8]+' · '+(s.d<3?'on the route':Math.round(s.d)+' mi off the route');b.onclick=()=>{if(!role){chooseRole('Passenger')}begin(i,false)};li.append(b);ol.append(li)});
@@ -170,7 +174,7 @@ function choose(w,e,quiet){if(w==='from')cancelHere();if(ASKING.test(($('rtLinkM
 // trip stays as it was, for Resume). Every edit starts a new query generation for that box.
 function onType(w){if(w==='from')cancelHere();const q=$(w==='from'?'rtFromQ':'rtToQ').value;ends[w]=null;$(w==='from'?'rtFromQ':'rtToQ').classList.remove('chosen');
  const g=++qGen[w];srch[w]=null;pendingGo=null;if(ASKING.test(($('rtLinkMsg')||{}).textContent||''))linkMsg('');
- if(!$('rtResult').hidden||(trip&&!trip.custom)){clearResult();$('rtSummary').textContent='';if(/^#route=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search)}
+ if(!$('rtResult').hidden||(trip&&!trip.custom)){clearResult();$('rtSummary').textContent='';clearRouteHash()}
  sugs[w]=localMatches(q);showSugs(w);clearTimeout(geoT[w]);
  if(q.trim().length>=3&&navigator.onLine!==false)geoT[w]=setTimeout(()=>online(w,q,g),550)}
 // ---- Name resolution (1A review, round 2) ----
@@ -363,8 +367,8 @@ if(window.lwStops)lwStops.route=()=>{if(playingNow)stopVoice()};
 window.stopRoute=()=>{cancelHere();stopAll()}; // leaving the planner
 window.stopRouteVoice=()=>stopVoice(); // used when Online mode switches off during narration that needs the internet
 window.openRoute=()=>{scopeNote();if(window.__rtSkipOpen){window.__rtSkipOpen=false;return}resetView();uncustom();cityOptions();linkMsg('');let saved=null;
- if(/^#route=/.test(location.hash)){const r=parseRoute(location.hash.slice(7));if(r.error){resetPlanner();linkMsg('This trip link isn’t valid, so it wasn’t opened. Choose a start and destination below.');history.replaceState(null,'',location.pathname+location.search)}
-  else{saved=r;history.replaceState(null,'',r.A.priv||r.B.priv?location.pathname+location.search:'#route='+[r.A.needHere?'here':tok(r.A,true),tok(r.B,true),r.w,r.v].join('~'))}} // rewritten at once, so an old exact position never stays in the address bar
+ if(/^#route=/.test(location.hash)){const r=parseRoute(location.hash.slice(7));if(r.error){resetPlanner();linkMsg('This trip link isn’t valid, so it wasn’t opened. Choose a start and destination below.');clearRouteHash()}
+  else{saved=r;setRouteHash(r.A,r.B,r.w,r.v)}} // rewritten at once, so an old exact position never stays in the address bar
  else saved=loadSaved();
  if(!saved)return; // no automatic location request: "Use my location" is only used when tapped
  resetPlanner();choose('to',saved.B,true);$('rtWidth').value=saved.w;$('rtVia').value=isCity(saved.v)?saved.v:'';
@@ -381,7 +385,7 @@ window.routeSearch=q=>localMatches(q);
 // A typed place is chosen only when its name is exact and unique; otherwise the planner shows the choices.
 window.routeFromHome=(f,t,here)=>{stopAll();cancelHere();for(const w of ['from','to'])clearTimeout(geoT[w]);resetView();uncustom();resetPlanner();clearResult();linkMsg('');$('rtSummary').textContent='';
  $('rtVia').value='';$('rtWidth').value='50';
- if(/^#route=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
+ clearRouteHash();
  // The typed names go through the same resolution as Plan and Enter: exact and unique only, and in Online mode only after
  // the map search for exactly these entries has answered (a unique state-qualified built-in name needs no search).
  const put=(w,q)=>{$(w==='from'?'rtFromQ':'rtToQ').value=q;if(q.trim()){onType(w);sugs[w]=[];showSugs(w)}}; // lists open only if the person has to choose
@@ -394,10 +398,10 @@ window.routeFromHome=(f,t,here)=>{stopAll();cancelHere();for(const w of ['from',
  if(typed){startSearch(typed);one()}else setTimeout(then,0);
  return 'choose'};
 // Resume (1A): opens exactly the saved trip its label names, not whatever link is in the address bar.
-window.routeResume=()=>{if(/^#route=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);go('route')};
+window.routeResume=()=>{clearRouteHash();go('route')};
 window.routeSavedLabel=()=>{const s=loadSaved();return s&&s.A&&s.B&&!s.A.needHere?s.A.name+' → '+s.B.name:null};
 function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{cancelHere();pendingGo=null;for(const w of ['from','to']){qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);sugs[w]=[];showSugs(w)}const a=ends.from,b=ends.to,qa=$('rtFromQ').value,qb=$('rtToQ').value;
-  if(a&&a.here){ends.from=b;$('rtFromQ').value=qb;$('rtFromQ').classList.toggle('chosen',!!b);ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();history.replaceState(null,'',location.pathname+location.search);linkMsg('“My location” can only be the starting point, so the destination was cleared. Type where you’re headed.');$('rtToQ').focus();return}
+  if(a&&a.here){ends.from=b;$('rtFromQ').value=qb;$('rtFromQ').classList.toggle('chosen',!!b);ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();clearRouteHash();linkMsg('“My location” can only be the starting point, so the destination was cleared. Type where you’re headed.');$('rtToQ').focus();return}
   ends.from=b;ends.to=a;$('rtFromQ').value=qb;$('rtToQ').value=qa;if(a&&b)plan()};
  for(const w of ['from','to']){const inp=$(w==='from'?'rtFromQ':'rtToQ');inp.oninput=()=>onType(w);inp.onfocus=()=>{clearTimeout(blurT[w]);if(!ends[w]&&inp.value.trim()&&!sugs[w].length)refill(w)};inp.onblur=()=>{blurT[w]=setTimeout(()=>{sugs[w]=[];showSugs(w)},150)}; // focus coming back ("choose which…") keeps the choices open
   const next=()=>{pendingGo=null;if(!ends[w]){const r=pickTyped(w);if(r==='choose')return;if(r==='wait'){waitFor(next);return}}if(w==='from')$('rtToQ').focus();else plan()};
@@ -409,8 +413,8 @@ function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('
  addEventListener('hashchange',()=>{if(/^#route=/.test(location.hash)&&!$('route').hidden)window.openRoute()}); // a pasted trip link opens even if the planner is already showing
  $('rtShare').onchange=()=>{if(!trip||!trip.A)return;if(trip.A.here){trip.A.share=$('rtShare').checked;linkHash();return}
   if(trip.A.shared&&!$('rtShare').checked){const B=trip.B,w=trip.width,v=trip.via||'';resetView();ends.from=null;$('rtFromQ').value='';$('rtFromQ').classList.remove('chosen');
-   history.replaceState(null,'','#route='+['here',tok(B,true),w,v].join('~'));saveTrip({here:true},B,w,v);
-   linkMsg('The shared starting point was removed from this link. Tap “Use my location” or type a starting point.')}};
+   setRouteHash({needHere:true},B,w,v);saveTrip({here:true},B,w,v); // through the one guard: a private destination keeps the address bar clear
+   linkMsg(B.priv?'The shared starting point was removed. This trip has a street address, so it has no link. Tap “Use my location” or type a starting point.':'The shared starting point was removed from this link. Tap “Use my location” or type a starting point.')}};
  document.querySelectorAll('[data-rtrole]').forEach(b=>b.onclick=()=>chooseRole(b.dataset.rtrole));
  $('rtFollow').onclick=startFollow;$('rtStart').onclick=()=>{if(!role||!trip)return;heard.clear();begin(0,true)};
  $('rtPlay').onclick=()=>{if(!trip||!trip.list.length){toastR('No story yet. Keep driving!');return}if(playingNow){resumeAt={cur,at:ctl&&ctl.at?ctl.at():0};stopVoice();held=true;$('rtStatus').textContent='Paused · tap ▶ to continue'}else play(run==='sim'||run==='off')};

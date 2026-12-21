@@ -50,3 +50,7 @@ Newest first. Format: **date — decision** (decided by) — reason / link.
 
   (Steve, for Mike's review)
 - **2026-12-20 — Private by default approved (Mike, #51 review); no saving or sharing of addresses without Edward's explicit approval.** Fixes from the review: legacy names without a street word are private; numbered streets match; a stray number is never dropped. No pre-merge iPhone test; the live provider is rechecked after deployment. (Owner)
+- **2026-12-20 — #51 review 2 (Mike at e9fab07), fixed:**
+  - All `#route=` writes go through one private-endpoint-aware helper. The share box isn't offered on a street-address trip, and removing a received shared start never writes a link for a private trip.
+  - The private note now says that opening Google Maps or Apple Maps sends the chosen endpoints to that service.
+  - Still: no address saving or sharing, no new providers, and the post-deploy provider check stands. (Steve)

@@ -183,6 +183,11 @@ Two single edits are blocked by a second safeguard, so the tests can't see them 
     - Any other number is kept, so it has to match. A stray number means the planner asks, never silently drops it.
   - **A town named like a state** ("…, New York", "…, Washington"): read both as the state and as the town, and accepted only if every word is accounted for.
   - **A trailing "USA"** is ignored.
+- **Review round 2 (Mike at `e9fab07`), fixed:**
+  - **One guarded writer:** every trip link is written by one function, `setRouteHash()`, and cleared by `clearRouteHash()`. That covers planning, opening or normalizing a link, Resume, editing, and removing a received shared start. If either end is private, no link is written and any `#route=` is removed.
+  - **The leak this closes:** before, unticking the received-shared-start box wrote `#route=here~<address>` directly, both for an old shared-start→address link and for a shared-start trip edited to an address.
+  - **The share box:** it isn't offered at all on a street-address trip, so there's no link to add to or remove from. Removing a received approximate start from an ordinary trip still rewrites its link as before.
+  - **Maps links:** the private note now says what it covers. Loreway doesn't save the trip or put it in the page's link, but opening Google Maps or Apple Maps sends the chosen start and destination to that maps service. That is an explicit tap, and the only sending besides the disclosed Photon search; device-GPS rules are unchanged.
 - **Not in this change:** a new geocoder, a provider or key, Alaska, Hawaii or territory address coverage (the existing lower-48 bounding box stays), unit-level precision, and street-level routing.
 - **Files:** `dist/route.js`, `dist/index.html` (notes, Try again, placeholders), `dist/style.css`. Offline pack cache `loreway-pack-43`.
-- **Tests:** four "#50 ·" tests and two "#51 review ·" tests in `tests/smoke.js`, using public addresses and synthetic ZIP variants. The four fail on `1f6a69a`; the two review tests fail on `9d7e678`.
+- **Tests:** four "#50 ·" tests, two "#51 review ·" tests and one "#51 review 2" test in `tests/smoke.js`, using public addresses and synthetic ZIP variants. The four fail on `1f6a69a`; the two review tests fail on `9d7e678`; the "#51 review 2" test fails on `e9fab07`.

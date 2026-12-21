@@ -1987,6 +1987,35 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `1 Broadway → 100 The Embarcadero planned (private); "200 7 Avenue", "Seventh Ave … 10011" and "7th Avenue, New York" → ${SEV}; "… 99, …" asks (twice); "Ste 100" and "# 4" resolve; "…, Washington" → the White House address` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
+  await test('#51 review 2 · a received shared start can never put a typed address into the link: one guarded writer for every #route= link; the share box isn\'t offered on a street-address trip, and forcing it changes nothing; ordinary shared-start removal still works; the note says Maps links send the chosen endpoints', async () => {
+    const r = {}, errs = [], SH = '@34.05,-118.24,Shared%20start%20point';
+    const SFTOK = '@37.7793,-122.4193,' + encodeURIComponent('1 Dr. Carlton B. Goodlett Place, San Francisco, California');
+    const forceUntick = page => page.evaluate(() => { const c = document.getElementById('rtShare'); c.checked = false; c.dispatchEvent(new Event('change')); });
+    const shareShown = page => page.evaluate(() => !document.getElementById('rtShareWrap').hidden);
+    // (a) an old link: shared approximate start → a typed street address
+    { const { ctx, page, errors } = await open(APP + '#route=' + SH + '~' + SFTOK + '~50~', { width: 390, height: 844 }); await addrSearch(ctx, civic);
+      r.aOpen = await st50(page); r.aShare = await shareShown(page); await forceUntick(page); await page.waitForTimeout(300); r.aUntick = await st50(page); errs.push(...errors); await ctx.close(); }
+    // (b) an ordinary received shared-start link, destination then edited to a street address and planned
+    { const { ctx, page, errors } = await open(APP + '#route=' + SH + '~den~50~', { width: 390, height: 844 }); await addrSearch(ctx, civic);
+      r.bOpenShare = await shareShown(page);
+      await page.fill('#rtToQ', '1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102'); await page.click('#rtPlan'); await page.waitForTimeout(1200);
+      r.bPlan = await st50(page); r.bShare = await shareShown(page); await forceUntick(page); await page.waitForTimeout(300); r.bUntick = await st50(page);
+      r.note = await page.evaluate(() => document.getElementById('rtPrivNote').textContent); errs.push(...errors); await ctx.close(); }
+    // (c) unchanged: removing a received shared start from an ordinary trip still rewrites its link without the start
+    { const { ctx, page, errors } = await open(APP + '#route=' + SH + '~den~50~', { width: 390, height: 844 });
+      await page.click('#rtShare'); await page.waitForTimeout(300); r.c = await st50(page); errs.push(...errors); await ctx.close(); }
+    const src = fs.readFileSync(path.join(ROOT, 'dist/route.js'), 'utf8'), writers = (src.match(/'#route='\s*\+/g) || []).length, replaces = (src.match(/history\.replaceState/g) || []).length;
+    const clean = x => !x.hash && !x.saved, bad = [];
+    if (!(r.aOpen.result && /^Shared start point to 1 Dr\. Carlton B\. Goodlett Place/.test(r.aOpen.sum) && clean(r.aOpen) && !r.aShare)) bad.push(`(a) opened: planned ${r.aOpen.result}, link "${r.aOpen.hash}", saved ${!!r.aOpen.saved}, share box offered ${r.aShare}`);
+    if (!clean(r.aUntick)) bad.push(`(a) after forcing the share box off: link "${r.aUntick.hash}", saved ${!!r.aUntick.saved}`);
+    if (!(r.bOpenShare && r.bPlan.result && r.bPlan.to === SF && clean(r.bPlan) && !r.bShare)) bad.push(`(b) edited to an address: offered first ${r.bOpenShare}, planned ${r.bPlan.result} "${r.bPlan.to}", link "${r.bPlan.hash}", saved ${!!r.bPlan.saved}, share box still offered ${r.bShare}`);
+    if (!clean(r.bUntick)) bad.push(`(b) after forcing the share box off: link "${r.bUntick.hash}", saved ${!!r.bUntick.saved}`);
+    if (!(r.c.hash === '#route=here~den~50~' && /"a":"here"/.test(r.c.saved || '') && /^The shared starting point was removed from this link/.test(r.c.msg))) bad.push(`(c) ordinary removal: link "${r.c.hash}", saved ${r.c.saved}, "${r.c.msg.slice(0, 60)}"`);
+    if (writers !== 1 || replaces !== 2) bad.push(`route.js has ${writers} '#route=' writers and ${replaces} replaceState calls (expected 1 and 2: setRouteHash and clearRouteHash only)`);
+    if (!/sent to that maps service/.test(r.note || '') || /stays on this screen only/.test(r.note || '')) bad.push(`privacy note: "${r.note}"`);
+    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || `(a) old shared-start → address link: planned, no link, nothing saved, no share box, forcing it off changes nothing; (b) a shared-start trip edited to an address: same; (c) an ordinary shared start is still removed as "#route=here~den~50~"; one guarded #route= writer; the note says Maps links send the chosen endpoints` + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;
