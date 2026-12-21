@@ -119,18 +119,18 @@ function clearResult(){stopAll();if(trip&&!trip.custom)trip=null;navReset();$('r
 // The route the person asked for is changing (#52 follow-up): a box is edited, the through city changes or Use my location is tapped.
 // The planned trip, its armed Open link and its trip link go at once, and nothing can be armed again until a new trip is planned
 // (with no trip, mapsLinks() does nothing). The saved trip stays as it was, for Resume.
-function withdrawTrip(){if(!$('rtResult').hidden||(trip&&!trip.custom)){clearResult();$('rtSummary').textContent='';clearRouteHash()}}
+function withdrawTrip(){handReset();if(!$('rtResult').hidden||(trip&&!trip.custom)){clearResult();$('rtSummary').textContent='';clearRouteHash()}}
 // Puts the planner back to a clean state in one step: no player, no result, no tour header, nothing playing or watching GPS.
 function privNote(on){const el=$('rtPrivNote');if(el)el.hidden=!on}
 function resetView(){cancelHere();stopAll();trip=null;navReset();cur=0;heard.clear();privNote(false);$('rtPlayer').hidden=true;$('rtResult').hidden=true;$('rtCustomHead').hidden=true;$('rtResultWrap').hidden=false;const sh=$('rtShareWrap');if(sh){sh.hidden=true;$('rtShare').checked=false}}
 function resetPlanner(){resetView();pendingGo=null;for(const w of ['from','to']){ends[w]=null;sugs[w]=[];qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);const el=$(w==='from'?'rtFromQ':'rtToQ');el.value='';el.classList.remove('chosen')}fullLine()}
 function linkMsg(t,retry){const el=$('rtLinkMsg');if(!el)return;el.textContent=t||'';el.hidden=!t;const b=$('rtRetry');if(b)b.hidden=!(t&&retry)}
-function plan(){stopAll();uncustom();pendingGo=null;if(trip)clearResult(); // a plan that stops below (too close, no route…) never leaves the last trip armed
+function plan(){stopAll();uncustom();pendingGo=null;handReset();if(trip)clearResult(); // a plan that stops below (too close, no route…) never leaves the last trip armed
  for(const w of ['from','to'])if(!ends[w])startSearch(w); // both boxes search at once
  for(const w of ['from','to'])if(!ends[w]){const r=pickTyped(w);if(r==='choose')return;if(r==='wait'){waitFor(plan);return}}const A=ends.from,B=ends.to,w=+$('rtWidth').value,v=$('rtVia').value;
  if(!A){toastR('Type a starting point, or tap Use my location.');$('rtFromQ').focus();return}if(!B){toastR('Type where you\'re headed.');$('rtToQ').focus();return}
  if(B.here){ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();linkMsg('“My location” can only be the starting point. Type where you’re headed.');$('rtToQ').focus();return}
- if(mi(A.lat,A.lon,B.lat,B.lon)<5){toastR(A.priv||B.priv?'Your start and destination are less than 5 miles apart. Road trips need a longer drive.':'Your start and destination are the same place.');return}
+ const apart=mi(A.lat,A.lon,B.lat,B.lon);if(apart<5){const two=A.priv||B.priv||apart>=.1;if(two)handOffer('near');toastR(two?'Your start and destination are less than 5 miles apart. Road trips need a longer drive.':'Your start and destination are the same place.');return}
  const r=stops(A,B,w,v);if(!r||r.far){toastR(r&&r.far?'Road trips cover the lower 48 states. Pick a start and destination there.':'No route found between those places.');return}trip=r;navReset();
  saveTrip(A,B,w,v);linkHash();linkMsg('');privNote(!!(A.priv||B.priv));const sh=$('rtShareWrap');if(sh){sh.hidden=!(A.here||A.shared)||!!(A.priv||B.priv); // a private trip has no link, so nothing to add to or remove from it
  $('rtShare').checked=A.here?!!A.share:true;$('rtShareText').textContent=A.here?SHARE_OWN:SHARE_GOT}
@@ -172,7 +172,7 @@ function navEnd(e){if(!e||e.here)return null;if(e.addr)return{q:encodeURICompone
  const q=mq(e);if(!q)return null;
  return{q,show:e.shared?'shared approximate start point, within about 1 km ('+q+')':isCity(e.key)?C[e.key][0]:e.name+' (map point '+q+')',name:isCity(e.key)?C[e.key][0]:e.name,shared:!!e.shared,point:!isCity(e.key)}}
 // Per-trip consent (#52 review): nothing chosen, nothing armed and no old route left in the page, not even in hidden links.
-function navReset(){nav.app=null;nav.mode=null;const go=$('rtNavGo');if(!go)return;for(const id of ['rtNavGo','rtGoogle','rtApple'])$(id).removeAttribute('href');
+function navReset(){handReset();nav.app=null;nav.mode=null;const go=$('rtNavGo');if(!go)return;for(const id of ['rtNavGo','rtGoogle','rtApple'])$(id).removeAttribute('href');
  go.hidden=true;go.textContent='';$('rtNavSend').hidden=true;$('rtNavList').textContent='';$('rtNavSendH').textContent='';$('rtNavFine').textContent='';
  $('rtAppleNote').textContent='';$('rtAppleNote').hidden=true;document.querySelectorAll('#rtNav [aria-pressed]').forEach(b=>b.setAttribute('aria-pressed','false'))}
 function navShow(o,d,v,mode){const pb=document.querySelector('#rtNav [data-navmode=preview]');const waze=nav.app==='waze';pb.disabled=!o||waze;
@@ -193,6 +193,28 @@ function navShow(o,d,v,mode){const pb=document.querySelector('#rtNav [data-navmo
  fine.push(name+' handles its own location permissions, connection data, privacy and history'+(apple||waze?'.':'; if you’re signed in, Google may keep this trip in your Maps history.'));
  $('rtNavFine').textContent=fine.join(' ');
  const go=$('rtNavGo');go.textContent='Open '+name;go.href=waze?wazeHref(d,d.point):(apple?$('rtApple'):$('rtGoogle')).getAttribute('href')}
+// ---- Direct address hand-off: when Loreway can't look an address up (no match, no answer, Online mode off) or the trip is under
+// 5 miles, the person can still open the destination in a maps app. Only the destination goes, and only after they choose an app, see
+// the exact text and tap Open. Text Loreway hasn't checked says so. Guidance is never asked to start by itself, so the person can check
+// the place first. No trip is planned, saved or linked. Any change to the boxes or the trip clears it (handReset).
+const hand={app:null,d:null};
+function handReset(){hand.app=null;hand.d=null;const go=$('rtRawGo');if(!go)return;$('rtRaw').hidden=true;$('rtRawSend').hidden=true;go.hidden=true;go.removeAttribute('href');go.textContent='';
+ for(const id of ['rtRawWhy','rtRawH2','rtRawDest','rtRawFine'])$(id).textContent='';document.querySelectorAll('#rtRaw [aria-pressed]').forEach(b=>b.setAttribute('aria-pressed','false'))}
+function typedText(x){return Array.from(String(x).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim())}
+function handOffer(why){handReset();const e=ends.to,t=typedText($('rtToQ').value);let d=null;
+ if(e)d=navEnd(e);else if(addrLike(t.join(''))&&t.length<=200)d={q:encodeURIComponent(t.join('')),show:t.join(''),typed:true}; // a place name that isn't an address is chosen from the list instead
+ if(!d||!$('rtRaw'))return;hand.d=d;$('rtRaw').hidden=false;
+ $('rtRawWhy').textContent=(why==='near'?'This trip is under 5 miles, too short for Loreway to line up stories.':why==='offline'?'Online mode is off, so Loreway can’t look up street addresses.':why==='failed'?'The online map search didn’t answer, so Loreway couldn’t look up the address.':'Loreway couldn’t find an exact match for the address.')
+  +' You can still open your destination in a maps app. Loreway won’t plan stories for it.'}
+function handShow(){const d=hand.d,a=hand.app;if(!d||!a)return;const name=a==='waze'?'Waze':a==='apple'?'Apple Maps':'Google Maps';
+ document.querySelectorAll('#rtRaw [data-rawapp]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.rawapp===a)));
+ $('rtRawH2').textContent='Before it opens: this is what will be sent to '+name+' ('+(a==='waze'?'waze.com':a==='apple'?'maps.apple.com':'google.com/maps')+').';
+ $('rtRawDest').textContent=d.show;
+ $('rtRawFine').textContent=(d.typed?'This is your text as typed. Loreway has not checked it, so make sure '+name+' shows the right house number, city and ZIP before you go. ':'Make sure '+name+' shows the right place before you go. ')
+  +'Your starting point is not sent; '+name+' uses its own current location. Loreway puts only this destination into the link and does not pass your phone’s live GPS location. Nothing is saved in Loreway. '
+  +name+' handles its own location permissions, connection data, privacy and history.';
+ const go=$('rtRawGo');go.href=a==='waze'?'https://waze.com/ul?'+(d.point?'ll=':'q=')+d.q:a==='apple'?'https://maps.apple.com/?dirflg=d&daddr='+d.q:'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+d.q;
+ go.textContent='Open '+name;$('rtRawSend').hidden=false;go.hidden=false}
 // GPS mode (#52 review): a web page can't reliably start stories by location while another app is in front.
 function runNote(){const n=$('rtRunNote');if(n)n.hidden=$('rtRun').value!=='gps'}
 // The full chosen address under each box: on a narrow screen the box cuts off the end, so the house number and ZIP stay visible here.
@@ -216,7 +238,7 @@ function showSugs(w){const ul=$(w==='from'?'rtFromList':'rtToList');ul.replaceCh
  // while this exact entry is being looked up, or when the lookup failed, the list says so (#50)
  const s=srch[w];if(lwOnline()&&q.length>=3&&s&&s.g===qGen[w]&&s.state!=='done'&&document.activeElement===$(w==='from'?'rtFromQ':'rtToQ')){const li=document.createElement('li');li.className='rtSugNote';li.textContent=s.state==='pending'?'Searching the online map…':'The online map search didn’t answer.';ul.append(li);ul.hidden=false}}
 const ASKING=/^(Choose which|No place called|Checking the online map search|The online map search didn|Looking up the address|More than one address|Add the city or ZIP|No exact match|No address matching|Street addresses need Online mode)/;
-function choose(w,e,quiet){if(w==='from')cancelHere();if(ASKING.test(($('rtLinkMsg')||{}).textContent||''))linkMsg('');qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);ends[w]=e;$(w==='from'?'rtFromQ':'rtToQ').value=e.here?'📍 '+e.name:e.name;sugs[w]=[];showSugs(w);$(w==='from'?'rtFromQ':'rtToQ').classList.toggle('chosen',true);fullLine();
+function choose(w,e,quiet){handReset();if(w==='from')cancelHere();if(ASKING.test(($('rtLinkMsg')||{}).textContent||''))linkMsg('');qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);ends[w]=e;$(w==='from'?'rtFromQ':'rtToQ').value=e.here?'📍 '+e.name:e.name;sugs[w]=[];showSugs(w);$(w==='from'?'rtFromQ':'rtToQ').classList.toggle('chosen',true);fullLine();
  const other=w==='from'?'to':'from',ready=ends[other]||$(other==='from'?'rtFromQ':'rtToQ').value.trim(); // the other box may still need resolving: plan() resolves it, waits or asks
  if(!quiet&&ready){plan();if(trip&&!$('rtResult').hidden)setTimeout(()=>$('rtSummary').scrollIntoView({behavior:'smooth',block:'start'}),120)}}
 // Editing a box makes its place unresolved: an active preview or Start button for the old places is withdrawn (the saved
@@ -324,6 +346,7 @@ function pickAddr(w,q,id){const r=resolveAddr(w,q),box=w==='from'?'starting poin
  else if(r.loose)linkMsg('Add the city or ZIP code to “'+q+'”, or choose the right address from the list under the '+box+'.');
  else linkMsg(n?'No exact match for the address “'+q+'”. Choose from the list under the '+box+' if one is right, or check the house number, street, city and ZIP code.'
   :'No address matching “'+q+'” was found. Check the house number, street, city and ZIP code. Address search covers the lower 48 states.');
+ if(!r.many&&!r.loose)handOffer(r.offline?'offline':r.failed?'failed':'none'); // several matches or a missing city: the person picks or completes it instead
  $(id).focus();return 'choose'}
 window.routeAddr={addrLike,addrFit,looksAddr}; // for tests
 window.routeEnds=()=>trip&&!trip.custom&&trip.A&&trip.B&&!trip.A.here?[[+(+trip.A.lat).toFixed(5),+(+trip.A.lon).toFixed(5)],[+(+trip.B.lat).toFixed(5),+(+trip.B.lon).toFixed(5)]]:null; // for tests; never the device position
@@ -450,7 +473,7 @@ window.routeFromHome=(f,t,here)=>{stopAll();cancelHere();for(const w of ['from',
 // Resume (1A): opens exactly the saved trip its label names, not whatever link is in the address bar.
 window.routeResume=()=>{clearRouteHash();go('route')};
 window.routeSavedLabel=()=>{const s=loadSaved();return s&&s.A&&s.B&&!s.A.needHere?s.A.name+' → '+s.B.name:null};
-function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{cancelHere();pendingGo=null;for(const w of ['from','to']){qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);sugs[w]=[];showSugs(w)}const a=ends.from,b=ends.to,qa=$('rtFromQ').value,qb=$('rtToQ').value;
+function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('rtSwap').onclick=()=>{cancelHere();pendingGo=null;handReset();for(const w of ['from','to']){qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);sugs[w]=[];showSugs(w)}const a=ends.from,b=ends.to,qa=$('rtFromQ').value,qb=$('rtToQ').value;
   if(a&&a.here){ends.from=b;$('rtFromQ').value=qb;$('rtFromQ').classList.toggle('chosen',!!b);ends.to=null;$('rtToQ').value='';$('rtToQ').classList.remove('chosen');clearResult();clearRouteHash();fullLine();linkMsg('“My location” can only be the starting point, so the destination was cleared. Type where you’re headed.');$('rtToQ').focus();return}
   ends.from=b;ends.to=a;$('rtFromQ').value=qb;$('rtToQ').value=qa;fullLine();if(a&&b)plan()};
  for(const w of ['from','to']){const inp=$(w==='from'?'rtFromQ':'rtToQ');inp.oninput=()=>onType(w);inp.onfocus=()=>{clearTimeout(blurT[w]);if(!ends[w]&&inp.value.trim()&&!sugs[w].length)refill(w)};inp.onblur=()=>{blurT[w]=setTimeout(()=>{sugs[w]=[];showSugs(w)},150)}; // focus coming back ("choose which…") keeps the choices open
@@ -459,11 +482,12 @@ function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('
  $('rtHere').onclick=()=>useHere(false);
  $('rtVia').addEventListener('change',()=>{pendingGo=null;withdrawTrip()}); // a different through city is a different route
  $('rtRun').addEventListener('change',runNote);runNote();
+ document.querySelectorAll('#rtRaw [data-rawapp]').forEach(b=>b.onclick=()=>{hand.app=b.dataset.rawapp;handShow()});
  document.querySelectorAll('#rtNav [data-navapp]').forEach(b=>b.onclick=()=>{nav.app=b.dataset.navapp;mapsLinks()});
  document.querySelectorAll('#rtNav [data-navmode]').forEach(b=>b.onclick=()=>{if(b.disabled)return;nav.mode=b.dataset.navmode;mapsLinks()});
  // Try again (#50): only the boxes whose search failed are looked up again, then Plan carries on as usual
  $('rtRetry').onclick=()=>{for(const w of ['from','to'])if(!ends[w]&&srch[w]&&srch[w].state==='failed'){qGen[w]++;srch[w]=null}linkMsg('');plan()};
- addEventListener('lw-online-change',()=>{scopeNote();for(const w of ['from','to'])if(!ends[w]&&sugs[w].length)showSugs(w)});
+ addEventListener('lw-online-change',()=>{handReset();scopeNote();for(const w of ['from','to'])if(!ends[w]&&sugs[w].length)showSugs(w)});
  addEventListener('hashchange',()=>{if(/^#route=/.test(location.hash)&&!$('route').hidden)window.openRoute()}); // a pasted trip link opens even if the planner is already showing
  $('rtShare').onchange=()=>{if(!trip||!trip.A)return;if(trip.A.here){trip.A.share=$('rtShare').checked;linkHash();return}
   if(trip.A.shared&&!$('rtShare').checked){const B=trip.B,w=trip.width,v=trip.via||'';resetView();ends.from=null;$('rtFromQ').value='';$('rtFromQ').classList.remove('chosen');

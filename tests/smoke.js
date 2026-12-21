@@ -2290,6 +2290,55 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'address and city as text, pin as its point, nothing but the destination; Preview unavailable; stops and start listed as not sent' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
+  // ---- Direct address hand-off: the destination can still be opened when Loreway can't look it up, or the trip is too short ----
+  const rawState = page => page.evaluate(() => { const q = s => document.querySelector(s), go = q('#rtRawGo'); return { on: !q('#rtRaw').hidden, why: q('#rtRawWhy').textContent, send: !q('#rtRawSend').hidden, dest: q('#rtRawDest').textContent, head: q('#rtRawH2').textContent, fine: q('#rtRawFine').textContent,
+    go: go.hidden ? null : { text: go.textContent, href: go.getAttribute('href') || '', rel: go.rel, target: go.target }, href: go.getAttribute('href') || '', pressed: [...document.querySelectorAll('#rtRaw [aria-pressed=true]')].map(b => b.dataset.rawapp),
+    result: !q('#rtResult').hidden, ends: window.routeEnds(), hash: location.hash, saved: localStorage.getItem('lorewayRoute') || '' }; });
+  const rawPick = async (page, app) => { await page.click(`#rtRaw [data-rawapp=${app}]`); return rawState(page); };
+  const RAWT = '12 Unlisted Ranch Rd, Lone Pine, CA 93545';
+
+  await test('typed address · when no exact match is found, the map search doesn\'t answer, or Online mode is off, the destination can be opened as typed in Apple Maps, Google Maps or Waze: nothing opens or is armed until an app is chosen, the exact text is listed as not checked by Loreway, no start or device location is sent, guidance is not asked to start, and nothing is planned, linked or saved', async () => {
+    const bad = [], errs = [];
+    for (const [how, why] of [['none', /couldn’t find an exact match/], ['failed', /didn’t answer/], ['offline', /Online mode is off/]]) {
+      const { ctx, page, errors } = await open(APP, { width: 320, height: 700, geo: { latitude: 39.7392, longitude: -104.9903 }, storage: how === 'offline' ? OFF : null }); const urls = await addrSearch(ctx, q => how === 'failed' && /unlisted/i.test(q) ? { abort: true } : civic(q));
+      await page.evaluate(() => go('route')); await page.fill('#rtFromQ', 'Los Angeles, CA'); await page.fill('#rtToQ', '  12  Unlisted Ranch Rd, Lone Pine, CA 93545 '); await page.click('#rtPlan'); await page.waitForTimeout(900);
+      const a = await rawState(page); if (!(a.on && why.test(a.why) && !a.go && !a.href && !a.send && !a.pressed.length && !a.result && !a.ends)) bad.push(`${how}: offered ${a.on} "${a.why.slice(0, 60)}", armed ${!!a.go || !!a.href}, planned ${a.result}`);
+      if (how === 'offline' && urls.length) bad.push('offline: a search was sent');
+      if (!a.on) { await ctx.close(); continue; }
+      for (const [app, name, href] of [['apple', 'Apple Maps', AP({ daddr: RAWT })], ['google', 'Google Maps', G({ destination: RAWT })], ['waze', 'Waze', want('https://waze.com/ul', { q: RAWT })]]) { const x = await rawPick(page, app);
+        if (!(x.go && x.go.text === 'Open ' + name && qp(x.go.href) === href && x.go.rel === 'noopener noreferrer' && x.go.target === '_blank' && x.dest === RAWT && x.pressed.join() === app && x.head.includes('sent to ' + name) && /as typed\. Loreway has not checked it/.test(x.fine) && /starting point is not sent/.test(x.fine))) bad.push(`${how} ${app}: ${x.go && qp(x.go.href)} "${x.dest}"`);
+        if (/39\.7|104\.9|Los%20Angeles/.test(x.href) || x.hash || x.saved || x.result) bad.push(`${how} ${app}: start, position, link or save leaked`); }
+      const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (o > 1) bad.push(`${how}: overflow ${o}px`);
+      errs.push(...errors); await ctx.close();
+    }
+    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'offered for all three reasons; exact text to all three apps, destination only' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
+  await test('typed address · an ambiguous or incomplete address, or a place name, is never offered as typed (the person picks or completes it); editing, choosing, planning, swapping, the through city, Use my location, Online mode and leaving for Follow my drive each clear the armed link at once', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812, init: heldGeo }); await addrSearch(ctx, civic); const bad = [];
+    await page.evaluate(() => go('route')); await page.fill('#rtFromQ', 'Los Angeles, CA');
+    for (const t of ['100 Main St, Springfield, IL', '200 N Spring St', 'Nowhere Special']) { await page.fill('#rtToQ', t); await page.click('#rtPlan'); await page.waitForTimeout(900); const x = await rawState(page); if (x.on || x.href) bad.push(`"${t}" is offered as typed`); }
+    const arm = async () => { await page.evaluate(() => go('route')); await page.fill('#rtFromQ', 'Los Angeles, CA'); await page.fill('#rtToQ', RAWT); await page.click('#rtPlan'); await page.waitForTimeout(900); if (!(await rawPick(page, 'google')).go) bad.push('not armed'); };
+    const acts = { 'edit From': () => page.fill('#rtFromQ', 'Fresno, CA'), 'edit To': () => page.fill('#rtToQ', '13 Unlisted Ranch Rd, Lone Pine, CA 93545'), swap: () => page.click('#rtSwap'), via: () => page.selectOption('#rtVia', 'fat'), here: () => page.click('#rtHere'),
+      'Online mode': () => page.evaluate(() => dispatchEvent(new Event('lw-online-change'))), 'Follow my drive': () => page.click('#rtFollow'), 'new trip': () => page.evaluate(() => window.routePlan('lax', 'nyc', 50, '')) };
+    for (const [n, act] of Object.entries(acts)) { await arm(); await act(); const x = await rawState(page); await page.evaluate(() => document.querySelector('#rtRaw [data-rawapp=waze]').click()); const y = await rawState(page);
+      if (x.on || x.go || x.href || x.dest || x.pressed.length) bad.push(`${n}: still armed`); if (y.go || y.href) bad.push(`${n}: can be rearmed`); if (n === 'Follow my drive') await page.click('#rtEnd'); }
+    await ctx.close();
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'not offered for ambiguous, incomplete or non-address text; every change clears it' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('typed address · a trip under 5 miles between known places can still be opened (only the story preview is refused): the looked-up address goes in full and isn\'t called unchecked; from My location the position is not sent; the same place twice offers nothing', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); await addrSearch(ctx, civic); const bad = [];
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300); const near = async (f, t) => { await page.evaluate(([a, b]) => { window.routePlan(a, b, 50, ''); }, [f, t]); return rawState(page); };
+    const addr = { name: NYM, lat: 40.71303, lon: -74.00347, addr: true, priv: true };
+    let x = await near('nyc', addr); if (!(x.on && /under 5 miles/.test(x.why) && !x.go && !x.result)) bad.push(`short trip: ${x.on} "${x.why}"`);
+    x = await rawPick(page, 'google'); if (!(x.go && qp(x.go.href) === G({ destination: NYM }) && x.dest === NYM && !/has not checked it/.test(x.fine))) bad.push(`short trip: ${x.go && qp(x.go.href)}`);
+    x = await near({ name: 'My location', lat: 40.7301, lon: -74.0101, here: true }, addr); x = await rawPick(page, 'waze'); if (!(x.go && qp(x.go.href) === want('https://waze.com/ul', { q: NYM }) && !/40\.73|74\.01/.test(x.href + x.dest + x.fine + x.hash + x.saved))) bad.push(`from My location: ${x.go && qp(x.go.href)}`);
+    x = await near('nyc', 'nyc'); if (x.on || x.href) bad.push('the same city twice is offered');
+    await ctx.close();
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'short trips open the destination only; same place offers nothing' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;
