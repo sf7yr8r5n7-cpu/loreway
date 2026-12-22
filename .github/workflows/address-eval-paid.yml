@@ -1,0 +1,64 @@
+# One paid service, one run, started by hand from main. Nothing here can run until this file is on main AND Edward has set up the
+# environment for that service and entered its key there. See docs/proposals/ADDRESS-SEARCH.md, section 6.
+name: Address search evaluation (paid, by hand)
+run-name: "Paid address test: ${{ inputs.authorization }}"
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        type: choice
+        options: [here, google, mapbox]
+        required: true
+      authorization:
+        description: 'Edward authorizes here up to $1 on YYYY-MM-DD for sample (12 characters) at commit (40 characters)'
+        required: true
+permissions: {}
+concurrency:
+  group: address-eval-paid
+  cancel-in-progress: false
+jobs:
+  preflight:
+    name: check the authorization (no key here)
+    if: github.repository == 'sf7yr8r5n7-cpu/loreway' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - run: node --test tools/address-eval/test.mjs
+      - env:
+          PROVIDER: ${{ inputs.provider }}
+          EVAL_AUTHORIZATION: ${{ inputs.authorization }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/address-eval/preflight.mjs
+  compare:
+    name: one service on the shared sample
+    needs: preflight
+    if: github.repository == 'sf7yr8r5n7-cpu/loreway' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    environment: address-eval-${{ inputs.provider }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Compare (totals only; nothing the service returns is printed or saved)
+        env:
+          PROVIDER: ${{ inputs.provider }}
+          EVAL_AUTHORIZATION: ${{ inputs.authorization }}
+          HERE_API_KEY: ${{ inputs.provider == 'here' && secrets.HERE_API_KEY || '' }}
+          GOOGLE_MAPS_KEY: ${{ inputs.provider == 'google' && secrets.GOOGLE_MAPS_KEY || '' }}
+          MAPBOX_TOKEN: ${{ inputs.provider == 'mapbox' && secrets.MAPBOX_TOKEN || '' }}
+        run: node tools/address-eval/run.mjs --paid "$PROVIDER"

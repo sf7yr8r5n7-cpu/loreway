@@ -1,0 +1,27 @@
+# Evaluation only; the app doesn't use this. Free services only (Photon and Census): no key or secret is available to this workflow.
+# Paid services have their own manual workflow, address-eval-paid.yml.
+name: Address search evaluation
+on:
+  pull_request:
+    paths: ['tools/address-eval/**', '.github/workflows/address-eval.yml']
+permissions:
+  contents: read
+concurrency:
+  group: address-eval-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    name: tool tests, then free services
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tool tests (no network)
+        run: node --test tools/address-eval/test.mjs
+      - name: Compare the free services
+        run: |
+          if git fetch -q --depth 1 origin fix/address-matching; then git show FETCH_HEAD:dist/route.js > /tmp/route-fix.js; echo "Second rules: fix/address-matching at $(git rev-parse FETCH_HEAD)"; node tools/address-eval/run.mjs --also /tmp/route-fix.js
+          else node tools/address-eval/run.mjs; fi
