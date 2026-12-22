@@ -11,7 +11,7 @@ const app = new Function([from('function norm('), from('const SN='), from('funct
 const { norm, stCode, toks, addrFit } = app;
 const R = Math.PI / 180, miles = (a, b, c, d) => { const x = (c - a) * R, y = (d - b) * R, t = Math.sin(x / 2) ** 2 + Math.cos(a * R) * Math.cos(c * R) * Math.sin(y / 2) ** 2; return 7918 * Math.asin(Math.sqrt(t)); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function get(url) { let why = ''; for (let i = 0; i < 2; i++) { try { const t = Date.now(), r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'loreway-address-eval (github.com/sf7yr8r5n7-cpu/loreway)' } }); if (r.ok) return { j: await r.json(), ms: Date.now() - t }; why = 'HTTP ' + r.status; } catch (e) { why = e.name; } await sleep(2000); } return { err: why }; }
+async function get(url) { let why = ''; for (let i = 0; i < 2; i++) { try { const t = Date.now(), r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'loreway-address-eval (github.com/sf7yr8r5n7-cpu/loreway)' } }); if (r.ok) return { j: await r.json(), ms: Date.now() - t }; why = 'HTTP ' + r.status; } catch (e) { why = e.name + (e.cause?.code ? ' ' + e.cause.code : ''); } await sleep(2000); } return { err: why }; }
 const E = encodeURIComponent, env = process.env;
 const P = {
  census: { gap: 300, url: q => 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=' + E(q),

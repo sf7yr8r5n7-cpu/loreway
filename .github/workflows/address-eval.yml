@@ -16,6 +16,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Can this runner reach the Census geocoder at all?
+        run: |
+          for i in 1 2 3; do curl -sS -m 25 -o /tmp/c.json -w 'CENSUS http=%{http_code} dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} total=%{time_total} ip=%{remote_ip}\n' 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=200+N+Spring+St+Los+Angeles+CA+90012&benchmark=Public_AR_Current&format=json' || true; head -c 300 /tmp/c.json 2>/dev/null || true; sleep 5; done
+          curl -sS -m 25 -o /dev/null -w 'CENSUS-FILES http=%{http_code} total=%{time_total}\n' https://www2.census.gov/geo/tiger/ || true
       - name: Run
         env:
           GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
