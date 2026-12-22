@@ -21,11 +21,8 @@ jobs:
           for i in 1 2 3; do curl -sS -m 25 -o /tmp/c.json -w 'CENSUS http=%{http_code} dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} total=%{time_total} ip=%{remote_ip}\n' 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=200+N+Spring+St+Los+Angeles+CA+90012&benchmark=Public_AR_Current&format=json' || true; head -c 300 /tmp/c.json 2>/dev/null || true; sleep 5; done
           curl -sS -m 25 -o /dev/null -w 'CENSUS-FILES http=%{http_code} total=%{time_total}\n' https://www2.census.gov/geo/tiger/ || true
       - name: Run
-        env:
-          GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
-          MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
-          HERE_API_KEY: ${{ secrets.HERE_API_KEY }}
-        run: node tools/address-eval/run.mjs
+
+        run: node tools/address-eval/probe.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
