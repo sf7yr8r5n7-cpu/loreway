@@ -1,0 +1,29 @@
+# Evaluation only: compares address lookup services on public addresses. The app doesn't use this.
+# Census and Photon need no key. No paid service is called unless Edward adds that service's key as a repository secret.
+name: Address search evaluation
+on:
+  pull_request:
+    paths: ['tools/address-eval/**', '.github/workflows/address-eval.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    name: compare address services
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run
+        env:
+          GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
+          MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
+          HERE_API_KEY: ${{ secrets.HERE_API_KEY }}
+        run: node tools/address-eval/run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: address-eval
+          path: address-eval.json
