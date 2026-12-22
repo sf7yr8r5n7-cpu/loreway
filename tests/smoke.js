@@ -1978,6 +1978,30 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || '5 equal spellings match, 7 different claims don’t; "Several places share the address…" lists both by name' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
+  await test('#59 review · directions and state abbreviations are never confused: Northeast is not Nebraska, Mount is not Montana, Court is not Connecticut; every pair of directions and highway types matches only itself', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    await addrSearch(ctx, q => /^77/.test(q) ? [PH({ osm_key: 'building', osm_value: 'yes', housenumber: '77', street: 'State Highway 2', city: 'Sampleton', state: 'Nebraska', postcode: '68000' }, 41.1, -99.1)] : []);
+    const r = await page.evaluate(() => { const { addrFit, addrWhy } = routeAddr, out = []; let n = 0;
+      const e = (street, st) => ({ addr: true, hn: '77', street, city: 'Sampleton', st, postcode: '68000' }), q = (s, st) => `77 ${s}, Sampleton, ${st} 68000`;
+      const is = (typed, listed, st, want) => { n++; const got = addrFit(q(typed, st), e(listed, st)); if ((got === 'exact') !== want) out.push(`${st}: "${typed}" and "${listed}": "${got}"`); };
+      // named cases
+      for (const [a, b, st, want] of [['Northeast Highway 2', 'State Highway 2', 'NE', false], ['State Highway 2', 'Northeast Highway 2', 'NE', false], ['NE Highway 2', 'State Highway 2', 'NE', false], ['NE Highway 2', 'Northeast Highway 2', 'NE', false], ['NE Highway 2', 'NE Highway 2', 'NE', true], ['Northeast Highway 2', 'Northeast Highway 2', 'NE', true],
+        ['NE Highway 2', 'Northeast Highway 2', 'IA', true], ['Northeast Route 2', 'State Route 2', 'NE', false], ['Mount Highway 2', 'State Highway 2', 'MT', false], ['MT Highway 2', 'State Highway 2', 'MT', true], ['Court Highway 2', 'State Highway 2', 'CT', false], ['CT Route 2', 'State Route 2', 'CT', true], ['CT Route 2', 'State Highway 2', 'CT', true],
+        ['CO Highway 9', 'State Highway 9', 'CO', false], ['CO Highway 9', 'County Highway 9', 'CO', false], ['CO Highway 9', 'CO Highway 9', 'CO', true], ['SD Highway 2', 'State Highway 2', 'NE', false], ['N SD Highway 244', 'North State Highway 244', 'SD', true], ['N SD Highway 244', 'State Highway 244', 'SD', false]]) is(a, b, st, want);
+      // every direction before and after a street, against every other
+      const D = [['', ''], ['N', 'North'], ['S', 'South'], ['E', 'East'], ['W', 'West'], ['NE', 'Northeast'], ['NW', 'Northwest'], ['SE', 'Southeast'], ['SW', 'Southwest']], j = (...a) => a.filter(Boolean).join(' ');
+      for (const a of D) for (const b of D) for (const c of D) for (const d of D) { is(j(a[0], 'Spring St', b[0]), j(c[1], 'Spring Street', d[1]), 'NE', a === c && b === d);
+        const w = addrWhy(q(j(a[0], 'Spring St', b[0]), 'NE'), e(j(c[1], 'Spring Street', d[1]), 'NE')), k = (a !== c) + (b !== d); if (!!w !== (k === 1)) out.push(`${k} direction(s) differ, "${j(a[0], 'Spring St', b[0])}" and "${j(c[1], 'Spring Street', d[1])}": "${w}"`); }
+      // every direction word and highway type before a numbered highway, against every other, in every state
+      const ST = 'AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '), W = ['', 'State', 'US', 'County', 'Mount', 'Court', ...D.slice(1).map(x => x[1])];
+      for (const st of ST) { for (const a of W) for (const b of W) is(j(a, 'Highway 2'), j(b, 'Highway 2'), st, a === b); for (const b of W) is(st + ' Highway 2', j(b, 'Highway 2'), st, b === 'State' && st !== 'NE' && st !== 'CO'); }
+      return { n, out: out.slice(0, 8), bad: out.length }; });
+    const bad = r.bad ? [`${r.bad} wrong of ${r.n}: ${r.out.join(' | ')}`] : [];
+    await fromHome(page, 'Denver', '77 Northeast Highway 2, Sampleton, NE 68000'); await page.waitForTimeout(900); const p = await st50(page); await ctx.close();
+    if (p.toChosen || p.result || !/^No exact match/.test(p.msg)) bad.push(`in the planner: chosen ${p.toChosen}, planned ${p.result}, "${p.msg.slice(0, 90)}"`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `${r.n} made-up pairs compared, each matches only itself; one direction differing is named, two are not offered as a near match; the planner refuses Northeast for State` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
   await test('#51 review · old links and saved trips whose name is an address without a street word ("1 Broadway, New York, NY", "100 The Embarcadero, San Francisco, CA", older full-state labels) are private: opened but not linked, saved or offered as Resume; an ordinary place link still is', async () => {
     const names = ['1 Broadway, New York, NY', '100 The Embarcadero, San Francisco, CA', '1 Broadway, New York, New York', '200 7th Avenue, New York, New York'], out = [], errs = [];
     const tokOf = (lat, lon, n) => '@' + lat + ',' + lon + ',' + encodeURIComponent(n);

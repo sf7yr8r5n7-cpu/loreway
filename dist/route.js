@@ -246,7 +246,11 @@ function rawToks(x){return norm(String(x||'')).replace(/[.'’]/g,'').replace(/#
 function canon(t){const a=ABBR[t];if(a)return a;const m=/^(\d+)(?:st|nd|rd|th)$/.exec(t);return m?m[1]:t}
 function toks(x){return rawToks(x).map(canon)}
 // Inside South Dakota, "SD Highway 244" and "State Highway 244" are the same road. "US", "County" and a bare "Highway 244" are not the same claim.
-function road(t,st){return t.map((x,i)=>/^(?:hwy|rte)$/.test(t[i+1]||'')&&/^\d/.test(t[i+2]||'')&&st&&x===st.toLowerCase()?'state':/^(?:hwy|rte)$/.test(x)&&i&&/^\d/.test(t[i+1]||'')&&(t[i-1]==='state'||t[i-1]==='us'||(st&&t[i-1]===st.toLowerCase()))?'hwy':x)}
+// Only the two letters as written count as the state: "Northeast Highway 2" is a direction in Nebraska, "Mount Highway 2" a name in Montana (#59 review).
+// "NE Highway 2" in Nebraska can be the state or the direction, and "CO Highway 9" in Colorado the state or the county: those match only themselves.
+const DIRS=new Set(['n','s','e','w','ne','nw','se','sw']);
+function road(raw,st){const t=raw.map(canon),c=String(st||'').toLowerCase(),two=c==='ne'||c==='co',num=i=>/^(?:hwy|rte)$/.test(t[i]||'')&&/^\d/.test(t[i+1]||''),state=i=>raw[i]==='state'||(!!c&&!two&&raw[i]===c);
+ return t.map((x,i)=>num(i+1)&&state(i)?'state':num(i+1)&&two&&raw[i]===c?c+'?':num(i)&&i&&(state(i-1)||raw[i-1]==='us')?'hwy':x)}
 // A house number, then a street that has a word in it: "200 N Spring St", "1 Broadway", "100 The Embarcadero", "200 7 Avenue".
 function addrLike(q){const t=toks(String(q).split(',')[0]);return t.length>=2&&HN.test(t[0])&&t.slice(1).some(x=>/[a-z]/.test(x))}
 // Older links and saved trips carry only a name. Any name that reads like an address is treated as one, with or without a street
@@ -254,7 +258,7 @@ function addrLike(q){const t=toks(String(q).split(',')[0]);return t.length>=2&&H
 function looksAddr(name){return addrLike(name)}
 // How a typed address fits one map result: 'exact' (house number, street, and the city or ZIP, plus the state if typed),
 // 'loose' (house number and street, nothing contradicts, but no city or ZIP to confirm it) or '' (it doesn't fit).
-function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T0=raw.map(canon),T=[T0[0],...road(T0.slice(1),e.st)],S=road(toks(e.street),e.st);
+function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T=[canon(raw[0]||''),...road(raw.slice(1),e.st)],S=road(rawToks(e.street),e.st);
  if(T[0]!==norm(String(e.hn)).replace(/\s+/g,''))return '';for(let i=0;i<S.length;i++)if(T[1+i]!==S[i])return '';
  let r=raw.slice(1+S.length),zip='';
  if(r.length>=2&&r[r.length-2]==='united'&&r[r.length-1]==='states')r=r.slice(0,-2);else if(r.length&&/^(usa|us)$/.test(r[r.length-1]))r=r.slice(0,-1);
@@ -269,12 +273,12 @@ function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T0=raw.map(c
  return best}
 // The one thing that keeps an otherwise matching result from being the typed address, in words for the person; '' if there is
 // none or more than one. Such a result is never chosen for them: a changed ZIP code, direction or highway type is always their call.
-const DIRS=new Set(['n','s','e','w','ne','nw','se','sw']);
 function addrWhy(q,e){if(!e||!e.addr||addrFit(q,e))return '';const raw=rawToks(q),z=/^\d{5}(?:-\d{4})?$/.test(raw[raw.length-1]||'')?raw[raw.length-1].slice(0,5):'',ez=String(e.postcode||'').slice(0,5);
  if(z&&z!==ez&&addrFit(raw.slice(0,-1).join(' '),e)==='exact')return ez?'ZIP code '+ez+', not '+z:'no ZIP code listed';
- const S=rawToks(e.street),cut=l=>{const t=l.slice();if(t.length>1&&DIRS.has(canon(t[0])))t.shift();if(t.length>1&&DIRS.has(canon(t[t.length-1])))t.pop();return t},C=cut(S),n=C.length;
+ const S=rawToks(e.street),C=S.slice(),dir=x=>DIRS.has(canon(x||''))?canon(x):'';let pre='',post='';if(C.length>1&&dir(C[0]))pre=dir(C.shift());if(C.length>1&&dir(C[C.length-1]))post=dir(C.pop());const n=C.length;
  for(let i=1;i<=2;i++){const a=raw.slice(1),lead=i===2&&DIRS.has(canon(a[0]||''))?a.slice(1):i===1?a:null;if(!lead||lead.slice(0,n).map(canon).join(' ')!==C.map(canon).join(' '))continue;
-  for(const rest of [lead.slice(n),DIRS.has(canon(lead[n]||''))?lead.slice(n+1):null])if(rest&&addrFit([raw[0],...C,...rest].join(' '),{...e,street:C.join(' ')})==='exact')return 'listed as '+e.street}
+  const p1=i===2?dir(a[0]):'';
+  for(const [rest,p2] of [[lead.slice(n),''],[lead.slice(n+1),dir(lead[n])]])if((p2||rest.length===lead.length-n)&&(p1!==pre)+(p2!==post)===1&&addrFit([raw[0],...C,...rest].join(' '),{...e,street:C.join(' ')})==='exact')return 'listed as '+e.street}
  const bare=t=>{const i=t.findIndex((x,k)=>k&&/^(?:hwy|rte)$/.test(canon(x))&&/^\d/.test(t[k+1]||'')&&(/^(?:us|state|county)$/.test(t[k-1])||t[k-1]===String(e.st||'').toLowerCase()));return i<0?t:t.filter((_,k)=>k!==i-1)},bs=bare([raw[0],...S]).slice(1).join(' ');
  if(/^(?:hwy|rte) \d/.test(toks(bs).join(' '))&&addrFit(bare(raw).join(' '),{...e,street:bs})==='exact')return 'listed as '+e.street;
  return ''}
