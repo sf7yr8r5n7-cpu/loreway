@@ -1,68 +1,79 @@
 # Address search: provider evaluation and proposed architecture
 
-**Status:** draft for Mike's second review, 21 Dec 2026, corrected after his review of `fa59cb1`. Evaluation tool and docs only: **no app change, no account, no key, no purchase, no provider chosen.** #55 stays a fallback. The matching fixes are in their own PR, #59.
+**Status:** draft for Mike's third review, 22 Dec 2026, corrected after his review of `c2854f6`. Evaluation tool and docs only: **no app change, no account, no key, no purchase, no provider chosen.** #55 stays a fallback. The matching fixes are in their own PR, #59.
 
 ## 1. Summary
 
-- **The live search fails for most ordinary addresses.** On 167 addresses sampled from public records, it accepted **39 (23%)**. The first version of this document tested well-known buildings and got 25 of 38, which made it look much better than it is.
-- **The cause is missing data.** Photon returned the exact address for only 44 of the 167. Better matching can't fix that.
-- **Census had 102 of 167 (61%)**, but it only estimates positions, has no as-you-type search, and changes addresses without saying so.
-- **Google, Mapbox and HERE are still not run.** The tool is ready for each, including as-you-type, but does nothing without Edward's dated authorization.
-- **Next:** HERE first, then Google as the quality benchmark (Mike's decision).
+- **The live search fails for most ordinary addresses.** On 167 addresses sampled from public records, it accepted 39 (23%). Only **29 (17%) were fully exact**; the other 10 had an apartment number that nothing confirmed, and the live site doesn't say so.
+- **The cause is missing data.** Photon had the right building for only 44 of the 167. Better matching can't fix that.
+- **Census had the right building for 102 of 167**, but it estimates positions, has no as-you-type search, and changes addresses without saying so.
+- **Google, Mapbox and HERE are still not run.** When they are, every service gets the same addresses.
+- **Next:** HERE first, then Google as the quality benchmark.
 
-## 2. What changed after Mike's review
+## 2. What changed after Mike's second review
 
 | Mike asked for | Done |
 |---|---|
-| Scoring must not accept a different ZIP or highway direction | Rewritten (`grade.mjs`). Any changed or missing part is "differs", never right. The old scoring wrongly passed 4 Jersey St, 2648 W Grand Blvd, 3655 US Highway 211 E and 13000 SD Highway 244 |
-| Real as-you-type tests for each provider | Each provider's own suggestion service is called with growing text, then its final lookup. Run live for Photon; checked with made-up replies for the other three |
-| Explicit authorization for paid tests | Section 6 |
-| No unauthorized storage | Section 6 |
-| Strict request and spending limits | Section 6 |
-| Homes, apartments, rural, businesses | 167 addresses from 26 areas in the U.S. DOT National Address Database |
-| Places UI Kit | Section 5 |
-| Matching fixes in a separate PR | #59 |
+| Apartment numbers must not be scored as exact when missing or different | A missing one is **"unit unconfirmed"**, a different one "differs". Neither counts as exact |
+| A missing direction must not pass as an exact suggestion | A suggestion may leave out **only the ZIP code**, because Google's do. The final result must still have it |
+| Separate the words from the position | Two separate tables (section 3). A service that claims an exact point but is over 300 ft off is flagged |
+| Choose and retrieve in the same session | The test types, chooses the right suggestion, retrieves it with the same session, then checks what came back. HERE has no session token, so its result is retrieved by the chosen suggestion's ID |
+| Same addresses for every provider | One fixed comparison set of 77, with a printed fingerprint. A paid run also runs Photon and Census on it, and stops before any paid request if the fingerprint differs |
+| Stronger paid-run authorization | Section 6 |
+| Northeast / NE confusion (found in #59) | This tool's scoring had a similar flaw; fixed here too |
 
 ## 3. Results
 
-"Exact" means nothing typed was changed or left out: house number, direction, street, type, city, state, ZIP. Apartment numbers aren't checked; none of these results confirm a unit.
+### Words: is it the address that was typed?
+"Exact" means nothing typed was changed or left out: house number, direction, street, type, unit, city, state, ZIP.
 
-### Addresses from public records
-| Kind | Tested | Live site accepts | Photon exact | Census exact (estimated position) |
-|---|---|---|---|---|
-| Homes | 15 | 3 | 3 | 11 |
-| City, type not recorded | 45 | 10 | 12 | 31 |
-| Apartments (with unit) | 50 | 14 | 17 | 34 |
-| Businesses | 24 | 6 | 6 | 18 |
-| Rural | 33 | 6 | 6 | 8 |
-| **All** | **167** | **39 (23%)** | **44 (26%)** | **102 (61%)** |
+| Records | Tested | Live site: exact | Live site: unit unconfirmed | Photon: exact / unit unconfirmed | Census: exact / unit unconfirmed |
+|---|---|---|---|---|---|
+| Homes | 15 | 3 | – | 3 / – | 11 / – |
+| City, type not recorded | 45 | 10 | – | 12 / – | 31 / – |
+| Apartment buildings | 50 | 4 | 10 | 4 / 13 | 3 / 31 |
+| Businesses | 24 | 6 | – | 6 / – | 18 / – |
+| Rural | 33 | 6 | – | 6 / – | 8 / – |
+| **All** | **167** | **29 (17%)** | **10** | **31 / 13** | **71 / 31** |
 
+- **Neither free service ever confirmed an apartment number.** The few exact apartment buildings are records without a unit.
 - **The live site never accepted a different address** in this sample. It fails by refusing.
-- **Position:** where exact, Photon's median distance from the official point was 4–34 ft depending on the kind, and Census's 100–271 ft.
-- **With #59:** also 39. It explains refusals better; it doesn't find more addresses.
+- **With #59:** the same 29 and 10. It explains refusals better; it doesn't find more addresses.
 
-### Well-known public buildings (42)
-| | Live site | Photon exact | Census exact |
-|---|---|---|---|
-| Lower 48 (38) | 25 | 26 | 24 |
-| AK, HI, PR (4) | 0 (outside the app's search area) | 0 | 2 |
-| Made-up house numbers returned as a match (6) | – | 0 | **3** |
+### Place: how far from the official position?
+Only for results with the right building.
 
-Census still swaps parts silently: N for S Spring St, W for E Grand Blvd, Ben Reifel Rd for Pl, ZIP 63102 for 63119.
+| | Positions checked | Within 100 ft | 100–300 ft | Over 300 ft |
+|---|---|---|---|---|
+| Photon | 44 | 36 | 6 | **2, though marked as an exact point** |
+| Census (always estimated) | 102 | 30 | 54 | 18 |
 
-### As you type (Photon)
-| Right address in the first five | Public buildings (11) | Records (30) |
+So the right words don't guarantee the right place, and a provider's own "exact" label needs checking too.
+
+### The comparison set every provider will get
+Fingerprint **`5037505efde7`**: 60 records, 11 public buildings, 6 made-up numbers.
+
+| | Live site | Photon | Census | HERE, Google, Mapbox |
+|---|---|---|---|---|
+| Records (60): exact / unit unconfirmed | 10 / 3 | 11 / 4 | 28 / 11 | not run |
+| Public buildings (11): exact | 10 | 10 | 8 | not run |
+| Made-up numbers returned as a match (6) | – | 0 | **3** | not run |
+
+### As you type, then choose (Photon)
+| Right address in the first five | Public buildings (11) | Records (42) |
 |---|---|---|
-| After 1–3 letters of the street | 4 | 0 |
-| After 4–6 letters | 6 | 10 |
-| Only after adding the city | 0 | 1 |
-| Never | 1 | **19** |
+| After 1–3 letters of the street | 4 | 2 |
+| After 4–6 letters | 6 | 5 |
+| After the whole street line | 0 | 3 |
+| Never | 1 | **32** |
+| **Chosen result still exact** | 10 of 10 | 10 of 10 |
 
-*The first version said this was found late even for public buildings. It had checked only one point early in the street name; this test checks several.*
+Photon's list already holds the final details, so for Photon this doesn't test a separate retrieval. For the other three it does.
 
 ### Limits
 - The sample isn't a national average. The database doesn't cover every county (Los Angeles and Inyo County had none), and only some states record whether an address is a home.
 - Some records carry a direction or city name people wouldn't type, so a few "differs" results are harsh.
+- Official positions can be a building, a driveway or a parcel, so small distances mean little.
 - Edward's failing address isn't in any file, log or test. An ordinary city street address failing is **consistent** with these results, but that isn't a reproduction.
 
 ## 4. Providers compared
@@ -75,6 +86,7 @@ Census still swaps parts silently: N for S Spring St, W for E Grand Blvd, Ben Re
 | **Keeping results** | Positions up to 30 days | Temporary use only; permanent lookups cost $5 | Up to 30 days | No limit found |
 | **Privacy** | Collects search terms and IP addresses, and may keep and use them | Not reviewed yet | We must show users HERE's terms and privacy policy if personal data is sent | Policy not reviewed |
 | **Says how exact a result is** | Yes | Yes | Yes (point address or interpolated) | No, always estimated |
+| **Confirms an apartment number** | To be tested | No unit field documented | US units need [restricted access](https://docs.here.com/geocoding-and-search/reference/get_geocode); the [autocomplete guide](https://docs.here.com/geocoding-and-search/docs/code-autocomplete-mpa) lists only Australia and New Zealand | Never did |
 
 \* Secondary sources; HERE's rates vary by account. One source lists only 5,000 free for *Autosuggest*. The test uses *Autocomplete*. Confirm inside an account.
 
@@ -106,25 +118,36 @@ Assumes 8 suggestion requests and 1 final lookup per address. Map costs are extr
 | Is it finished? | **Unclear.** Its overview page still says Experimental, while the service terms and price list treat it as a normal product. Ask Google |
 | Routing with the position | Not addressed in the UI Kit terms |
 
-**View:** a real candidate, because it removes the map conflict and is free at low volume. The open points are whether it's stable, and whether it lets us prove that nothing was substituted. The voice and vehicle terms still apply.
+**Decision (Mike):** keep it as an experimental candidate and don't depend on it for production yet. The open points are whether it's stable, and whether it lets us prove that nothing was substituted. The voice and vehicle terms still apply.
 
 ## 6. Rules for paid tests
 
 **No paid request can happen today:** there's no key, and the paid workflow can't start until it's on `main`.
 
+### Edward's control: the key
+The authorization line is a **record**, not proof, because Edward, Steve and Mike work through one GitHub account. What really controls a run is the key:
+
+1. **Edward owns the provider account.** Steve and Mike never have its login.
+2. **A new key for each evaluation,** limited to the search services being tested, with a daily quota and budget alert set in the provider's account.
+3. **Edward enters it himself** in that provider's own GitHub environment, never in chat, a file or a repository secret.
+4. **Edward deletes the key at the provider after the run.** After that, nothing in GitHub can spend anything.
+
+**Remaining gap:** while a key is in GitHub, anyone using the shared account could change the workflow or approve a run. The provider's quota is the backstop. A separate GitHub login for Edward, as the only approver, would narrow this; it's his choice.
+
+### What the workflow enforces
 | Control | How |
 |---|---|
-| **Authorization** | A run stops before any request unless it has the exact line "Edward authorizes here up to $1 on 2026-12-22": one service, one amount, that day only (UTC) |
-| **Never automatic** | Pull requests and pushes are refused. The pull-request workflow has no access to any key |
-| **Request caps** | 300 suggestions and 60 lookups per run, enforced in code. Failed paid requests aren't retried; it stops after 8 failures in a row |
-| **Most one run can cost** | HERE $0.32, Google $1.15, Mapbox $0.90, at list price with no free allowance. The code refuses any setup that could pass $2 |
+| **Exact authorization** | "Edward authorizes here up to $1 on 2026-12-23 for sample 5037505efde7 at commit (40 characters)": one service, amount, day (UTC), address sample and commit |
+| **Used once** | The same line can't start a second run, and a run can't be re-run |
+| **Only from `main`,** started by hand | Refused from any branch, pull request, push, fork, other workflow or computer |
+| **Checked before the key is available** | A first job with no key checks all of this, and that the provider's environment requires a reviewer and allows only `main`. If it can't check, it stops |
+| **One key at a time** | Each provider has its own environment. A run stops if another provider's key is present |
+| **Request caps** | 300 suggestions and 110 retrievals per run. Failed paid requests aren't retried; it stops after 8 failures in a row |
+| **Most one run can cost** | HERE $0.36, Google $1.40, Mapbox $0.90, at list price with no free allowance. The code refuses any setup that could pass $2 |
 | **Nothing stored** | Provider text, positions and IDs stay in memory. Only totals are printed; no file or artifact is saved |
-| **Sampled addresses** | Held in memory, never printed |
 | **Private addresses** | Refused on GitHub, and refused from inside the repository folder. On Edward's own computer the tool prints totals only |
 
-**What the code can't do**
-- It limits each run, not each month. **Edward should also set a daily quota and budget alert in the provider's account.**
-- Steve and Mike's work goes through the same GitHub account as Edward's, so GitHub can't prove who approved a run. The real control is that **Edward holds the provider account and enters the key himself**, in a GitHub environment that needs approval, and removes it afterwards.
+HERE's price for retrieving a suggestion wasn't confirmed; the estimate uses the same $0.88 rate. Check it in the account before authorizing.
 
 ## 7. Proposed architecture
 
@@ -140,7 +163,7 @@ From / To box ──> address module ──> provider adapter ──> small serv
 
 | Status | When | What happens |
 |---|---|---|
-| **Exact address** | Every typed part matches, and the provider reports a building or address point | Used |
+| **Exact address** | Every typed part is confirmed, including a typed unit, and the provider reports a building or address point | Used |
 | **Approximate** | Every typed part matches, but the position is estimated | Labelled; used only if the person confirms |
 | **Different from what you typed** | House number, direction, street, type, highway type, city, state or ZIP was changed or left out | The difference is named; the person decides |
 | **Building found, unit not confirmed** | An apartment was typed but not returned | Says so |
@@ -162,13 +185,13 @@ From / To box ──> address module ──> provider adapter ──> small serv
 | C | Choose provider, map and hosting | Edward |
 | D | Build behind a switch, in its own PR, then test on an iPhone | Mike's review, Edward's OK |
 
-**Preliminary pass mark (Mike):** 95% exact, and **zero** silent substitutions. A paid run covers about 41 real addresses, so 95% allows only two misses and the margin is wide. A provider that passes should get a second, larger authorized run before anyone commits to it.
+**Preliminary pass mark (Mike):** 95% exact, and **zero** silent substitutions. The comparison set has 71 real addresses, so 95% allows three misses and the margin is wide. A provider that passes should get a second, larger authorized run before anyone commits to it.
 
 ## 9. Questions for Mike
 
-1. Is the strict scoring right that a **missing** part also stops "exact"?
-2. Is the authorization line enough, given the shared GitHub account?
-3. Should the UI Kit stay in the running if Google still calls it Experimental?
+1. **Apartments and the 95%:** HERE may not be able to confirm US units without restricted access. Should "right building, unit unconfirmed" count toward the 95% if it's labelled, or should units be reported on their own?
+2. **Position:** should there be a pass mark for distance too? I suggest 95% of exact results within 300 ft.
+3. **Order of merging:** the paid workflow can only start from `main`, so #58 would have to be merged before HERE can be tested. Do you agree, once you've approved it and Edward has authorized it?
 
 ## 10. Public addresses, one by one
 
