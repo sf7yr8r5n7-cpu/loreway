@@ -11,30 +11,43 @@ const words = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, 
 const can = w => { const m = /^(\d+)(?:st|nd|rd|th)$/.exec(w); return m ? m[1] : A[w] || w; };
 const DIR = new Set(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']);
 // "SD Highway 244", "State Hwy 244" and "SR 244" are one road inside South Dakota; "US Highway 244" and a bare "Highway 244" are not the same claim.
-export function street(s, st) { let t = words(s).map(can); const out = { pre: '', post: '', road: '', name: '' };
- if (t.length > 1 && DIR.has(t[0]) && !(t.length === 2 && A[t[1]] && !/^\d/.test(t[1]) && ['st', 'ave', 'rd', 'dr', 'ln', 'ct', 'pl', 'blvd', 'way'].includes(t[1]))) out.pre = t.shift();
- if (t.length > 1 && DIR.has(t[t.length - 1])) out.post = t.pop();
- const j = t.join(' ').replace(/^sr (?=\d)/, 'state hwy ').replace(/^(us|state|county|[a-z]{2}) (?:rte|route) (?=\d)/, '$1 hwy ').replace(/^us (?=\d)/, 'us hwy ').replace(/^co (rd|hwy)/, 'county $1');
- const h = /^(?:(us|state|county|[a-z]{2}) )?(hwy|rte)( \d+[a-z]?)$/.exec(j);
- if (h) { const c = h[1] || ''; out.road = c === 'us' ? 'us' : c === 'state' || (c && st && c === st.toLowerCase()) ? 'state' : c || 'unstated'; out.name = 'hwy' + h[3]; } else out.name = j;
+// The state is recognised only from its two letters as written, never from a shortened word: Northeast is not Nebraska, Mount is not Montana.
+// "NE Highway 2" (Nebraska or northeast) and "CO Highway 9" (Colorado or county) are ambiguous in those states and match only themselves.
+const TYPE = new Set(['st', 'ave', 'rd', 'dr', 'ln', 'ct', 'pl', 'blvd', 'way']);
+export function street(s, st) { const c = String(st || '').toLowerCase(), two = c === 'ne' || c === 'co'; let raw = words(s), out = { pre: '', post: '', road: '', name: '' }; const hw = i => ['hwy', 'rte'].includes(can(raw[i] || '')) && /^\d/.test(raw[i + 1] || ''), dir = x => DIR.has(can(x || ''));
+ if (/^(sr|us)$/.test(raw[0]) && /^\d/.test(raw[1] || '')) raw = [raw[0] === 'sr' ? 'state' : 'us', 'hwy', ...raw.slice(1)];
+ const unclear = two && raw[0] === c && hw(1);
+ if (raw.length > 1 && dir(raw[0]) && !unclear && !(raw.length === 2 && TYPE.has(can(raw[1])))) out.pre = can(raw.shift());
+ if (raw.length > 1 && dir(raw[raw.length - 1])) out.post = can(raw.pop());
+ if (hw(0)) { out.road = 'unstated'; out.name = 'hwy ' + raw.slice(1).map(can).join(' '); }
+ else if (hw(1) && (/^(us|state|county)$/.test(raw[0]) || raw[0] === c)) { out.road = unclear || (two && raw[0] === c) ? c + ' (unclear)' : raw[0] === c ? 'state' : raw[0]; out.name = 'hwy ' + raw.slice(2).map(can).join(' '); }
+ else out.name = raw.map(can).join(' ').replace(/^co rd (?=\d)/, 'county rd ');
  return out; }
+const unit = x => words(x).filter(w => !/^(apt|apartment|unit|ste|suite|no)$/.test(w)).join('');
 const city = s => words(s).map(can).join(' ');
-// typed: { hn, street, cities:[...], st, zip }   got: { hn, street, city, locality, district, st, zip }
-// parts the provider leaves out are 'missing'; parts it gives differently are 'changed'. Either one stops 'exact'.
+// WORDS. typed: { hn, street, unit, cities:[...], st, zip }   got: { hn, street, unit, city, locality, district, st, zip }
+//   exact             every typed part came back the same
+//   unit unconfirmed  the building is exact, but the service didn't confirm the apartment that was typed
+//   differs           a part was changed, or left out
+//   other             another house number or street, or nothing
+// partial: a suggestion line may leave out the ZIP code (Google's do) and nothing else. A missing direction, highway type, city or state is never excused.
 export function grade(typed, got, { partial = false } = {}) { const changed = [], missing = [], g = got || {};
  const T = street(typed.street, typed.st), G = street(g.street, g.st || typed.st);
  const hn = x => words(x).join('');
  if (!g.hn || !G.name) return { status: 'other', changed: [], missing: [] };
  if (hn(typed.hn) !== hn(g.hn)) return { status: 'other', changed: ['house number'], missing };
  if (T.name !== G.name) { const cut = n => n.split(' ').slice(0, -1).join(' '); // same words, different type (Rd / Pl)?
-  if (!(cut(T.name) && cut(T.name) === cut(G.name))) return { status: 'other', changed: ['street'], missing }; changed.push('street type'); }
- for (const k of ['pre', 'post']) if (T[k] !== G[k]) (G[k] ? changed : missing).push('direction');
+  if (!(cut(T.name) && cut(T.name) === cut(G.name)) || T.name.startsWith('hwy ')) return { status: 'other', changed: ['street'], missing }; changed.push('street type'); }
+ for (const [k, n] of [['pre', 'direction before the street'], ['post', 'direction after the street']]) if (T[k] !== G[k]) (G[k] ? changed : missing).push(n);
  if (T.road !== G.road) (G.road === 'unstated' ? missing : changed).push('highway type');
  const cs = [g.city, g.locality, g.district].filter(Boolean).map(city), ts = (typed.cities || []).filter(Boolean).map(city);
  if (ts.length) { if (!cs.length) missing.push('city'); else if (!ts.some(x => cs.includes(x))) changed.push('city'); }
  if (typed.st) { if (!g.st) missing.push('state'); else if (g.st !== typed.st) changed.push('state'); }
- if (typed.zip) { const z = String(g.zip || '').slice(0, 5); if (!z) missing.push('ZIP'); else if (z !== typed.zip.slice(0, 5)) changed.push('ZIP'); }
- // partial: a suggestion line often has no ZIP or state yet; leaving a part out is allowed there, changing one never is
- return { status: changed.length || (missing.length && !partial) ? 'differs' : 'exact', changed, missing }; }
-export const best = (typed, list, o) => { let b = { status: 'other', changed: [], missing: [], rank: 0 }; list.forEach((e, i) => { const g = grade(typed, e, o); const v = { exact: 2, differs: 1, other: 0 }; if (v[g.status] > v[b.status]) b = { ...g, rank: i + 1, e }; }); return b; };
+ let noZip = false; if (typed.zip) { const z = String(g.zip || '').slice(0, 5); if (!z) { noZip = true; if (!partial) missing.push('ZIP'); } else if (z !== typed.zip.slice(0, 5)) changed.push('ZIP'); }
+ const tu = unit(typed.unit), gu = unit(g.unit); let noUnit = false; if (tu !== gu) { if (tu && !gu) noUnit = true; else changed.push('unit'); }
+ return { status: changed.length || missing.length ? 'differs' : noUnit ? 'unit unconfirmed' : 'exact', changed, missing: [...missing, ...(noUnit ? ['unit'] : [])], noZip }; }
+const V = { exact: 3, 'unit unconfirmed': 2, differs: 1, other: 0 };
+export const best = (typed, list, o) => { let b = { status: 'other', changed: [], missing: [], rank: 0 }; list.forEach((e, i) => { const g = grade(typed, e, o); if (V[g.status] > V[b.status]) b = { ...g, rank: i + 1, e }; }); return b; };
 const R = Math.PI / 180; export const feet = (a, b, c, d) => { const x = (c - a) * R, y = (d - b) * R, t = Math.sin(x / 2) ** 2 + Math.cos(a * R) * Math.cos(c * R) * Math.sin(y / 2) ** 2; return Math.round(5280 * 7918 * Math.asin(Math.sqrt(t))); };
+// PLACE. How far the returned position is from the official one, judged separately from the words.
+export const place = (ref, e) => { if (!e || !Number.isFinite(e.lat) || !Number.isFinite(e.lon)) return { band: 'no position' }; if (!ref || !Number.isFinite(ref.lat)) return { band: 'nothing to compare with' }; const ft = feet(ref.lat, ref.lon, e.lat, e.lon); return { ft, band: ft <= 100 ? 'within 100 ft' : ft <= 300 ? '100 to 300 ft' : ft <= 2640 ? '300 ft to half a mile' : 'over half a mile' }; };
