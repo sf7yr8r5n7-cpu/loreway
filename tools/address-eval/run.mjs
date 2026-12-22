@@ -11,7 +11,7 @@ const app = new Function([from('function norm('), from('const SN='), from('funct
 const { norm, stCode, toks, addrFit } = app;
 const R = Math.PI / 180, miles = (a, b, c, d) => { const x = (c - a) * R, y = (d - b) * R, t = Math.sin(x / 2) ** 2 + Math.cos(a * R) * Math.cos(c * R) * Math.sin(y / 2) ** 2; return 7918 * Math.asin(Math.sqrt(t)); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function get(url) { let why = ''; for (let i = 0; i < 3; i++) { try { const t = Date.now(), r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'loreway-address-eval (github.com/sf7yr8r5n7-cpu/loreway)' } }); if (r.ok) return { j: await r.json(), ms: Date.now() - t }; why = 'HTTP ' + r.status; } catch (e) { why = e.name; } await sleep(2500 * (i + 1)); } return { err: why }; }
+async function get(url) { let why = ''; for (let i = 0; i < 2; i++) { try { const t = Date.now(), r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'loreway-address-eval (github.com/sf7yr8r5n7-cpu/loreway)' } }); if (r.ok) return { j: await r.json(), ms: Date.now() - t }; why = 'HTTP ' + r.status; } catch (e) { why = e.name; } await sleep(2000); } return { err: why }; }
 const E = encodeURIComponent, env = process.env;
 const P = {
  census: { gap: 300, url: q => 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=' + E(q),
@@ -25,7 +25,10 @@ const P = {
  here: env.HERE_API_KEY && { gap: 250, url: q => 'https://geocode.search.hereapi.com/v1/geocode?in=countryCode:USA&limit=5&q=' + E(q) + '&apiKey=' + env.HERE_API_KEY,
   map: j => (j.items || []).map(i => ({ hn: i.address.houseNumber || '', street: i.address.street || '', city: i.address.city || '', st: i.address.stateCode || '', zip: i.address.postalCode || '', lat: i.position.lat, lon: i.position.lng, prec: i.resultType + ' ' + (i.houseNumberType || '') })) },
 };
-async function ask(p, q) { const r = await get(P[p].url(q)); await sleep(P[p].gap); if (r.err) return { err: r.err, res: [] }; try { return { ms: r.ms, res: P[p].map(r.j) }; } catch { return { err: 'unexpected reply', res: [] }; } }
+// A service that fails 8 lookups in a row is left alone for the rest of the run ("not asked"), and reported as such.
+const bad = {}, stats = {};
+async function ask(p, q) { const st = stats[p] ||= { asked: 0, failed: 0, notAsked: 0, ms: [] }; if (bad[p] >= 8) { st.notAsked++; return { err: 'not asked', res: [] }; }
+ const r = await get(P[p].url(q)); await sleep(P[p].gap); st.asked++; if (r.err) { st.failed++; bad[p] = (bad[p] || 0) + 1; return { err: r.err, res: [] }; } bad[p] = 0; st.ms.push(r.ms); try { return { ms: r.ms, res: P[p].map(r.j) }; } catch { return { err: 'unexpected reply', res: [] }; } }
 const key = s => toks(s).join(' ');
 // Highway names are written many ways; the last number in the name must match.
 const sameStreet = (a, b) => { if (key(a) === key(b)) return true; const h = x => /\b(hwy|us|state|route|rte|sr|sd|wy|ca)\b/i.test(key(x)) && (key(x).match(/\d+/g) || []).pop(); return !!h(a) && h(a) === h(b); };
@@ -41,13 +44,14 @@ for (const a of D.addresses) { const row = { type: a[0], region: a[1], q: `${a[2
   for (const f in forms) { const r = await ask(p, forms[f]), i = r.res.findIndex(e => right(a, e)); o[f] = { ok: i >= 0, rank: i + 1, err: r.err, ms: r.ms, app: live(forms[f], r.res) };
    if (f === 'abbr') { const e = r.res[i < 0 ? 0 : i]; o.top = e && { label: `${e.hn} ${e.street}, ${e.city}, ${e.st} ${e.zip}`, prec: e.prec, lat: +e.lat.toFixed(5), lon: +e.lon.toFixed(5) }; } } }
  if (row.census?.abbr.ok && row.photon?.abbr.ok) row.apart_ft = Math.round(5280 * miles(row.census.top.lat, row.census.top.lon, row.photon.top.lat, row.photon.top.lon));
- out.rows.push(row); }
-for (const k of ['invented', 'ambiguous']) for (const q of D[k]) { const row = { q }; for (const p of names) { const r = await ask(p, q); row[p] = { app: live(q, r.res), err: r.err, n: r.res.length, top: r.res.slice(0, 3).map(e => `${e.hn} ${e.street}, ${e.city}, ${e.st} ${e.zip} [${e.prec}]`) }; } out[k].push(row); }
+ out.rows.push(row); console.log('ROW ' + JSON.stringify(row)); }
+for (const k of ['invented', 'ambiguous']) for (const q of D[k]) { const row = { q }; for (const p of names) { const r = await ask(p, q); row[p] = { app: live(q, r.res), err: r.err, n: r.res.length, top: r.res.slice(0, 3).map(e => `${e.hn} ${e.street}, ${e.city}, ${e.st} ${e.zip} [${e.prec}]`) }; } out[k].push(row); console.log(k.toUpperCase() + ' ' + JSON.stringify(row)); }
 // As-you-type: how much of the street line must be typed before the right address is in the first five (Photon as the app calls it).
 for (const i of D.typeahead) { const a = D.addresses[i], full = `${a[2]}, ${a[3]}`, row = { q: full }; const cuts = [a[2].split(' ')[0].length + 4, a[2].length, a[2].length + 5, full.length]; row.steps = [];
- for (const c of [...new Set(cuts)]) { const s = full.slice(0, c), r = await ask('photon', s); row.steps.push({ typed: s, found: r.res.findIndex(e => right(a, e)) + 1, err: r.err }); } out.typeahead.push(row); }
+ for (const c of [...new Set(cuts)]) { const s = full.slice(0, c), r = await ask('photon', s); row.steps.push({ typed: s, found: r.res.findIndex(e => right(a, e)) + 1, err: r.err }); } out.typeahead.push(row); console.log('TYPEAHEAD ' + JSON.stringify(row)); }
 const pct = (n, d) => `${n}/${d}`;
 out.summary = Object.fromEntries(names.map(p => [p, Object.fromEntries(['urban', 'residential', 'rural', 'outside'].map(t => { const l = out.rows.filter(r => r.type === t); return [t, Object.fromEntries(['abbr', 'long', 'messy'].map(f => [f, pct(l.filter(r => r[p][f].ok).length, l.length) + ' app ' + l.filter(r => r[p][f].app === 'accepted').length]))]; }))]));
+out.stats = Object.fromEntries(Object.entries(stats).map(([p, s]) => { const m = s.ms.sort((a, b) => a - b); return [p, { asked: s.asked, failed: s.failed, notAsked: s.notAsked, median_ms: m[m.length >> 1], p95_ms: m[Math.floor(m.length * 0.95)] }]; }));
+console.log('STATS ' + JSON.stringify(out.stats));
 fs.writeFileSync('address-eval.json', JSON.stringify(out, null, 1));
 console.log('SUMMARY ' + JSON.stringify(out.summary)); console.log('RAN ' + names + ' | NOT RUN ' + out.notRun);
-for (const r of out.rows) console.log('ROW ' + JSON.stringify(r)); for (const k of ['invented', 'ambiguous', 'typeahead']) for (const r of out[k]) console.log(k.toUpperCase() + ' ' + JSON.stringify(r));
