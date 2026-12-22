@@ -1944,6 +1944,40 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
   });
 
 
+  // ---- #58 review · one part differs: say which, let the person decide, never choose it for them (public addresses) ----
+  await test('#58 review · a different ZIP code, direction or highway type is named and never chosen for the person; the person can still choose it', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    const H = (housenumber, street, city, state, postcode, lat, lon) => PH({ osm_key: 'building', osm_value: 'yes', housenumber, street, city, state, postcode }, lat, lon);
+    const hits = { '4 j': [H('4', 'Jersey Street', 'Boston', 'Massachusetts', '02115', 42.3467, -71.0985)], '264': [H('2648', 'West Grand Boulevard', 'Detroit', 'Michigan', '48200', 42.3641, -83.0885)],
+      '200': [H('200', 'South Spring Street', 'Los Angeles', 'California', '90012', 34.0520, -118.2465)], '992': [H('9922', 'West Front Street', 'Empire', 'Michigan', '49630', 44.8117, -86.0600)],
+      '365': [H('3655', 'US Highway 211 West', 'Luray', 'Virginia', '22835', 38.6640, -78.4900)], '130': [H('13000', 'Highway 244', 'Keystone', 'South Dakota', '57751', 43.8770, -103.4560)] };
+    await addrSearch(ctx, q => hits[q.toLowerCase().slice(0, 3)] || []);
+    await fromHome(page, 'Denver', 'San Diego'); await page.waitForTimeout(600);
+    const bad = [], cases = [['4 Jersey St, Boston, MA 02215', 'ZIP code 02115, not 02215'], ['2648 W Grand Blvd, Detroit, MI 48208', 'ZIP code 48200, not 48208'], ['200 N Spring St, Los Angeles, CA 90012', 'listed as South Spring Street'],
+      ['9922 Front St, Empire, MI 49630', 'listed as West Front Street'], ['3655 US Highway 211 E, Luray, VA 22835', 'listed as US Highway 211 West'], ['13000 SD Highway 244, Keystone, SD 57751', 'listed as Highway 244']];
+    for (const [q, why] of cases) { await page.fill('#rtToQ', q); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(1200); const r = await st50(page);
+      if (r.toChosen || r.result || r.focus !== 'rtToQ' || !r.msg.includes('it’s different: ' + why) || !r.lists.some(t => t.includes('Different: ' + why))) bad.push(`"${q}": chosen ${r.toChosen}, planned ${r.result}, "${r.msg.slice(0, 160)}", ${JSON.stringify(r.lists)}`); }
+    await page.fill('#rtToQ', cases[0][0]); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(1200); if (await page.$('#rtToList li button')) await page.click('#rtToList li button'); await page.waitForTimeout(900); const c = await st50(page);
+    if (!(c.toChosen && c.result && c.to === '4 Jersey Street, Boston, MA 02115' && !c.msg && !c.hash && !c.saved)) bad.push(`choosing it on purpose: "${c.to}", planned ${c.result}, message "${c.msg.slice(0, 80)}", link "${c.hash}", saved ${!!c.saved}`);
+    await ctx.close(); return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || '6 single differences named in the message and the list, none chosen; choosing the Boston one on purpose plans it with its listed ZIP, privately' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('#58 review · matching: SD Highway = State Highway inside South Dakota only, the usual USPS street words, and nothing else loosened; several places at one address are named as that', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    const N = (name, lat, lon) => PH({ osm_key: 'amenity', osm_value: 'restaurant', name, housenumber: '600', street: 'East Grand Avenue', city: 'Chicago', state: 'Illinois', postcode: '60611' }, lat, lon);
+    await addrSearch(ctx, q => /^600/.test(q) ? [N('Pier East', 41.8911, -87.6026), N('Pier West', 41.8919, -87.6091)] : []);
+    const bad = await page.evaluate(() => { const e = (hn, street, city, st, postcode) => ({ addr: true, hn, street, city, st, postcode }), out = [];
+      const T = [['13000 SD Highway 244, Keystone, SD 57751', ['13000', 'State Highway 244', 'Keystone', 'SD', '57751'], 'exact'], ['1000 US Route 36, Estes Park, CO', ['1000', 'US Highway 36', 'Estes Park', 'CO', '80517'], 'exact'],
+        ['12 Fox Run Cv, Austin, TX 78701', ['12', 'Fox Run Cove', 'Austin', 'TX', '78701'], 'exact'], ['8 Pine Rdg, Salem, OR', ['8', 'Pine Ridge', 'Salem', 'OR', '97301'], 'exact'], ['5 Oak Hollow Trce, Salem, OR', ['5', 'Oak Holw Trace', 'Salem', 'OR', '97301'], 'exact'],
+        ['13000 SD Highway 244, Keystone, SD 57751', ['13000', 'US Highway 244', 'Keystone', 'SD', '57751'], ''], ['13000 SD Highway 244, Keystone, SD 57751', ['13000', 'Highway 244', 'Keystone', 'SD', '57751'], ''], ['9 County Road 5, Salem, OR', ['9', 'State Highway 5', 'Salem', 'OR', '97301'], ''],
+        ['12 Fox Run Cv, Austin, TX 78701', ['12', 'Fox Run Court', 'Austin', 'TX', '78701'], ''], ['4 Jersey St, Boston, MA 02215', ['4', 'Jersey Street', 'Boston', 'MA', '02115'], ''], ['1 Main St, Kansas City, MO', ['1', 'Main Street', 'Kansas City', 'KS', '66101'], ''], ['200 N Spring St, Los Angeles, CA 90012', ['200', 'South Spring Street', 'Los Angeles', 'CA', '90012'], '']];
+      for (const [q, a, want] of T) { const got = routeAddr.addrFit(q, e(...a)); if (got !== want) out.push(`"${q}" and "${a[1]}, ${a[2]} ${a[4]}": "${got}", expected "${want}"`); }
+      if (routeAddr.addrWhy && routeAddr.addrWhy('200 N Spring St, Los Angeles, CA 90012', e('200', 'South Spring Street', 'Los Angeles', 'CA', '90013'))) out.push('two differences are offered as one'); return out; });
+    await fromHome(page, 'Denver', '600 E Grand Ave, Chicago, IL 60611'); await page.waitForTimeout(900); const r = await st50(page); await ctx.close();
+    if (!(!r.toChosen && !r.result && /^Several places share the address “600 E Grand Ave/.test(r.msg) && r.lists.some(t => /Pier East/.test(t)) && r.lists.some(t => /Pier West/.test(t)))) bad.push(`one address, two places: chosen ${r.toChosen}, "${r.msg.slice(0, 90)}", ${JSON.stringify(r.lists)}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || '5 equal spellings match, 7 different claims don’t; "Several places share the address…" lists both by name' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
   await test('#51 review · old links and saved trips whose name is an address without a street word ("1 Broadway, New York, NY", "100 The Embarcadero, San Francisco, CA", older full-state labels) are private: opened but not linked, saved or offered as Resume; an ordinary place link still is', async () => {
     const names = ['1 Broadway, New York, NY', '100 The Embarcadero, San Francisco, CA', '1 Broadway, New York, New York', '200 7th Avenue, New York, New York'], out = [], errs = [];
     const tokOf = (lat, lon, n) => '@' + lat + ',' + lon + ',' + encodeURIComponent(n);

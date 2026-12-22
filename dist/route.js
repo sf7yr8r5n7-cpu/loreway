@@ -161,12 +161,12 @@ function showSugs(w){const ul=$(w==='from'?'rtFromList':'rtToList');ul.replaceCh
  const count={};for(const e of list)count[norm(e.name)]=(count[norm(e.name)]||0)+1;
  list.forEach((e,i)=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=e.name;
   // two different places with the same label are told apart by where they are (built-in city list; nothing is sent anywhere)
-  let k=(e.kind||'')+(e.detail?' · '+e.detail:'');if(count[norm(e.name)]>1){const n=nearest(e.lat,e.lon,1)[0];if(n)k+=' · '+(n[1]<3?'in ':'about '+Math.round(n[1])+' mi from ')+C[n[0]][0]}
+  let k=(e.kind||'')+(e.detail?' · '+e.detail:'')+(e.diff?' · Different: '+e.diff:'');if(count[norm(e.name)]>1){const n=nearest(e.lat,e.lon,1)[0];if(n)k+=' · '+(n[1]<3?'in ':'about '+Math.round(n[1])+' mi from ')+C[n[0]][0]}
   b.querySelector('small').textContent=k;b.onmousedown=ev=>ev.preventDefault();b.onclick=()=>choose(w,e);li.append(b);ul.append(li)});
  if(list.length&&!lwOnline()){const li=document.createElement('li');li.className='rtSugNote';li.textContent='Online mode is off: only built-in cities and Loreway places are searched.';ul.append(li)}
  // while this exact entry is being looked up, or when the lookup failed, the list says so (#50)
  const s=srch[w];if(lwOnline()&&q.length>=3&&s&&s.g===qGen[w]&&s.state!=='done'&&document.activeElement===$(w==='from'?'rtFromQ':'rtToQ')){const li=document.createElement('li');li.className='rtSugNote';li.textContent=s.state==='pending'?'Searching the online map…':'The online map search didn’t answer.';ul.append(li);ul.hidden=false}}
-const ASKING=/^(Choose which|No place called|Checking the online map search|The online map search didn|Looking up the address|More than one address|Add the city or ZIP|No exact match|No address matching|Street addresses need Online mode)/;
+const ASKING=/^(Choose which|No place called|Checking the online map search|The online map search didn|Looking up the address|More than one address|Several places share|Add the city or ZIP|No exact match|No address matching|Street addresses need Online mode)/;
 function choose(w,e,quiet){if(w==='from')cancelHere();if(ASKING.test(($('rtLinkMsg')||{}).textContent||''))linkMsg('');qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);ends[w]=e;$(w==='from'?'rtFromQ':'rtToQ').value=e.here?'📍 '+e.name:e.name;sugs[w]=[];showSugs(w);$(w==='from'?'rtFromQ':'rtToQ').classList.toggle('chosen',true);
  const other=w==='from'?'to':'from',ready=ends[other]||$(other==='from'?'rtFromQ':'rtToQ').value.trim(); // the other box may still need resolving: plan() resolves it, waits or asks
  if(!quiet&&ready){plan();if(trip&&!$('rtResult').hidden)setTimeout(()=>$('rtSummary').scrollIntoView({behavior:'smooth',block:'start'}),120)}}
@@ -215,7 +215,7 @@ function online(w,q,g){if(!lwOnline()||qGen[w]!==g||(srch[w]&&srch[w].g===g))ret
    if(localMatches(q).concat(s.res).some(x=>!x.addr&&norm(x.name)===norm(name)&&ident(x).sts.join()===ident(e).sts.join()&&miles(x.lat,x.lon,e.lat,e.lon)<2))continue;s.res.push(e)}
   s.state='done';if(!$(w==='from'?'rtFromList':'rtToList').hidden||document.activeElement===$(w==='from'?'rtFromQ':'rtToQ'))refill(w);settle()}).catch(()=>{if(qGen[w]===g&&s.state==='pending'){s.state='failed';note();settle()}}).finally(()=>clearTimeout(t))}
 // The list for a box: built-in matches, then the map results for this exact entry (if any).
-function refill(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value,s=srch[w];sugs[w]=localMatches(q).concat(s&&s.g===qGen[w]?s.res:[]);showSugs(w)}
+function refill(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value,s=srch[w];if(s&&s.g===qGen[w]&&addrLike(q))for(const e of s.res)e.diff=addrWhy(q,e);sugs[w]=localMatches(q).concat(s&&s.g===qGen[w]?s.res:[]);showSugs(w)}
 function scopeNote(){const el=$('rtScope');if(el)el.hidden=lwOnline();const g=$('rtGeoNote');if(g)g.hidden=!lwOnline()} // what is sent, said before anything is typed (#50)
 function startSearch(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value;if(!lwOnline()||q.trim().length<3||(srch[w]&&srch[w].g===qGen[w]))return;clearTimeout(geoT[w]);online(w,q,qGen[w])}
 // When a search answers, an action that was waiting for it (Plan, Enter, the home hand-off) carries on, but only if neither
@@ -234,6 +234,10 @@ const ABBR=Object.assign(Object.create(null),{north:'n',south:'s',east:'e',west:
  street:'st',avenue:'ave',av:'ave',boulevard:'blvd',road:'rd',drive:'dr',doctor:'dr',lane:'ln',court:'ct',place:'pl',terrace:'ter',circle:'cir',
  highway:'hwy',parkway:'pkwy',square:'sq',trail:'trl',expressway:'expy',freeway:'fwy',plaza:'plz',point:'pt',mount:'mt',saint:'st',fort:'ft',
  center:'ctr',centre:'ctr',alley:'aly',crossing:'xing',route:'rte',heights:'hts',junction:'jct',turnpike:'tpke',causeway:'cswy',
+ bend:'bnd',bluff:'blf',branch:'br',bridge:'brg',brook:'brk',bypass:'byp',canyon:'cyn',cliff:'clf',corner:'cor',cove:'cv',creek:'crk',crescent:'cres',estates:'ests',extension:'ext',
+ falls:'fls',ferry:'fry',forest:'frst',garden:'gdn',gardens:'gdns',glen:'gln',green:'grn',grove:'grv',harbor:'hbr',haven:'hvn',hill:'hl',hills:'hls',hollow:'holw',island:'is',knoll:'knl',lake:'lk',
+ landing:'lndg',manor:'mnr',meadow:'mdw',meadows:'mdws',mountain:'mtn',orchard:'orch',ranch:'rnch',ridge:'rdg',river:'riv',shore:'shr',shores:'shrs',spring:'spg',springs:'spgs',station:'sta',summit:'smt',
+ trace:'trce',valley:'vly',view:'vw',village:'vlg',vista:'vis', // the rest of the usual USPS street words
  suite:'ste',apartment:'apt',building:'bldg',floor:'fl',room:'rm',
  first:'1',second:'2',third:'3',fourth:'4',fifth:'5',sixth:'6',seventh:'7',eighth:'8',ninth:'9',tenth:'10'}); // numbered streets: 7, 7th and Seventh are one token (#51 review)
 // A unit is dropped only with its marker (Ste 100, Apt 4B, # 4); any other number after the street must match, or nothing is chosen.
@@ -241,6 +245,8 @@ const UNIT=new Set(['ste','apt','unit','bldg','fl','rm','#']),HN=/^\d+[a-z]?(?:[
 function rawToks(x){return norm(String(x||'')).replace(/[.'’]/g,'').replace(/#/g,' # ').replace(/,/g,' ').split(/\s+/).filter(Boolean)}
 function canon(t){const a=ABBR[t];if(a)return a;const m=/^(\d+)(?:st|nd|rd|th)$/.exec(t);return m?m[1]:t}
 function toks(x){return rawToks(x).map(canon)}
+// Inside South Dakota, "SD Highway 244" and "State Highway 244" are the same road. "US", "County" and a bare "Highway 244" are not the same claim.
+function road(t,st){return t.map((x,i)=>/^(?:hwy|rte)$/.test(t[i+1]||'')&&/^\d/.test(t[i+2]||'')&&st&&x===st.toLowerCase()?'state':/^(?:hwy|rte)$/.test(x)&&i&&/^\d/.test(t[i+1]||'')&&(t[i-1]==='state'||t[i-1]==='us'||(st&&t[i-1]===st.toLowerCase()))?'hwy':x)}
 // A house number, then a street that has a word in it: "200 N Spring St", "1 Broadway", "100 The Embarcadero", "200 7 Avenue".
 function addrLike(q){const t=toks(String(q).split(',')[0]);return t.length>=2&&HN.test(t[0])&&t.slice(1).some(x=>/[a-z]/.test(x))}
 // Older links and saved trips carry only a name. Any name that reads like an address is treated as one, with or without a street
@@ -248,7 +254,7 @@ function addrLike(q){const t=toks(String(q).split(',')[0]);return t.length>=2&&H
 function looksAddr(name){return addrLike(name)}
 // How a typed address fits one map result: 'exact' (house number, street, and the city or ZIP, plus the state if typed),
 // 'loose' (house number and street, nothing contradicts, but no city or ZIP to confirm it) or '' (it doesn't fit).
-function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T=raw.map(canon),S=toks(e.street);
+function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T0=raw.map(canon),T=[T0[0],...road(T0.slice(1),e.st)],S=road(toks(e.street),e.st);
  if(T[0]!==norm(String(e.hn)).replace(/\s+/g,''))return '';for(let i=0;i<S.length;i++)if(T[1+i]!==S[i])return '';
  let r=raw.slice(1+S.length),zip='';
  if(r.length>=2&&r[r.length-2]==='united'&&r[r.length-1]==='states')r=r.slice(0,-2);else if(r.length&&/^(usa|us)$/.test(r[r.length-1]))r=r.slice(0,-1);
@@ -261,22 +267,35 @@ function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T=raw.map(ca
  let best=judge(r,'');
  for(let k=Math.min(3,r.length);k>=1&&best!=='exact';k--){const c=stCode(r.slice(r.length-k).join(' '));if(c){const v=judge(r.slice(0,r.length-k),c);if(v==='exact'||!best)best=v;break}}
  return best}
+// The one thing that keeps an otherwise matching result from being the typed address, in words for the person; '' if there is
+// none or more than one. Such a result is never chosen for them: a changed ZIP code, direction or highway type is always their call.
+const DIRS=new Set(['n','s','e','w','ne','nw','se','sw']);
+function addrWhy(q,e){if(!e||!e.addr||addrFit(q,e))return '';const raw=rawToks(q),z=/^\d{5}(?:-\d{4})?$/.test(raw[raw.length-1]||'')?raw[raw.length-1].slice(0,5):'',ez=String(e.postcode||'').slice(0,5);
+ if(z&&z!==ez&&addrFit(raw.slice(0,-1).join(' '),e)==='exact')return ez?'ZIP code '+ez+', not '+z:'no ZIP code listed';
+ const S=rawToks(e.street),cut=l=>{const t=l.slice();if(t.length>1&&DIRS.has(canon(t[0])))t.shift();if(t.length>1&&DIRS.has(canon(t[t.length-1])))t.pop();return t},C=cut(S),n=C.length;
+ for(let i=1;i<=2;i++){const a=raw.slice(1),lead=i===2&&DIRS.has(canon(a[0]||''))?a.slice(1):i===1?a:null;if(!lead||lead.slice(0,n).map(canon).join(' ')!==C.map(canon).join(' '))continue;
+  for(const rest of [lead.slice(n),DIRS.has(canon(lead[n]||''))?lead.slice(n+1):null])if(rest&&addrFit([raw[0],...C,...rest].join(' '),{...e,street:C.join(' ')})==='exact')return 'listed as '+e.street}
+ const bare=t=>{const i=t.findIndex((x,k)=>k&&/^(?:hwy|rte)$/.test(canon(x))&&/^\d/.test(t[k+1]||'')&&(/^(?:us|state|county)$/.test(t[k-1])||t[k-1]===String(e.st||'').toLowerCase()));return i<0?t:t.filter((_,k)=>k!==i-1)},bs=bare([raw[0],...S]).slice(1).join(' ');
+ if(/^(?:hwy|rte) \d/.test(toks(bs).join(' '))&&addrFit(bare(raw).join(' '),{...e,street:bs})==='exact')return 'listed as '+e.street;
+ return ''}
 function resolveAddr(w,q){if(!lwOnline())return {offline:true};const s=srch[w],cur=s&&s.g===qGen[w]&&s.state!=='pending';
  if(!cur)return {wait:true};if(s.state==='failed')return {failed:true};
  const fit=s.res.map(e=>[e,addrFit(q,e)]),ex=fit.filter(x=>x[1]==='exact').map(x=>x[0]);
- return ex.length===1?{e:ex[0]}:{many:ex.length>1,loose:fit.some(x=>x[1]==='loose')}}
+ return ex.length===1?{e:ex[0]}:{many:ex.length>1,same:ex.length>1&&ex.every(e=>e.akey===ex[0].akey),near:[...new Set(s.res.map(e=>addrWhy(q,e)).filter(Boolean))],loose:fit.some(x=>x[1]==='loose')}}
 function pickAddr(w,q,id){const r=resolveAddr(w,q),box=w==='from'?'starting point':'destination';
  if(r.e){choose(w,r.e,true);return 'chosen'}
  if(r.wait){startSearch(w);linkMsg('Looking up the address “'+q+'” with the online map search…');return 'wait'}
  refill(w);const n=sugs[w].length;
  if(r.offline)linkMsg('Street addresses need Online mode, because Loreway looks them up with an online map search. Turn on Online mode in Settings, or type a city or Loreway place instead of “'+q+'”.');
  else if(r.failed)linkMsg('The online map search didn’t answer, so the address “'+q+'” couldn’t be looked up. Check your connection, then try again.',true);
+ else if(r.same)linkMsg('Several places share the address “'+q+'”. Choose the right one from the list under the '+box+'.');
  else if(r.many)linkMsg('More than one address matches “'+q+'”. Choose the right one from the list under the '+box+'.');
  else if(r.loose)linkMsg('Add the city or ZIP code to “'+q+'”, or choose the right address from the list under the '+box+'.');
+ else if(r.near.length)linkMsg('No exact match for the address “'+q+'”. The map search has a similar one, but it’s different: '+r.near.slice(0,2).join('; ')+'. Choose it from the list under the '+box+' only if it’s the right place.');
  else linkMsg(n?'No exact match for the address “'+q+'”. Choose from the list under the '+box+' if one is right, or check the house number, street, city and ZIP code.'
   :'No address matching “'+q+'” was found. Check the house number, street, city and ZIP code. Address search covers the lower 48 states.');
  $(id).focus();return 'choose'}
-window.routeAddr={addrLike,addrFit,looksAddr}; // for tests
+window.routeAddr={addrLike,addrFit,addrWhy,looksAddr}; // for tests
 function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=parts.length>1,qst=qual?stCode(parts[parts.length-1]):'',full=norm(q.replace(/\s*,\s*/g,', '));
  const fit=e=>base(e)===b&&(!qual||norm(e.name)===full||(!!qst&&ident(e).sts.includes(qst)));
  const local=localExact(b).filter(fit);if(qual&&local.length===1)return {e:local[0]};if(local.length>1)return {};
