@@ -80,7 +80,8 @@ import os
     }
     private func write(_ text: String) {
         let app = UIApplication.shared
-        let place = app.applicationState == .active ? "front" : app.isProtectedDataAvailable ? "background" : "locked"
+        let state = app.applicationState                      // "locked" needs a passcode; "inactive" is neither front nor background
+        let place = !app.isProtectedDataAvailable ? "locked" : state == .active ? "front" : state == .background ? "background" : "inactive"
         log.append(Line(at: Date(), text: "[\(place)] \(text)"))
         #if DEBUG
         out.notice("POC [\(place, privacy: .public)] \(text, privacy: .public)")
