@@ -1,30 +1,25 @@
-# Evaluation only: compares address lookup services on public addresses. The app doesn't use this.
-# Census and Photon need no key. No paid service is called unless Edward adds that service's key as a repository secret.
+# Evaluation only; the app doesn't use this. Free services only (Photon and Census): no key or secret is available to this workflow.
+# Paid services have their own manual workflow, address-eval-paid.yml.
 name: Address search evaluation
 on:
   pull_request:
     paths: ['tools/address-eval/**', '.github/workflows/address-eval.yml']
 permissions:
   contents: read
+concurrency:
+  group: address-eval-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   compare:
-    name: compare address services
+    name: tool tests, then free services
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Can this runner reach the Census geocoder at all?
-        run: |
-          for i in 1 2 3; do curl -sS -m 25 -o /tmp/c.json -w 'CENSUS http=%{http_code} dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} total=%{time_total} ip=%{remote_ip}\n' 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=200+N+Spring+St+Los+Angeles+CA+90012&benchmark=Public_AR_Current&format=json' || true; head -c 300 /tmp/c.json 2>/dev/null || true; sleep 5; done
-          curl -sS -m 25 -o /dev/null -w 'CENSUS-FILES http=%{http_code} total=%{time_total}\n' https://www2.census.gov/geo/tiger/ || true
-      - name: Run
-
-        run: node tools/address-eval/probe.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: address-eval
-          path: address-eval.json
+      - name: Tool tests (no network)
+        run: node --test tools/address-eval/test.mjs
+      - name: Compare the free services
+        run: node tools/address-eval/run.mjs
