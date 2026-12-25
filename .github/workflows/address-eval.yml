@@ -20,8 +20,23 @@ jobs:
         with:
           node-version: '22'
       - name: Tool tests (no network)
-        run: node --test tools/address-eval/test.mjs
+        run: node --test tools/address-eval/test.mjs tools/address-eval/national.test.mjs
       - name: Compare the free services
         run: |
           if git fetch -q --depth 1 origin fix/address-matching; then git show FETCH_HEAD:dist/route.js > /tmp/route-fix.js; echo "Second rules: fix/address-matching at $(git rev-parse FETCH_HEAD)"; node tools/address-eval/run.mjs --also /tmp/route-fix.js
           else node tools/address-eval/run.mjs; fi
+  national:
+    name: national sweep, 50 states and DC (free services)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tool tests (no network)
+        run: node --test tools/address-eval/national.test.mjs
+      - name: National sweep (public library buildings in every state; homes where the National Address Database has them)
+        run: |
+          if git fetch -q --depth 1 origin fix/address-matching; then git show FETCH_HEAD:dist/route.js > /tmp/route-fix.js; echo "Second rules: fix/address-matching at $(git rev-parse FETCH_HEAD)"; node tools/address-eval/national.mjs --also /tmp/route-fix.js
+          else node tools/address-eval/national.mjs; fi
