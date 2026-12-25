@@ -132,4 +132,11 @@ Edward asked me to keep going for the rest of the window and finish with a note 
    - **Airport list check in CI:** passed on the first run with the file.
 7. **Saved data:** every saved-data read and write in the app is wrapped in try/catch, and corrupt saved data is ignored. Nothing to fix.
 
+9. **#68 search server providers** (`aba33d2`): adapters for Stadia Maps, Geoapify and LocationIQ. All three are built on open data that includes OpenAddresses, and their published terms allow our map.
+   - **Tests:** fixture tests in each documented shape; server tests 8/0.
+   - **Not done:** no account, key or deployment.
+   - **Paid evaluation tool:** the provider is added there only after Edward picks one, because Mike has reviewed that tool twice.
+10. **Shared town names (#60, `831ce1f`):** of 50 random "Town, ST" pairs with names in three or more states, Photon put the right town first 47 times. A same-named town elsewhere was never first, so #63's state ordering has no measured effect; said so on #63.
+11. **Park Service lists:** HTTP 502 to every request from CI, including the plainest query. Not measured.
+
 **Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.

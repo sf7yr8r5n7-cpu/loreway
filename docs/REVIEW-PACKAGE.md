@@ -15,8 +15,9 @@ For Mike (review) and Edward (decisions and merges). Updated the night of Decemb
 | 7 | #63 | Place search: typed state first; an honest note for corners | `3291226` | CI green; waiting for review (stacked on #62) |
 | 8 | #64 | Address matching from the national sweep: apostrophes, a town's leading "The" | `5d77ba0` (code `b326525`) | Waiting for review (stacked on #63). The first push broke a #59 rule; fixed (section 3) |
 | 9 | #66 | Choose on map from the keyboard (focus, Tab, Escape) | `f35246b` | Waiting for review (stacked on #64) |
-| 10 | #67 | Airport codes ("LAX") from Loreway's own FAA list, offline too | `3353885` | Airport list check green; waiting for review (stacked on #66) |
-| check | #65 | DO NOT MERGE: every open PR together (the stack, #56, #57) | `4a91da3` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
+| 10 | #67 | Airport codes ("LAX") from Loreway's own FAA list, offline too | `3fdc3e1` (code `3353885`) | Airport list check green; waiting for review (stacked on #66) |
+| 11 | #68 | Search server: Stadia Maps, Geoapify and LocationIQ adapters (not deployed, no key) | head of `feat/search-providers` | Server tests 8/0; waiting for review (stacked on #67) |
+| check | #65 | DO NOT MERGE: every open PR together (the stack through #68, #56, #57) | `f0db4cb` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
 | any | #56 | Highway 395 road line (Los Angeles–Bishop pilot) | `73e0041` | Waiting for review; Olancha-gap decision open; conflicts with the stack in `route.js` (resolve when it's next) |
 | any | #57 | iPhone proof of concept (draft) | `57116b8` | Every iPhone check not tested; Edward's Mac, Xcode and iPhone needed |
 | docs | #58 | Address evaluation and provider comparison (draft) | `9a67d0d` | Waiting for Mike's third review |
@@ -71,7 +72,8 @@ Mike then takes the correction, and I move on to the next independent feature.
   - campgrounds, 14 of 25;
   - trailheads, 6 of 25.
 
-  The Park Service lists didn't answer (HTTP 502).
+  The Park Service lists answered HTTP 502 to every request from CI, so they aren't measured.
+- **Shared town names (#60):** for 50 random "Town, ST" pairs whose town name exists in three or more states, Photon put the right town first 47 times. A same-named town elsewhere was never first. #63's state ordering changed nothing; I said so on #63 and offered to drop it.
 - **National benchmark (#60):** run 51750749122 at `f1c955d` covered 243 library buildings and 80 homes across all 50 states and DC. Only free services were used. Full tables are in the #60 comment.
   - **Libraries:** the live site's rules use the exact address for 129 (53%). With a Census fallback the person confirms, 189 (78%) are usable or confirmable. Remote places are weakest, at 39% and 68%.
   - **Homes:** 12 exact (15%), because most OpenStreetMap buildings have no house number. With the fallback, 58 (72%), but Census positions are estimates: only 16 of its 53 word matches are within 100 ft of the National Address Database position.
@@ -90,6 +92,11 @@ Mike then takes the correction, and I move on to the next independent feature.
    - **What Edward would do:** create the account and a restricted key with a daily quota and budget alert, and choose hosting for the search server.
    - **Price:** HERE lists about 30,000 free requests a month, then about $0.88 per 1,000 (secondary sources; confirm in the account).
    - **Before anyone else uses it:** an authorized evaluation run on the fixed comparison set (#58's workflow).
+   - **Cheaper candidates found Dec 25.** These add OpenAddresses (government address points) to OpenStreetMap, which is exactly where Photon is thin, and they allow results on our map. The search server can use each one (#68, no key):
+     - **Stadia Maps:** the free plan doesn't allow commercial use. Starter is 20 USD a month for 1M credits, and a forward geocode is 20 credits.
+     - **Geoapify:** free for 3,000 credits a day, commercial use allowed with "Powered by Geoapify" and data credit. Its API 10 plan is 59 USD a month for 10,000 a day.
+     - **LocationIQ:** free for 5,000 a day, with limited commercial use and a prominent link back.
+   - **Next step after choosing:** confirm the prices in the account. Then I add the chosen one to the paid evaluation tool (about an hour) for an authorized comparison run.
 3. **Staging for iPhone testing before a merge.** GitHub Pages serves only `main`. Options:
    - a protected preview host;
    - a second repository;
