@@ -2583,6 +2583,30 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'IL first for "IL" and "Illinois", the rest in their order; no state typed: unchanged; a corner shows the note and opens Choose on map, the street still listed below; 9 corner and non-corner phrasings judged right' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
+  await test('address search · matching from the national sweep: any apostrophe is one apostrophe ("Coeur D`alene") and a leading "The" in a town is ignored ("Bronx" = "The Bronx"), so those are used; a direction on the other side of the name ("N 5th Av" for "5th Avenue North") stays unnamed and unused, as #59\'s review decided', async () => {
+    const F = { cda: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '702', street: 'East Front Avenue', city: "Coeur d'Alene", state: 'Idaho', postcode: '83814' }, 47.6747, -116.7783),
+      bronx: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '650', street: 'West 235th Street', city: 'New York', district: 'The Bronx', state: 'New York', postcode: '10463' }, 40.8858, -73.9083),
+      waite: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '253', street: '5th Avenue North', city: 'Waite Park', state: 'Minnesota', postcode: '56387' }, 45.5571, -94.2236),
+      mill: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '101', street: 'North Mill Street', city: 'Rushford', state: 'Minnesota', postcode: '55971' }, 43.8105, -91.7535) };
+    const by = q => /spring st/i.test(q) ? [AD.laHall] : /coeur/i.test(q) ? [F.cda] : /235/.test(q) ? [F.bronx] : /waite/i.test(q) ? [F.waite] : /rushford/i.test(q) ? [F.mill] : [];
+    const r = {}, errs = [];
+    for (const [k, to] of [['cda', '702 E Front Ave, Coeur D`alene, ID 83814'], ['bronx', '650 W 235th St, Bronx, NY 10463']]) {
+      const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); await addrSearch(ctx, by);
+      await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', to); await page.waitForTimeout(1500); r[k] = await boxState(page); errs.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); await addrSearch(ctx, by);
+      await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+      await page.fill('#rtToQ', '253 N 5th Av, Waite Park, MN 56387'); await page.waitForTimeout(1500); r.swap = await boxState(page);
+      await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(600); r.swapEnter = await boxState(page);
+      await page.fill('#rtToQ', '101 Mill Street S, Rushford, MN 55971'); await page.waitForTimeout(1500); r.opposite = await boxState(page);
+      errs.push(...errors); await ctx.close(); }
+    const bad = [];
+    if (!(r.cda.chosen && r.cda.result && /702 East Front Avenue, Coeur d.Alene, ID 83814/.test(r.cda.full + r.cda.to))) bad.push(`Coeur d'Alene not used: ${JSON.stringify(r.cda)}`);
+    if (!(r.bronx.chosen && r.bronx.result && /650 West 235th Street/.test(r.bronx.full + r.bronx.to))) bad.push(`Bronx not used: ${JSON.stringify(r.bronx)}`);
+    if (!(r.swap.list.length && !r.swap.list.some(x => /Different/.test(x)) && !r.swap.chosen && !r.swapEnter.chosen && !r.swapEnter.result)) bad.push(`moved direction: ${JSON.stringify(r.swap.list)} enter chosen ${r.swapEnter.chosen} planned ${r.swapEnter.result}`);
+    if (!(!r.opposite.chosen && !r.opposite.list.some(x => /Different/.test(x)))) bad.push(`opposite direction: ${JSON.stringify(r.opposite.list)}`);
+    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'Coeur d’Alene and the Bronx used; "N 5th Av" against 5th Avenue North: listed with no difference named, not used even with Enter; "Mill Street S" against North Mill Street: the same' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;

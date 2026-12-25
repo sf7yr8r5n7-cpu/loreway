@@ -77,6 +77,24 @@ Written December 24, 2026, for Edward's full-build directive (section 5). Short 
 
 **A10. Staging is a decision.** GitHub Pages serves one site per repository, so a branch can't be tried on an iPhone before it's merged. Options are in the decision list: a protected preview host, a second repository, or Pages environments.
 
+**A11. The suggestion list's order follows what was typed; nothing else changes (#62, #63).**
+- **Typed street address:** word-for-word matches come first (sure positions before estimated ones), then near misses with one named difference, then the rest in their existing order.
+- **Typed state:** for a place name with a state ("Springfield, IL"), the map results in that state come first. Loreway's own places stay on top.
+- **Why:** the service's order is not the person's intent. Changing only the order never hides or chooses anything, so it is safe to reverse.
+
+**A12. Corners are not looked up (#63).** No service Loreway uses answers intersections; Photon answers with one of the streets. The list says so and offers Choose on map, rather than letting a street stand in for a corner. Revisit if a provider with intersection search is approved.
+
+**A13. Matching equivalences come from measured misses, and the evaluator learns them at the same time (#64, #60).**
+- **Adopted:**
+  - Every kind of apostrophe counts as one apostrophe.
+  - A town's leading "The" is only an article.
+- **Not adopted:**
+  - Naming the same direction on the other side of the name ("N 5th Av" for "5th Avenue North") as a difference. #59's review ruled that a difference in two direction slots is never named. It's in the decision list for Mike.
+  - A missing map ZIP code: it would let an unconfirmed ZIP count as a match.
+  - Town aliases such as Roxbury for Boston: they need data.
+- **The evaluator** (`tools/address-eval/grade.mjs`) gets each equivalence the site gets, so a correct use is never scored as wrong. A different town still scores as different.
+- **What the sweep showed:** most misses are missing map data (92 of 114 library misses), not matching rules.
+
 ## 4. Where each concern lives
 
 | Concern | Files |

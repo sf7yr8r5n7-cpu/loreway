@@ -387,7 +387,7 @@ const ABBR=Object.assign(Object.create(null),{north:'n',south:'s',east:'e',west:
  first:'1',second:'2',third:'3',fourth:'4',fifth:'5',sixth:'6',seventh:'7',eighth:'8',ninth:'9',tenth:'10'}); // numbered streets: 7, 7th and Seventh are one token (#51 review)
 // A unit is dropped only with its marker (Ste 100, Apt 4B, # 4); any other number after the street must match, or nothing is chosen.
 const UNIT=new Set(['ste','apt','unit','bldg','fl','rm','#']),HN=/^\d+[a-z]?(?:[-\/]\d+[a-z]?)?$/;
-function rawToks(x){return norm(String(x||'')).replace(/[.'’]/g,'').replace(/#/g,' # ').replace(/,/g,' ').split(/\s+/).filter(Boolean)}
+function rawToks(x){return norm(String(x||'')).replace(/[.'’‘ʻ`´]/g,'').replace(/#/g,' # ').replace(/,/g,' ').split(/\s+/).filter(Boolean)}
 function canon(t){const a=ABBR[t];if(a)return a;const m=/^(\d+)(?:st|nd|rd|th)$/.exec(t);return m?m[1]:t}
 function toks(x){return rawToks(x).map(canon)}
 // Inside South Dakota, "SD Highway 244" and "State Highway 244" are the same road. "US", "County" and a bare "Highway 244" are not the same claim.
@@ -421,7 +421,7 @@ function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T=[canon(raw
  // What is left is the town, then maybe the state. Words like "New York" or "Washington" can be either, so both readings are
  // tried: the last words as the state, and all of them as the town. Every word must be accounted for.
  const judge=(rest,st)=>{let M=rest.map(canon);while(M.length>2&&UNIT.has(M[0]))M=M.slice(2); // "Ste 100", "# 4"; a bare number stays, so it must match
-  if(st&&e.st!==st)return '';const city=M.join(' ');if(city&&![e.city,e.locality,e.district].some(c=>c&&toks(c).join(' ')===city))return '';return zip||city?'exact':'loose'};
+  if(st&&e.st!==st)return '';const nt=x=>x.replace(/^the /,''),city=M.join(' ');if(city&&![e.city,e.locality,e.district].some(c=>c&&nt(toks(c).join(' '))===nt(city)))return '';return zip||city?'exact':'loose'};
  let best=judge(r,'');
  for(let k=Math.min(3,r.length);k>=1&&best!=='exact';k--){const c=stCode(r.slice(r.length-k).join(' '));if(c){const v=judge(r.slice(0,r.length-k),c);if(v==='exact'||!best)best=v;break}}
  return best}
