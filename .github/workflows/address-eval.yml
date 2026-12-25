@@ -38,5 +38,8 @@ jobs:
         run: node --test tools/address-eval/national.test.mjs
       - name: National sweep (public library buildings in every state; homes where the National Address Database has them)
         run: |
-          if git fetch -q --depth 1 origin fix/address-matching; then git show FETCH_HEAD:dist/route.js > /tmp/route-fix.js; echo "Second rules: fix/address-matching at $(git rev-parse FETCH_HEAD)"; node tools/address-eval/national.mjs --also /tmp/route-fix.js
-          else node tools/address-eval/national.mjs; fi
+          # the second rule set is the newest matching branch that exists: street-name normalization (stacked on #62), else #59
+          for b in feat/address-normalize fix/address-matching; do
+            if git fetch -q --depth 1 origin "$b"; then git show FETCH_HEAD:dist/route.js > /tmp/route-fix.js; echo "Second rules: $b at $(git rev-parse FETCH_HEAD)"; break; fi
+          done
+          if [ -s /tmp/route-fix.js ]; then node tools/address-eval/national.mjs --also /tmp/route-fix.js; else node tools/address-eval/national.mjs; fi

@@ -78,8 +78,8 @@ export async function sampleNational({ fetch, seed = 20261225, perClass = 1, hom
 
 // What the live site would do with Photon's reply, using its own rules: it uses an address without asking only when exactly one
 // distinct result fits exactly. Then, separately, how the chosen result compares with what was typed (strict words).
+const asApp = e => ({ addr: true, hn: e.hn, street: e.street, city: e.city, locality: e.locality, district: e.district, st: e.st, postcode: e.zip });
 export function liveChoice(q, res, app) {
-  const asApp = e => ({ addr: true, hn: e.hn, street: e.street, city: e.city, locality: e.locality, district: e.district, st: e.st, postcode: e.zip });
   const fits = res.filter(e => e.hn && e.street).filter(e => app.addrFit(q, asApp(e)) === 'exact');
   const uniq = fits.filter((e, i) => fits.findIndex(x => x.hn === e.hn && app.toks(x.street).join() === app.toks(e.street).join() && x.zip === e.zip && feet(x.lat, x.lon, e.lat, e.lon) < 1056) === i);
   return uniq.length === 1 ? uniq[0] : null;
@@ -119,6 +119,14 @@ export async function main(argv, { fetch = globalThis.fetch, env = process.env, 
     for (const g of groups) { add('WORDS', g, 'live site + Census fallback', 'asked'); add('WORDS', g, 'live site + Census fallback', row.live === 'used: exact' ? 'used: exact' : offered ? 'offered: estimated position, person confirms' : row.live); }
     if (offered) bs.fallback++;
     if (e.kind === 'public building') log('ROW-NATIONAL ' + JSON.stringify({ q, cls: e.cls, ...row }));
+    // Why a public building's address wasn't used exactly: the closest entry from each service, with its house number reported only as
+    // the same or not (an entry near a library can be someone's home), and how each rule set judged Photon's closest entry.
+    if (e.kind === 'public building' && (row.live !== 'used: exact' || row.photon !== 'exact')) {
+      const hn = x => String(x || '').toLowerCase().replace(/[^0-9a-z]/g, ''), bp = best(typed, ph.res).e, bc = best(typed, ce.res).e;
+      const pick = x => x ? { hn_same: hn(x.hn) === hn(e.hn), street: x.street, city: x.city, locality: x.locality, district: x.district, county: x.county, st: x.st, zip: x.zip } : null;
+      const fit = r => bp && bp.hn && bp.street && r ? r.addrFit(q, asApp(bp)) || 'no fit' : null;
+      log('MISS-PUBLIC ' + JSON.stringify({ q, cls: e.cls, photon: row.photon, live: row.live, live_fit: fit(app), fix_fit: fit(app2), photon_best: pick(bp), photon_with_numbers: ph.res.filter(x => x.hn).length, census: row.census, census_best: pick(bc) }));
+    }
   }
   for (const t in T) for (const g in T[t]) for (const p in T[t][g]) log(`${t} | ${g} | ${p} | ${JSON.stringify(T[t][g][p])}`);
   for (const st of STATES) { const c = S.cover[st], b = byState[st] || { sampled: 0, live: 0, photon: 0, census: 0, fallback: 0 }; log(`STATE ${st} | ${JSON.stringify({ libraries: c.libraries, homes: c.homes, classes: c.classes.length, live_exact: b.live, photon_exact: b.photon, census_exact: b.census, fallback_offers: b.fallback, source_errors: c.sourceErrors })}`); }
