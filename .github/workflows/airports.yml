@@ -1,0 +1,25 @@
+# dist/airports.js must be exactly what tools/airports/build.mjs builds from the FAA data (public domain). On a difference this prints
+# the new file so it can be reviewed and committed; nothing here writes to the repository.
+name: Airport codes list
+on:
+  pull_request:
+    paths: ['tools/airports/**', 'dist/airports.js', '.github/workflows/airports.yml']
+permissions:
+  contents: read
+concurrency:
+  group: airports-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: rebuild and compare the airport codes list
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Builder tests (no network)
+        run: node --test tools/airports/test.mjs
+      - name: Rebuild from the FAA data and compare
+        run: node tools/airports/build.mjs --check

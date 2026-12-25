@@ -2647,6 +2647,24 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `focus on the map with Use off; arrows moved ${r.start.coords} → ${r.moved.coords}; 24 Tab and Shift+Tab presses stayed inside; Escape returned to the To box` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
+  await test('airport codes · "lax" or "BIH" offers the airport from Loreway\'s own FAA list, offline too; capitals put it first, "San" keeps Loreway\'s places first; Enter on a code picks it', async () => {
+    const log = [], { ctx, page, errors } = await open(APP, { width: 375, height: 812, log });
+    await page.evaluate(() => { lwSetOnline(false); go('route'); }); await page.waitForTimeout(300);
+    const r = {}, typeIn = async (v, k) => { await page.fill('#rtToQ', v); await page.waitForTimeout(900); r[k] = await boxState(page); };
+    await typeIn('lax', 'lax'); await typeIn('SAN', 'SAN'); await typeIn('San', 'San');
+    await page.fill('#rtToQ', 'bih'); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(600); r.enter = await boxState(page);
+    r.count = await page.evaluate(() => Array.isArray(window.LW_AIRPORTS) ? window.LW_AIRPORTS.length : 0);
+    await ctx.close();
+    const bad = [], at = (l, re) => l.findIndex(x => re.test(x));
+    if (r.count < 300) bad.push(`list has ${r.count} airports`);
+    if (!/^Los Angeles International Airport \(LAX\)Airport · code LAX · Los Angeles, CA/.test(r.lax.list[0] || '')) bad.push(`lax: ${JSON.stringify(r.lax.list)}`);
+    if (!/^San Diego International Airport \(SAN\)/.test(r.SAN.list[0] || '')) bad.push(`SAN not first: ${JSON.stringify(r.SAN.list.slice(0, 4))}`);
+    { const L = r.San.list, a = at(L, /\(SAN\)/); if (!(a > 0 && L.slice(0, a).every(x => /City$|Loreway place #\d+$/.test(x)))) bad.push(`San: ${JSON.stringify(L)}`); }
+    if (!(r.enter.chosen && /^Bishop Airport \(BIH\)/.test(r.enter.to))) bad.push(`Enter on "bih": ${JSON.stringify({ chosen: r.enter.chosen, to: r.enter.to })}`);
+    if (log.some(u => /photon|komoot|census|arcgis/i.test(u))) bad.push('a request was sent while offline: ' + log.filter(u => /photon|komoot|census|arcgis/i.test(u)).slice(0, 2).join(' '));
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `${r.count} airports on the device; "lax" → LAX first; "SAN" → San Diego first; "San" → Loreway places first; Enter on "bih" chose Bishop Airport (BIH); nothing sent (Online off)` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;
