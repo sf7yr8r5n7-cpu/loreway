@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: '22'
       - name: Tool tests (no network)
-        run: node --test tools/address-eval/test.mjs tools/address-eval/national.test.mjs
+        run: node --test tools/address-eval/test.mjs tools/address-eval/national.test.mjs tools/address-eval/places.test.mjs
       - name: Compare the free services
         run: |
           if git fetch -q --depth 1 origin fix/address-matching; then git show FETCH_HEAD:dist/route.js > /tmp/route-fix.js; echo "Second rules: fix/address-matching at $(git rev-parse FETCH_HEAD)"; node tools/address-eval/run.mjs --also /tmp/route-fix.js
@@ -43,3 +43,16 @@ jobs:
             if git fetch -q --depth 1 origin "$b"; then git show FETCH_HEAD:dist/route.js > /tmp/route-fix.js; echo "Second rules: $b at $(git rev-parse FETCH_HEAD)"; break; fi
           done
           if [ -s /tmp/route-fix.js ]; then node tools/address-eval/national.mjs --also /tmp/route-fix.js; else node tools/address-eval/national.mjs; fi
+  places:
+    name: named places sweep (airports, stations, campgrounds, trailheads, visitor centers, museums; free service)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tool tests (no network)
+        run: node --test tools/address-eval/places.test.mjs
+      - name: Named places sweep (public U.S. government lists; Photon only)
+        run: node tools/address-eval/places.mjs --per-kind 25

@@ -8,7 +8,7 @@
 //                     and DC, with official coordinates and an urban-centric locale: city (11-13), suburb (21-23), town (31-33),
 //                     rural (41-42), remote (43). One random outlet per locale per state.
 //   homes             U.S. DOT National Address Database, from a small window around the state's sampled town and rural (else any)
-//                     library, as run.mjs samples small windows (counting a whole state is too slow for that service). States the
+//                     library, as run.mjs samples small windows (a whole-state count and offset failed in every state). States the
 //                     database doesn't cover get none. Held in memory and never printed; only totals leave this program.
 // Free services only: Photon (judged by the live site's own rules from route.js) and the Census geocoder. No key is read.
 import { grade, best, feet, place } from './grade.mjs';
