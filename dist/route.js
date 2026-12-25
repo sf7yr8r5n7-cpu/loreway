@@ -348,8 +348,14 @@ function addRecs(s,q,recs,aq){for(const r of recs||[]){if(r.cc&&r.cc!=='US')cont
    e={name,lat,lon,kind:aq?'Map search · not an exact address':zipArea?'ZIP code area · approximate':'Map search',type,st:stCode(r.state),...(aq?{priv:true}:{}),...(zipArea?{area:true}:{})};
   // a repeat of a listed entry only when it is also in the same place; same-named places elsewhere stay separate choices
   if(localMatches(q).concat(s.res).some(x=>!x.addr&&norm(x.name)===norm(name)&&ident(x).sts.join()===ident(e).sts.join()&&miles(x.lat,x.lon,e.lat,e.lon)<2))continue;s.res.push(e)}}
-// The list for a box: built-in matches, then the map results for this exact entry (if any).
-function refill(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value,s=srch[w];if(s&&s.g===qGen[w]&&addrLike(q))for(const e of s.res)e.diff=addrWhy(q,e);sugs[w]=localMatches(q).concat(s&&s.g===qGen[w]?s.res:[]);showSugs(w)}
+// The list for a box: built-in matches, then the map results for this exact entry (if any). For a typed street address, what
+// matches it word for word comes first (a sure position before an estimated one, a full match before one with no town or ZIP),
+// then a near miss that differs in one named way; everything else keeps its order. Only the order changes: nothing is chosen,
+// hidden or relabelled here.
+function addrRank(q,e){const f=addrFit(q,e);return f==='exact'?(e.approx?1:0):f==='loose'?(e.approx?3:2):e.diff?4:5}
+function refill(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value,s=srch[w],mine=s&&s.g===qGen[w],al=addrLike(q);if(mine&&al)for(const e of s.res)e.diff=addrWhy(q,e);
+ let list=localMatches(q).concat(mine?s.res:[]);if(al)list=list.map((e,i)=>[addrRank(q,e),i,e]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
+ sugs[w]=list;showSugs(w)}
 function scopeNote(){const el=$('rtScope');if(el)el.hidden=lwOnline();const g=$('rtGeoNote');if(g){g.hidden=!lwOnline();g.textContent=geoNoteText()}} // what is sent, said before anything is typed (#50)
 function startSearch(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value;if(!lwOnline()||q.trim().length<3||(srch[w]&&srch[w].g===qGen[w]))return;clearTimeout(geoT[w]);online(w,q,qGen[w])}
 // When a search answers, an action that was waiting for it (Plan, Enter, the home hand-off) carries on, but only if neither
@@ -435,7 +441,7 @@ function pickAddr(w,q,id){const r=resolveAddr(w,q),box=w==='from'?'starting poin
   :'No address matching “'+q+'” was found. Check the house number, street, city and ZIP code. Address search covers the lower 48 states.');
  if(!r.many&&!r.loose)handOffer(r.offline?'offline':r.failed?'failed':'none'); // several matches or a missing city: the person picks or completes it instead
  $(id).focus();return 'choose'}
-window.routeAddr={addrLike,addrFit,addrWhy,looksAddr}; // for tests
+window.routeAddr={addrLike,addrFit,addrWhy,looksAddr,addrRank}; // for tests
 window.routeEnds=()=>trip&&!trip.custom&&trip.A&&trip.B&&!trip.A.here?[[+(+trip.A.lat).toFixed(5),+(+trip.A.lon).toFixed(5)],[+(+trip.B.lat).toFixed(5),+(+trip.B.lon).toFixed(5)]]:null; // for tests; never the device position
 function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=parts.length>1,qst=qual?stCode(parts[parts.length-1]):'',full=norm(q.replace(/\s*,\s*/g,', '));
  const fit=e=>base(e)===b&&(!qual||norm(e.name)===full||(!!qst&&ident(e).sts.includes(qst)));

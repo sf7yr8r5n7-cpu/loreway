@@ -2539,6 +2539,27 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !pageErr.length && !bad.length, detail: bad.join(' | ') || 'ZIP 93514 shown as an approximate area; public site: Census and the search server off, ?ff named; staging/local/test detected; the log kept the error and dropped the typed address' + (pageErr.length ? ' | errors: ' + pageErr.join('; ') : '') };
   });
 
+  await test('address search · ranking: a typed street address lists what matches it word for word first (a sure position before an estimated one), then a near miss that differs in one named way; everything else keeps its order; a place name keeps the usual order; nothing is chosen for the person', async () => {
+    const r = {}, errs = [], at = (l, re) => l.findIndex(x => re.test(x));
+    { const { ctx, page, errors } = await open(APP, { width: 375, height: 812 });
+      await addrSearch(ctx, q => /90012$/.test(q) ? [AD.ar, AD.ncEast, AD.va, AD.laHall] : /90013$/.test(q) ? [AD.ar, AD.laHall] : /^spring street$/i.test(q) ? [AD.ar, AD.laHall] : []);
+      await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+      await page.fill('#rtToQ', '200 N Spring St, Los Angeles, CA 90012'); await page.waitForTimeout(1500); r.exact = await boxState(page);
+      await page.fill('#rtToQ', '200 N Spring St, Los Angeles, CA 90013'); await page.waitForTimeout(1500); r.near = await boxState(page);
+      await page.fill('#rtToQ', 'Spring Street'); await page.waitForTimeout(1500); r.place = await boxState(page);
+      errs.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP + '?ff=census', { width: 375, height: 812 }); await addrSearch(ctx, () => [AD.ar]); await censusMock(ctx, CEN_BISHOP);
+      await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+      await page.fill('#rtToQ', BISHOP); await page.waitForTimeout(1800); r.est = await boxState(page); errs.push(...errors); await ctx.close(); }
+    const bad = [], E = r.exact.list, N = r.near.list, P = r.place.list, S = r.est.list, FORD = /Fordyce/, LA = /^200 North Spring Street, Los Angeles, CA 90012Address/;
+    if (!(LA.test(E[0] || '') && 0 < at(E, FORD) && at(E, FORD) < at(E, /Seven Springs/) && at(E, /Seven Springs/) < at(E, /Falls Church/))) bad.push(`exact match: ${JSON.stringify(E)}`);
+    if (!(LA.test(N[0] || '') && /Different: ZIP code 90012, not 90013/.test(N[0]) && at(N, FORD) > 0)) bad.push(`near miss: ${JSON.stringify(N)}`);
+    if (!(at(P, FORD) >= 0 && at(P, FORD) < at(P, /Los Angeles, CA 90012/))) bad.push(`place name: ${JSON.stringify(P)}`);
+    if (!(/^377 W Line St, Bishop, CA 93514Address · estimated position/.test(S[0] || '') && at(S, FORD) > 0)) bad.push(`estimated position: ${JSON.stringify(S)}`);
+    for (const [k, v] of Object.entries(r)) if (v.result || v.chosen) bad.push(`${k}: something was chosen (planned ${v.result}, chosen ${v.chosen})`);
+    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'the exact address moved from last to first, the rest in their order; a one-ZIP near miss first; a place name unchanged; an estimated Census position above an unrelated result; nothing chosen' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;
