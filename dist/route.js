@@ -253,7 +253,7 @@ function openPin(w){if(!lwFlag('pins')||!window.L)return;pinFor=w;const o=$('pin
  const e=ends[w]||ends[w==='from'?'to':'from'];
  if(!pinMap){pinMap=L.map('pinMap',lwMapFeel());lwBaseTiles(pinMap);pinMap.on('move',pinShow)}
  setTimeout(()=>{pinMap.invalidateSize();if(e&&validPoint(+e.lat,+e.lon))pinMap.setView([+e.lat,+e.lon],e.pin||e.addr?16:11);else pinMap.setView([39.5,-98.35],4);pinShow()},30);
- $('pinOffline').hidden=lwOnline();$('pinUse').focus()}
+ $('pinOffline').hidden=lwOnline();$('pinMap').focus()}
 function pinShow(){if(!pinMap)return;const c=pinMap.getCenter(),z=pinMap.getZoom();$('pinCoords').textContent=c.lat.toFixed(5)+', '+c.lng.toFixed(5);$('pinUse').disabled=z<12;
  $('pinHint').textContent=z<12?'Zoom in closer to place the pin precisely.':'The pin marks the center of the map.'}
 function closePin(){$('pinPick').hidden=true;document.body.classList.remove('pinOpen');const w=pinFor;pinFor=null;if(w)$(w==='from'?'rtFromQ':'rtToQ').focus()}
@@ -590,7 +590,9 @@ function init(){if(!$('route'))return;cityOptions();$('rtPlan').onclick=plan;$('
   inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();next()}else if(ev.key==='Escape'){sugs[w]=[];showSugs(w)}}}
  $('rtHere').onclick=()=>useHere(false);
  for(const w of ['from','to']){const pb=$(w==='from'?'rtFromPin':'rtToPin');if(pb){pb.hidden=!lwFlag('pins');pb.onclick=()=>openPin(w)}const sb=$(w==='from'?'rtFromSave':'rtToSave');if(sb)sb.onclick=()=>{if(savePlace(ends[w]))saveBtns()}}
- if($('pinUse')){$('pinUse').onclick=usePin;$('pinCancel').onclick=closePin;$('pinPick').addEventListener('keydown',ev=>{if(ev.key==='Escape')closePin()})}
+ if($('pinUse')){$('pinUse').onclick=usePin;$('pinCancel').onclick=closePin;$('pinPick').addEventListener('keydown',ev=>{if(ev.key==='Escape'){closePin();return}if(ev.key!=='Tab')return;
+  const f=[...$('pinPick').querySelectorAll('a[href],button,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled&&x.offsetParent!==null);if(!f.length)return;
+  const first=f[0],last=f[f.length-1];if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus()}else if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus()}})}
  if($('plClearRecent')){$('plClearRecent').onclick=()=>plClear('recent');$('plClearSaved').onclick=()=>plClear('saved');$('plRow').hidden=!lwFlag('places');plCounts()}
  $('rtVia').addEventListener('change',()=>{pendingGo=null;withdrawTrip()}); // a different through city is a different route
  $('rtRun').addEventListener('change',runNote);runNote();

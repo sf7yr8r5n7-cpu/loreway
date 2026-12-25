@@ -2607,6 +2607,27 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'Coeur d’Alene and the Bronx used; "N 5th Av" offered first with "Different: listed as 5th Avenue North" and not used even with Enter; "Mill Street S" against North Mill Street: no difference offered, nothing used' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
   });
 
+  await test('address search · Choose on map works from the keyboard: focus moves into the picker (to the map) even while "Use" is off, arrows move the map, Tab and Shift+Tab stay inside, Escape closes and returns to the box', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 });
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+    await page.click('#rtToPin'); await page.waitForTimeout(500);
+    const st = () => page.evaluate(() => { const a = document.activeElement; return { id: a ? a.id : '', inside: !!(a && a.closest('#pinPick')), coords: document.getElementById('pinCoords').textContent, use: document.getElementById('pinUse').disabled, open: !document.getElementById('pinPick').hidden, label: document.getElementById('pinMap').getAttribute('aria-label') || '' }; });
+    const r = { start: await st() };
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight'); await page.waitForTimeout(500); r.moved = await st();
+    // Tab through every control: focus must never leave the dialog
+    const seen = []; for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); seen.push(await page.evaluate(() => !!document.activeElement.closest('#pinPick'))); }
+    for (let i = 0; i < 12; i++) { await page.keyboard.press('Shift+Tab'); seen.push(await page.evaluate(() => !!document.activeElement.closest('#pinPick'))); }
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300); r.closed = await st();
+    await ctx.close();
+    const bad = [];
+    if (!(r.start.open && r.start.inside && r.start.id === 'pinMap' && r.start.use)) bad.push(`focus on open: ${JSON.stringify(r.start)}`);
+    if (!/Arrow keys move it/.test(r.start.label)) bad.push('the map has no keyboard label');
+    if (r.moved.coords === r.start.coords) bad.push(`arrows did not move the map (${r.start.coords})`);
+    if (seen.some(x => !x)) bad.push(`focus left the dialog: ${JSON.stringify(seen)}`);
+    if (!(!r.closed.open && r.closed.id === 'rtToQ')) bad.push(`Escape: ${JSON.stringify(r.closed)}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `focus on the map with Use off; arrows moved ${r.start.coords} → ${r.moved.coords}; 24 Tab and Shift+Tab presses stayed inside; Escape returned to the To box` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;
