@@ -2602,7 +2602,7 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'IL first for "IL" and "Illinois", the rest in their order; no state typed: unchanged; a corner shows the note and opens Choose on map, the street still listed below; 9 corner and non-corner phrasings judged right' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
-  await test('address search · matching from the national sweep: any apostrophe is one apostrophe ("Coeur D`alene") and a leading "The" in a town is ignored ("Bronx" = "The Bronx"), so those are used; the same direction on the other side of the name ("N 5th Av" for "5th Avenue North") is shown as a difference, never used; the opposite direction is not offered as one', async () => {
+  await test('address search · matching from the national sweep: any apostrophe is one apostrophe ("Coeur D`alene") and a leading "The" in a town is ignored ("Bronx" = "The Bronx"), so those are used; a direction on the other side of the name ("N 5th Av" for "5th Avenue North") stays unnamed and unused, as #59\'s review decided', async () => {
     const F = { cda: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '702', street: 'East Front Avenue', city: "Coeur d'Alene", state: 'Idaho', postcode: '83814' }, 47.6747, -116.7783),
       bronx: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '650', street: 'West 235th Street', city: 'New York', district: 'The Bronx', state: 'New York', postcode: '10463' }, 40.8858, -73.9083),
       waite: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '253', street: '5th Avenue North', city: 'Waite Park', state: 'Minnesota', postcode: '56387' }, 45.5571, -94.2236),
@@ -2621,9 +2621,30 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     const bad = [];
     if (!(r.cda.chosen && r.cda.result && /702 East Front Avenue, Coeur d.Alene, ID 83814/.test(r.cda.full + r.cda.to))) bad.push(`Coeur d'Alene not used: ${JSON.stringify(r.cda)}`);
     if (!(r.bronx.chosen && r.bronx.result && /650 West 235th Street/.test(r.bronx.full + r.bronx.to))) bad.push(`Bronx not used: ${JSON.stringify(r.bronx)}`);
-    if (!(/^253 5th Avenue North, Waite Park, MN 56387Address · .*Different: listed as 5th Avenue North/.test(r.swap.list[0] || '') && !r.swap.chosen && !r.swapEnter.chosen && !r.swapEnter.result)) bad.push(`moved direction: ${JSON.stringify(r.swap.list)} enter chosen ${r.swapEnter.chosen} planned ${r.swapEnter.result}`);
+    if (!(r.swap.list.length && !r.swap.list.some(x => /Different/.test(x)) && !r.swap.chosen && !r.swapEnter.chosen && !r.swapEnter.result)) bad.push(`moved direction: ${JSON.stringify(r.swap.list)} enter chosen ${r.swapEnter.chosen} planned ${r.swapEnter.result}`);
     if (!(!r.opposite.chosen && !r.opposite.list.some(x => /Different/.test(x)))) bad.push(`opposite direction: ${JSON.stringify(r.opposite.list)}`);
-    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'Coeur d’Alene and the Bronx used; "N 5th Av" offered first with "Different: listed as 5th Avenue North" and not used even with Enter; "Mill Street S" against North Mill Street: no difference offered, nothing used' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'Coeur d’Alene and the Bronx used; "N 5th Av" against 5th Avenue North: listed with no difference named, not used even with Enter; "Mill Street S" against North Mill Street: the same' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
+  await test('address search · Choose on map works from the keyboard: focus moves into the picker (to the map) even while "Use" is off, arrows move the map, Tab and Shift+Tab stay inside, Escape closes and returns to the box', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 });
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+    await page.click('#rtToPin'); await page.waitForTimeout(500);
+    const st = () => page.evaluate(() => { const a = document.activeElement; return { id: a ? a.id : '', inside: !!(a && a.closest('#pinPick')), coords: document.getElementById('pinCoords').textContent, use: document.getElementById('pinUse').disabled, open: !document.getElementById('pinPick').hidden, label: document.getElementById('pinMap').getAttribute('aria-label') || '' }; });
+    const r = { start: await st() };
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight'); await page.waitForTimeout(500); r.moved = await st();
+    // Tab through every control: focus must never leave the dialog
+    const seen = []; for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); seen.push(await page.evaluate(() => !!document.activeElement.closest('#pinPick'))); }
+    for (let i = 0; i < 12; i++) { await page.keyboard.press('Shift+Tab'); seen.push(await page.evaluate(() => !!document.activeElement.closest('#pinPick'))); }
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300); r.closed = await st();
+    await ctx.close();
+    const bad = [];
+    if (!(r.start.open && r.start.inside && r.start.id === 'pinMap' && r.start.use)) bad.push(`focus on open: ${JSON.stringify(r.start)}`);
+    if (!/Arrow keys move it/.test(r.start.label)) bad.push('the map has no keyboard label');
+    if (r.moved.coords === r.start.coords) bad.push(`arrows did not move the map (${r.start.coords})`);
+    if (seen.some(x => !x)) bad.push(`focus left the dialog: ${JSON.stringify(seen)}`);
+    if (!(!r.closed.open && r.closed.id === 'rtToQ')) bad.push(`Escape: ${JSON.stringify(r.closed)}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `focus on the map with Use off; arrows moved ${r.start.coords} → ${r.moved.coords}; 24 Tab and Shift+Tab presses stayed inside; Escape returned to the To box` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
   // ---- Responsive overflow at PLAN.md widths ----
