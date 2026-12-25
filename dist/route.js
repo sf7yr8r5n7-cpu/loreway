@@ -433,8 +433,6 @@ function addrWhy(q,e){if(!e||!e.addr||addrFit(q,e))return '';const raw=rawToks(q
  for(let i=1;i<=2;i++){const a=raw.slice(1),lead=i===2&&DIRS.has(canon(a[0]||''))?a.slice(1):i===1?a:null;if(!lead||lead.slice(0,n).map(canon).join(' ')!==C.map(canon).join(' '))continue;
   const p1=i===2?dir(a[0]):'';
   for(const [rest,p2] of [[lead.slice(n),''],[lead.slice(n+1),dir(lead[n])]])if((p2||rest.length===lead.length-n)&&(p1!==pre)+(p2!==post)===1&&addrFit([raw[0],...C,...rest].join(' '),{...e,street:C.join(' ')})==='exact')return 'listed as '+e.street}
- if(!pre!==!post){const a=raw.slice(1),d=pre||post,cn=C.map(canon).join(' '),same=(lead,rest)=>lead.slice(0,n).map(canon).join(' ')===cn&&addrFit([raw[0],...C,...rest].join(' '),{...e,street:C.join(' ')})==='exact';
-  if((post&&dir(a[0])===d&&same(a.slice(1),a.slice(1+n)))||(pre&&dir(a[n])===d&&same(a,a.slice(n+1))))return 'listed as '+e.street}
  const bare=t=>{const i=t.findIndex((x,k)=>k&&/^(?:hwy|rte)$/.test(canon(x))&&/^\d/.test(t[k+1]||'')&&(/^(?:us|state|county)$/.test(t[k-1])||t[k-1]===String(e.st||'').toLowerCase()));return i<0?t:t.filter((_,k)=>k!==i-1)},bs=bare([raw[0],...S]).slice(1).join(' ');
  if(/^(?:hwy|rte) \d/.test(toks(bs).join(' '))&&addrFit(bare(raw).join(' '),{...e,street:bs})==='exact')return 'listed as '+e.street;
  return ''}
