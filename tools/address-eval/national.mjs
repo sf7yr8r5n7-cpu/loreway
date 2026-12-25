@@ -7,8 +7,9 @@
 //   public buildings  library outlets (central and branch) from the IMLS Public Libraries Survey FY2021, which covers all 50 states
 //                     and DC, with official coordinates and an urban-centric locale: city (11-13), suburb (21-23), town (31-33),
 //                     rural (41-42), remote (43). One random outlet per locale per state.
-//   homes             U.S. DOT National Address Database, where the state has records (the database does not cover every state).
-//                     Held in memory and never printed; only totals leave this program.
+//   homes             U.S. DOT National Address Database, from a small window around the state's sampled town and rural (else any)
+//                     library, as run.mjs samples small windows (counting a whole state is too slow for that service). States the
+//                     database doesn't cover get none. Held in memory and never printed; only totals leave this program.
 // Free services only: Photon (judged by the live site's own rules from route.js) and the Census geocoder. No key is read.
 import { grade, best, feet, place } from './grade.mjs';
 import { adapters } from './providers.mjs';
@@ -50,26 +51,27 @@ async function arc(fetch, url, params, ms = 25000) {
 export async function sampleNational({ fetch, seed = 20261225, perClass = 1, homes = 2, log = () => {} }) {
   const R = rng(seed), out = [], cover = {};
   for (const st of STATES) {
-    const c = cover[st] = { libraries: 0, homes: 0, classes: [], sourceErrors: 0 };
+    const c = cover[st] = { libraries: 0, homes: 0, classes: [], sourceErrors: 0, errors: [] }, here = [];
+    const fail = e => { c.sourceErrors++; if (c.errors.length < 2) c.errors.push(String(e && e.message || e).slice(0, 80)); };
     for (const [cls, codes] of Object.entries(LOCALES)) {
       try {
         const j = await arc(fetch, LIB, { where: `STABR='${st}' AND C_OUT_TY IN ('CE','BR') AND LOCALE IN (${codes.join(',')})`, outFields: 'STABR,LIBNAME,ADDRESS,CITY,ZIP,LOCALE,LATITUDE,LONGITUD,GEOSTATUS', returnGeometry: 'false', resultRecordCount: '1000', orderByFields: 'FSCSKEY,FSCS_SEQ' });
         const rows = (j.features || []).map(f => libEntry(f.attributes || {}, cls)).filter(Boolean);
-        for (let k = 0; k < perClass && rows.length; k++) { const e = rows.splice(Math.floor(R() * rows.length), 1)[0]; out.push(e); c.libraries++; if (!c.classes.includes(cls)) c.classes.push(cls); }
-      } catch (e) { c.sourceErrors++; }
+        for (let k = 0; k < perClass && rows.length; k++) { const e = rows.splice(Math.floor(R() * rows.length), 1)[0]; out.push(e); c.libraries++; if (!c.classes.includes(cls)) c.classes.push(cls); here.push(e); }
+      } catch (e) { fail(e); }
     }
     if (homes > 0) {
-      try {
-        const n = (await arc(fetch, NAD, { where: `State='${st}'`, returnCountOnly: 'true' })).count || 0;
-        if (n > 0) {
-          const off = Math.floor(R() * Math.max(0, n - 200));
-          const j = await arc(fetch, NAD, { where: `State='${st}'`, outFields: 'Add_Number,AddNo_Full,StNam_Full,Unit,Inc_Muni,Post_City,Uninc_Comm,Census_Plc,State,Zip_Code,Longitude,Latitude,UUID', returnGeometry: 'false', resultOffset: String(off), resultRecordCount: '200', orderByFields: 'UUID' });
-          const rows = (j.features || []).map(f => nadEntry(f.attributes || {})).filter(Boolean);
-          for (let k = 0; k < homes && rows.length; k++) { out.push(rows.splice(Math.floor(R() * rows.length), 1)[0]); c.homes++; }
-        }
-      } catch (e) { c.sourceErrors++; }
+      const spots = [...here.filter(e => e.cls === 'town' || e.cls === 'rural'), ...here.filter(e => e.cls !== 'town' && e.cls !== 'rural')].filter(e => isFinite(e.lat) && isFinite(e.lon));
+      for (const sp of spots) {
+        if (c.homes >= homes) break;
+        try {
+          const d = 0.03, j = await arc(fetch, NAD, { where: '1=1', outFields: 'Add_Number,AddNo_Full,StNam_Full,Unit,Inc_Muni,Post_City,Uninc_Comm,Census_Plc,State,Zip_Code,Longitude,Latitude,UUID', returnGeometry: 'false', resultRecordCount: '300', geometryType: 'esriGeometryEnvelope', inSR: '4326', geometry: [sp.lon - d, sp.lat - d, sp.lon + d, sp.lat + d].join(',') });
+          const rows = (j.features || []).map(f => nadEntry(f.attributes || {})).filter(e => e && e.st === st);
+          if (rows.length) { out.push(rows[Math.floor(R() * rows.length)]); c.homes++; }
+        } catch (e) { fail(e); }
+      }
     }
-    log(`SAMPLE ${st}: ${c.libraries} public buildings (${c.classes.join(', ') || 'none'}), ${c.homes} homes${c.sourceErrors ? `, ${c.sourceErrors} source errors` : ''}`);
+    log(`SAMPLE ${st}: ${c.libraries} public buildings (${c.classes.join(', ') || 'none'}), ${c.homes} homes${c.sourceErrors ? `, ${c.sourceErrors} source errors (${c.errors.join('; ')})` : ''}`);
   }
   return { list: out, cover };
 }
