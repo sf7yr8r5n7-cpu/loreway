@@ -12,13 +12,13 @@ import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath }
 
 export const URL = 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_Aviation_Facilities/FeatureServer/0/query';
 const FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dist/airports.js');
-const ABBR = { RGNL: 'Regional', INTL: 'International', MUNI: 'Municipal', MEML: 'Memorial', CO: 'County', CNTY: 'County', ARPT: 'Airport', FLD: 'Field', APT: 'Airport', ARPK: 'Airpark', NATL: 'National', MTN: 'Mountain', MT: 'Mount', FT: 'Fort', ST: 'St.', SAN: 'San', GTR: 'Greater', JNT: 'Joint', HBR: 'Harbor', HEL: 'Heliport', NAS: 'NAS', AFB: 'AFB', ARB: 'ARB', JRB: 'JRB', NW: 'Northwest', SW: 'Southwest', NE: 'Northeast', SE: 'Southeast', N: 'North', S: 'South', E: 'East', W: 'West' };
+const ABBR = { RGNL: 'Regional', INTL: 'International', MUNI: 'Municipal', MEML: 'Memorial', CO: 'County', CNTY: 'County', ARPT: 'Airport', FLD: 'Field', APT: 'Airport', ARPK: 'Airpark', NATL: 'National', NTL: 'National', WM: 'William', MTN: 'Mountain', MT: 'Mount', FT: 'Fort', ST: 'St.', SAN: 'San', GTR: 'Greater', JNT: 'Joint', HBR: 'Harbor', HEL: 'Heliport', NAS: 'NAS', AFB: 'AFB', ARB: 'ARB', JRB: 'JRB', NW: 'Northwest', SW: 'Southwest', NE: 'Northeast', SE: 'Southeast', N: 'North', S: 'South', E: 'East', W: 'West' };
 const SMALL = new Set(['AND', 'OF', 'THE', 'AT']);
 const word = (w, i) => ABBR[w] || (i && SMALL.has(w) ? w.toLowerCase() : w !== 'MC' && /^[A-Z]{2,3}$/.test(w) && /[^AEIOUY]{3}|^[^AEIOUY]{2}$/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase());
 // "MC CARRAN" is McCarran; "NATL/ADAMS FLD" is National/Adams Field; "BILL AND HILLARY" keeps a small "and"
 export const nice = s => String(s || '').trim().replace(/\bMC\s+(?=[A-Z])/g, 'MC').split(/\s+/).filter(Boolean)
   .map((x, i) => x.split(/([-/])/).map(p => p === '-' || p === '/' ? p : /^MC[A-Z]{2,}$/.test(p) ? 'Mc' + p.charAt(2) + p.slice(3).toLowerCase() : word(p, i)).join('')).join(' ').replace(/\bO'([a-z])/g, (_, c) => "O'" + c.toUpperCase());
-export const airportName = n => { const w = nice(n); return /\b(Airport|Field|Airpark|Airfield|Heliport|NAS|AFB|ARB|JRB)\b/.test(w) ? w : w + ' Airport'; };
+export const airportName = n => { const w = nice(n); return /\b(Airport|Field|Airpark|Airfield|Heliport|Sunport|Jetport|NAS|AFB|ARB|JRB)\b/.test(w) ? w : w + ' Airport'; };
 
 export function rowsFrom(features) {
   const out = new Map();

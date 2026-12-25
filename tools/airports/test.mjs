@@ -8,6 +8,7 @@ test('FAA names read the way people say them', () => {
   assert.equal(airportName("CHICAGO O'HARE INTL"), "Chicago O'Hare International Airport");
   assert.equal(airportName('BILL AND HILLARY CLINTON NATL/ADAMS FLD'), 'Bill and Hillary Clinton National/Adams Field');
   assert.equal(airportName('EASTERN SIERRA RGNL'), 'Eastern Sierra Regional Airport');
+  assert.equal(airportName('ALBUQUERQUE INTL SUNPORT'), 'Albuquerque International Sunport'); assert.equal(airportName('RONALD REAGAN WASHINGTON NTL'), 'Ronald Reagan Washington National Airport');
 });
 
 test('only airline airports with a three-letter code and a position are kept, one per code, sorted', () => {
