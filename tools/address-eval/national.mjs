@@ -14,7 +14,7 @@
 import { grade, best, feet, place } from './grade.mjs';
 import { adapters } from './providers.mjs';
 import { liveRules } from './run.mjs';
-import path from 'node:path'; import { fileURLToPath } from 'node:url';
+import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { createHash } from 'node:crypto';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../..');
 const LIB = 'https://services.arcgis.com/nzS0F0zdNLvs7nc8/arcgis/rest/services/US_Public_Libraries_2021/FeatureServer/0/query';
@@ -49,7 +49,7 @@ async function arc(fetch, url, params, ms = 25000) {
 }
 
 export async function sampleNational({ fetch, seed = 20261225, perClass = 1, homes = 2, log = () => {} }) {
-  const R = rng(seed), out = [], cover = {};
+  const R = rng(seed), H = rng(seed ^ 0x5bd1e995), out = [], cover = {}; // homes have their own stream: changing them never changes the libraries
   for (const st of STATES) {
     const c = cover[st] = { libraries: 0, homes: 0, classes: [], sourceErrors: 0, errors: [] }, here = [];
     const fail = e => { c.sourceErrors++; if (c.errors.length < 2) c.errors.push(String(e && e.message || e).slice(0, 80)); };
@@ -67,7 +67,7 @@ export async function sampleNational({ fetch, seed = 20261225, perClass = 1, hom
         try {
           const d = 0.03, j = await arc(fetch, NAD, { where: '1=1', outFields: 'Add_Number,AddNo_Full,StNam_Full,Unit,Inc_Muni,Post_City,Uninc_Comm,Census_Plc,State,Zip_Code,Longitude,Latitude,UUID', returnGeometry: 'false', resultRecordCount: '300', geometryType: 'esriGeometryEnvelope', inSR: '4326', geometry: [sp.lon - d, sp.lat - d, sp.lon + d, sp.lat + d].join(',') });
           const rows = (j.features || []).map(f => nadEntry(f.attributes || {})).filter(e => e && e.st === st);
-          if (rows.length) { out.push(rows[Math.floor(R() * rows.length)]); c.homes++; }
+          if (rows.length) { out.push(rows[Math.floor(H() * rows.length)]); c.homes++; }
         } catch (e) { fail(e); }
       }
     }
@@ -90,6 +90,8 @@ export async function main(argv, { fetch = globalThis.fetch, env = process.env, 
   const app = liveRules(opt('route', path.join(REPO, 'dist/route.js'))), app2 = opt('also', '') ? liveRules(opt('also', '')) : null;
   const P = adapters({ fetch, env: {}, budgets: {} });
   const S = await sampleNational({ fetch, seed: +opt('seed', 20261225), perClass: +opt('per-class', 1), homes: +opt('homes', 2), log });
+  const fp = kind => createHash('sha256').update(S.list.filter(e => e.kind === kind).map(e => e.full).sort().join('\n')).digest('hex').slice(0, 12);
+  log(`SAMPLE-FINGERPRINT public buildings ${fp('public building')} · homes ${fp('home')}`);
   log(`NATIONAL SAMPLE: ${S.list.length} addresses (${S.list.filter(e => e.kind === 'public building').length} public buildings, ${S.list.filter(e => e.kind === 'home').length} homes) from ${Object.values(S.cover).filter(c => c.libraries || c.homes).length} of ${STATES.length} states and DC`);
   const T = {}, add = (t, g, p, k) => { const x = ((T[t] ||= {})[g] ||= {})[p] ||= { asked: 0 }; x[k] = (x[k] || 0) + 1; };
   const call = async (p, q) => { for (let i = 0; i < 2; i++) { try { const r = await (p === 'photon' ? P.photon.suggest(q) : P.census.find(q)); await sleep(P[p].gap); return { res: r }; } catch (e) { await sleep(P[p].gap + (i ? 0 : 2000)); } } return { err: 'no answer', res: [] }; };
