@@ -2560,6 +2560,29 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'the exact address moved from last to first, the rest in their order; a one-ZIP near miss first; a place name unchanged; an estimated Census position above an unrelated result; nothing chosen' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
   });
 
+  await test('place search · a typed state lists that state’s map results first (Loreway’s own places stay on top, nothing else moves); a corner gets a plain note and Choose on map, never a street standing in for it; place names with "and" are left alone', async () => {
+    const spr = [PH({ osm_key: 'place', osm_value: 'city', type: 'city', name: 'Springfield', state: 'Missouri' }, 37.209, -93.2923), PH({ osm_key: 'place', osm_value: 'city', type: 'city', name: 'Springfield', state: 'Massachusetts' }, 42.1015, -72.5898),
+      PH({ osm_key: 'place', osm_value: 'city', type: 'city', name: 'Springfield', state: 'Illinois' }, 39.7817, -89.6501), PH({ osm_key: 'place', osm_value: 'city', type: 'city', name: 'Springfield', state: 'Oregon' }, 44.0462, -123.022)];
+    const street = PH({ osm_key: 'highway', osm_value: 'residential', type: 'street', name: 'Main Street', city: 'Bishop', state: 'California' }, 37.3635, -118.3951);
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 });
+    await addrSearch(ctx, q => /springfield/i.test(q) ? spr : /main/i.test(q) ? [street] : []);
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+    const r = {}, typeIn = async (v, k) => { await page.fill('#rtToQ', v); await page.waitForTimeout(1500); r[k] = await boxState(page); };
+    await typeIn('Springfield, IL', 'code'); await typeIn('Springfield, Illinois', 'name'); await typeIn('Springfield', 'plain');
+    await typeIn('Main St & Line St, Bishop, CA', 'corner'); r.cornerPin = await page.evaluate(() => !!document.querySelector('#rtToList .rtSugPin'));
+    if (r.cornerPin) { await page.click('#rtToList .rtSugPin'); await page.waitForTimeout(600); r.pinOpen = await page.evaluate(() => !document.getElementById('pinPick').hidden); await page.click('#pinCancel'); await page.waitForTimeout(300); }
+    const cross = await page.evaluate(() => ['Main St & Elm Ave', 'US 395 and W Line St', 'N 1st St at W Elm St', 'I-5 & CA-14', 'Lewis and Clark Trail', 'Bed and Breakfast Inn', 'AT&T Store', '200 Main St & Elm Ave', 'Starbucks at Main St'].map(q => [q, window.routeAddr.crossLike(q)]));
+    await ctx.close();
+    const bad = [], at = (l, re) => l.findIndex(x => re.test(x)), IL = /^Springfield, Illinois/, MO = /^Springfield, Missouri/, MA = /^Springfield, Massachusetts/, OR = /^Springfield, Oregon/;
+    for (const k of ['code', 'name']) { const L = r[k].list; if (!(at(L, IL) >= 0 && at(L, IL) < at(L, MO) && at(L, MO) < at(L, MA) && at(L, MA) < at(L, OR))) bad.push(`${k}: ${JSON.stringify(L)}`); }
+    { const L = r.plain.list; if (!(at(L, MO) >= 0 && at(L, MO) < at(L, MA) && at(L, MA) < at(L, IL) && at(L, IL) < at(L, OR))) bad.push(`no state typed, order changed: ${JSON.stringify(L)}`); }
+    { const L = r.corner.list; if (!(/^Corners can’t be looked up yet/.test(L[0] || '') && /Choose on map/.test(L[0]) && r.cornerPin && r.pinOpen && at(L, /^Main Street, Bishop, California/) > 0)) bad.push(`corner: pin ${r.cornerPin}/${r.pinOpen} ${JSON.stringify(L)}`); }
+    const want = { 'Main St & Elm Ave': true, 'US 395 and W Line St': true, 'N 1st St at W Elm St': true, 'I-5 & CA-14': true, 'Lewis and Clark Trail': false, 'Bed and Breakfast Inn': false, 'AT&T Store': false, '200 Main St & Elm Ave': false, 'Starbucks at Main St': false };
+    for (const [q, v] of cross) if (v !== want[q]) bad.push(`corner test "${q}": ${v}`);
+    for (const [k, v] of Object.entries(r)) if (v && typeof v === 'object' && (v.result || v.chosen)) bad.push(`${k}: something was chosen`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'IL first for "IL" and "Illinois", the rest in their order; no state typed: unchanged; a corner shows the note and opens Choose on map, the street still listed below; 9 corner and non-corner phrasings judged right' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;
