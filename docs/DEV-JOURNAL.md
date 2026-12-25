@@ -86,3 +86,50 @@ A durable record of what was done, in order, so work can resume from here if a s
    Only the order changes. One new test fails on `2bcff5e`, and 4 of 4 mutations are caught. Pack is 51.
 
 **Open:** Mike's reviews (#52 re-review first); Edward's decisions in `docs/REVIEW-PACKAGE.md`; the rest of the directive after section 6.
+
+## 2026-12-25: Edward approves working through the 48-hour window without asking
+
+Edward asked me to keep going for the rest of the window and finish with a note for Mike. Check-ins are scheduled for 4 PM today and a final hand-off at 9 PM on Dec 26 (Pacific). The standing rules don't change: no merges, purchases, accounts, publishing or new providers.
+
+1. **Why public-building addresses miss (#60, `00b935f`).** The sweep now prints each service's closest entry for a library the site didn't use, with the house number shown only as same or not. Of the 114 misses out of 243:
+   - **92:** Photon has no usable entry for that house number on that street. For 53 of them it returned no numbered address at all. This is missing map data.
+   - **12:** the street is written differently. Nearly all are a direction on one side only, which #59 already names.
+   - **5:** the town is written differently.
+   - **3 other:** a wrong state in the survey, no map ZIP code, and a doubled state.
+   - **1:** a different ZIP code.
+   - **1:** Moro, OR, which has two exact entries more than 0.2 mile apart, so the site asks, by design.
+2. **#63 place search** (`3291226`, CI green):
+   - A typed state ("Springfield, IL") lists that state's map results first.
+   - A corner ("Main St & Line St") gets a plain note and Choose on map, instead of a street standing in for the corner.
+   - The new test fails on #62's code; 6 of 6 mutations are caught.
+3. **#64 matching** (`b326525`, docs `5d77ba0`):
+   - Every kind of apostrophe counts as one (`Coeur D`alene`), and a town's leading "The" is ignored ("Bronx" = "The Bronx").
+   - The evaluator (#60) learned the same two.
+   - **Sweep result:** libraries used exactly went from 129 to 131. Homes didn't change, and no wrong address was used.
+   - **My mistake, caught by CI:** the first push (`9fef678`) also named a direction written on the other side of the street name as a difference. That broke #59's reviewed rule, and the #59 review test failed. I removed it in `b326525`, and it's now a question for Mike.
+   - **Lesson:** run every #50–#59 test before pushing a matching change, not just the new test.
+4. **#66 keyboard** (`c5a32ad`, merge `f35246b`): #61's picker moved focus to a button that is disabled when zoomed out. So focus stayed behind the dialog and Escape did nothing.
+   - **Fix:** focus now goes to the map, and Tab stays inside the dialog.
+   - **Tests:** the new test fails on #64's code; 3 of 3 mutations are caught.
+5. **#65 integration check (do not merge):** the stack through #66, plus #56 and #57, in one branch.
+   - The real conflict was #56 against the stack, in `route.js` and `index.html`. The resolution is recorded in the PR.
+   - **First run:** the only failure was the #59 test, from point 3. **Rerun:** `4a91da3`.
+6. **Named-places sweep (#60, `a443571`, then `674a68f`):** can Photon find places typed by name? It uses public U.S. government lists: FAA airports, Amtrak stations, Forest Service campgrounds and trailheads, and National Park visitor centers and museums. It also tries airline airports by their three-letter code.
+   - **First run:** found first 45 of 100.
+   - **Sampler fixes after that run:** stations are now typed as "<City> Amtrak Station"; Forest Service names drop trail numbers; and a town entry no longer counts as the place.
+   - **Results at `674a68f`:**
+     - airports by name, 17 of 25 found first;
+     - **airports by code, 0 of 25** (1 lower in the list);
+     - Amtrak stations, 11 of 25;
+     - campgrounds, 14 of 25;
+     - trailheads, 6 of 25.
+   - **Park Service:** its server answered HTTP 502 twice. `e1fc6cc` asks it the plainest way.
+8. **#67 airport codes** (`3353885`): `dist/airports.js` lists 516 U.S. airline airports by three-letter code. It comes from FAA NASR via NTAD, which is public domain.
+   - **Built by** `tools/airports/build.mjs`. A CI job rebuilds it and fails on any difference.
+   - **Provenance:** the committed file is the job's printed output, and its SHA-256 prefix `6db82fa9598e` matches the job's fingerprint.
+   - **In the app:** typing exactly a code offers the airport from the device, offline too. Capitals put it first; otherwise it comes after Loreway's places. Enter on a code picks it.
+   - **Tests:** the new test passes and 4 of 4 mutations are caught. All #50–#59 tests (21/0) and search tests (10/0) pass.
+   - **Airport list check in CI:** passed on the first run with the file.
+7. **Saved data:** every saved-data read and write in the app is wrapped in try/catch, and corrupt saved data is ignored. Nothing to fix.
+
+**Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.
