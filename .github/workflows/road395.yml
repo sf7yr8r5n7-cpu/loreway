@@ -1,0 +1,25 @@
+# Highway 395 road line: rebuilt from the Census file and compared with the committed one, then checked against OpenStreetMap.
+# Runs only when the road line or its tools change. Free standard runner; no key, no paid service.
+name: Road 395 data
+on:
+  pull_request:
+    paths: ['tools/road395/**', 'dist/road395.js', '.github/workflows/road395.yml']
+permissions:
+  contents: read
+jobs:
+  road:
+    name: rebuild and verify the Highway 395 road line
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the Census file
+        run: |
+          curl -fsSL --retry 4 -o /tmp/roads.zip https://www2.census.gov/geo/tiger/TIGER2026/PRISECROADS/tl_2026_06_prisecroads.zip
+          sha256sum /tmp/roads.zip
+      - name: Rebuild
+        run: |
+          python3 tools/road395/build.py /tmp/roads.zip --check
+      - name: Compare with an independent source (check only, nothing kept)
+        if: always()
+        run: python3 tools/road395/verify.py
