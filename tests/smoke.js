@@ -2579,6 +2579,53 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `${n.miles.toFixed(1)} mi north and south, Manzanar ${man(n)} mi from the road; other trips unchanged` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
+  await test('place search · a typed state lists that state’s map results first (Loreway’s own places stay on top, nothing else moves); a corner gets a plain note and Choose on map, never a street standing in for it; place names with "and" are left alone', async () => {
+    const spr = [PH({ osm_key: 'place', osm_value: 'city', type: 'city', name: 'Springfield', state: 'Missouri' }, 37.209, -93.2923), PH({ osm_key: 'place', osm_value: 'city', type: 'city', name: 'Springfield', state: 'Massachusetts' }, 42.1015, -72.5898),
+      PH({ osm_key: 'place', osm_value: 'city', type: 'city', name: 'Springfield', state: 'Illinois' }, 39.7817, -89.6501), PH({ osm_key: 'place', osm_value: 'city', type: 'city', name: 'Springfield', state: 'Oregon' }, 44.0462, -123.022)];
+    const street = PH({ osm_key: 'highway', osm_value: 'residential', type: 'street', name: 'Main Street', city: 'Bishop', state: 'California' }, 37.3635, -118.3951);
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 });
+    await addrSearch(ctx, q => /springfield/i.test(q) ? spr : /main/i.test(q) ? [street] : []);
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+    const r = {}, typeIn = async (v, k) => { await page.fill('#rtToQ', v); await page.waitForTimeout(1500); r[k] = await boxState(page); };
+    await typeIn('Springfield, IL', 'code'); await typeIn('Springfield, Illinois', 'name'); await typeIn('Springfield', 'plain');
+    await typeIn('Main St & Line St, Bishop, CA', 'corner'); r.cornerPin = await page.evaluate(() => !!document.querySelector('#rtToList .rtSugPin'));
+    if (r.cornerPin) { await page.click('#rtToList .rtSugPin'); await page.waitForTimeout(600); r.pinOpen = await page.evaluate(() => !document.getElementById('pinPick').hidden); await page.click('#pinCancel'); await page.waitForTimeout(300); }
+    const cross = await page.evaluate(() => ['Main St & Elm Ave', 'US 395 and W Line St', 'N 1st St at W Elm St', 'I-5 & CA-14', 'Lewis and Clark Trail', 'Bed and Breakfast Inn', 'AT&T Store', '200 Main St & Elm Ave', 'Starbucks at Main St'].map(q => [q, window.routeAddr.crossLike(q)]));
+    await ctx.close();
+    const bad = [], at = (l, re) => l.findIndex(x => re.test(x)), IL = /^Springfield, Illinois/, MO = /^Springfield, Missouri/, MA = /^Springfield, Massachusetts/, OR = /^Springfield, Oregon/;
+    for (const k of ['code', 'name']) { const L = r[k].list; if (!(at(L, IL) >= 0 && at(L, IL) < at(L, MO) && at(L, MO) < at(L, MA) && at(L, MA) < at(L, OR))) bad.push(`${k}: ${JSON.stringify(L)}`); }
+    { const L = r.plain.list; if (!(at(L, MO) >= 0 && at(L, MO) < at(L, MA) && at(L, MA) < at(L, IL) && at(L, IL) < at(L, OR))) bad.push(`no state typed, order changed: ${JSON.stringify(L)}`); }
+    { const L = r.corner.list; if (!(/^Corners can’t be looked up yet/.test(L[0] || '') && /Choose on map/.test(L[0]) && r.cornerPin && r.pinOpen && at(L, /^Main Street, Bishop, California/) > 0)) bad.push(`corner: pin ${r.cornerPin}/${r.pinOpen} ${JSON.stringify(L)}`); }
+    const want = { 'Main St & Elm Ave': true, 'US 395 and W Line St': true, 'N 1st St at W Elm St': true, 'I-5 & CA-14': true, 'Lewis and Clark Trail': false, 'Bed and Breakfast Inn': false, 'AT&T Store': false, '200 Main St & Elm Ave': false, 'Starbucks at Main St': false };
+    for (const [q, v] of cross) if (v !== want[q]) bad.push(`corner test "${q}": ${v}`);
+    for (const [k, v] of Object.entries(r)) if (v && typeof v === 'object' && (v.result || v.chosen)) bad.push(`${k}: something was chosen`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'IL first for "IL" and "Illinois", the rest in their order; no state typed: unchanged; a corner shows the note and opens Choose on map, the street still listed below; 9 corner and non-corner phrasings judged right' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('address search · matching from the national sweep: any apostrophe is one apostrophe ("Coeur D`alene") and a leading "The" in a town is ignored ("Bronx" = "The Bronx"), so those are used; the same direction on the other side of the name ("N 5th Av" for "5th Avenue North") is shown as a difference, never used; the opposite direction is not offered as one', async () => {
+    const F = { cda: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '702', street: 'East Front Avenue', city: "Coeur d'Alene", state: 'Idaho', postcode: '83814' }, 47.6747, -116.7783),
+      bronx: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '650', street: 'West 235th Street', city: 'New York', district: 'The Bronx', state: 'New York', postcode: '10463' }, 40.8858, -73.9083),
+      waite: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '253', street: '5th Avenue North', city: 'Waite Park', state: 'Minnesota', postcode: '56387' }, 45.5571, -94.2236),
+      mill: PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '101', street: 'North Mill Street', city: 'Rushford', state: 'Minnesota', postcode: '55971' }, 43.8105, -91.7535) };
+    const by = q => /spring st/i.test(q) ? [AD.laHall] : /coeur/i.test(q) ? [F.cda] : /235/.test(q) ? [F.bronx] : /waite/i.test(q) ? [F.waite] : /rushford/i.test(q) ? [F.mill] : [];
+    const r = {}, errs = [];
+    for (const [k, to] of [['cda', '702 E Front Ave, Coeur D`alene, ID 83814'], ['bronx', '650 W 235th St, Bronx, NY 10463']]) {
+      const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); await addrSearch(ctx, by);
+      await fromHome(page, '200 N Spring St, Los Angeles, CA 90012', to); await page.waitForTimeout(1500); r[k] = await boxState(page); errs.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); await addrSearch(ctx, by);
+      await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+      await page.fill('#rtToQ', '253 N 5th Av, Waite Park, MN 56387'); await page.waitForTimeout(1500); r.swap = await boxState(page);
+      await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(600); r.swapEnter = await boxState(page);
+      await page.fill('#rtToQ', '101 Mill Street S, Rushford, MN 55971'); await page.waitForTimeout(1500); r.opposite = await boxState(page);
+      errs.push(...errors); await ctx.close(); }
+    const bad = [];
+    if (!(r.cda.chosen && r.cda.result && /702 East Front Avenue, Coeur d.Alene, ID 83814/.test(r.cda.full + r.cda.to))) bad.push(`Coeur d'Alene not used: ${JSON.stringify(r.cda)}`);
+    if (!(r.bronx.chosen && r.bronx.result && /650 West 235th Street/.test(r.bronx.full + r.bronx.to))) bad.push(`Bronx not used: ${JSON.stringify(r.bronx)}`);
+    if (!(/^253 5th Avenue North, Waite Park, MN 56387Address · .*Different: listed as 5th Avenue North/.test(r.swap.list[0] || '') && !r.swap.chosen && !r.swapEnter.chosen && !r.swapEnter.result)) bad.push(`moved direction: ${JSON.stringify(r.swap.list)} enter chosen ${r.swapEnter.chosen} planned ${r.swapEnter.result}`);
+    if (!(!r.opposite.chosen && !r.opposite.list.some(x => /Different/.test(x)))) bad.push(`opposite direction: ${JSON.stringify(r.opposite.list)}`);
+    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'Coeur d’Alene and the Bronx used; "N 5th Av" offered first with "Different: listed as 5th Avenue North" and not used even with Enter; "Mill Street S" against North Mill Street: no difference offered, nothing used' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;

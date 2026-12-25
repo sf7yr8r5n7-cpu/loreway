@@ -284,6 +284,8 @@ function localMatches(q){q=norm(q.trim());if(!q)return[];const out=[];
  for(const row of (window.PLACES||[])){if(skip.has(row[2].split(',')[0]))continue;const n=norm(row[1]);if(q.length>1&&(n.startsWith(q)||n.includes(q)))out.push({name:row[1]+', '+row[2],lat:row[3],lon:row[4],kind:'Loreway place #'+row[8],score:n.startsWith(q)?2:3})}
  return out.sort((a,b)=>a.score-b.score||a.name.localeCompare(b.name)).slice(0,8)}
 function showSugs(w){const ul=$(w==='from'?'rtFromList':'rtToList');ul.replaceChildren();const list=sugs[w];const q=$(w==='from'?'rtFromQ':'rtToQ').value.trim();ul.hidden=!list.length;
+ if(crossLike(q)){const li=document.createElement('li');li.className='rtSugNote rtCross';li.append('Corners can’t be looked up yet: the map search finds a street, not the spot where two meet. '+(lwFlag('pins')?'Use Choose on map to put the pin on the corner, or type a street address.':'Type a street address near the corner instead.'));
+  if(lwFlag('pins')){const b=document.createElement('button');b.type='button';b.className='rtSugPin';b.textContent='🗺 Choose on map';b.onclick=()=>openPin(w);li.append(' ',b)}ul.append(li);ul.hidden=false}
  if(!list.length&&q.length>=3&&!lwOnline()&&document.activeElement===$(w==='from'?'rtFromQ':'rtToQ')){const li=document.createElement('li');li.className='rtSugNote';li.textContent='No city or Loreway place matches. Street addresses and small towns need Online mode.';ul.append(li);ul.hidden=false}
  const count={};for(const e of list)count[norm(e.name)]=(count[norm(e.name)]||0)+1;
  list.forEach((e,i)=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.innerHTML='<strong></strong><small></small>';b.querySelector('strong').textContent=e.name;
@@ -364,8 +366,11 @@ function addRecs(s,q,recs,aq){for(const r of recs||[]){if(r.cc&&r.cc!=='US')cont
 // then a near miss that differs in one named way; everything else keeps its order. Only the order changes: nothing is chosen,
 // hidden or relabelled here.
 function addrRank(q,e){const f=addrFit(q,e);return f==='exact'?(e.approx?1:0):f==='loose'?(e.approx?3:2):e.diff?4:5}
+function typedState(q){const parts=String(q).split(',').map(x=>x.trim()).filter(Boolean);if(parts.length<2)return '';const last=parts[parts.length-1].replace(/\s+\d{5}(?:-\d{4})?$/,'');return stCode(last)}
+function entryState(e){return e.st||stCode(String(e.name||'').split(',').pop().trim().replace(/\s+\d{5}(?:-\d{4})?$/,''))}
 function refill(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value,s=srch[w],mine=s&&s.g===qGen[w],al=addrLike(q);if(mine&&al)for(const e of s.res)e.diff=addrWhy(q,e);
- let list=localMatches(q).concat(mine?s.res:[]);if(al)list=list.map((e,i)=>[addrRank(q,e),i,e]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
+ let res=mine?s.res:[];const ts=!al&&typedState(q);if(ts)res=res.map((e,i)=>[entryState(e)===ts?0:1,i,e]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
+ let list=localMatches(q).concat(res);if(al)list=list.map((e,i)=>[addrRank(q,e),i,e]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
  sugs[w]=list;showSugs(w)}
 function scopeNote(){const el=$('rtScope');if(el)el.hidden=lwOnline();const g=$('rtGeoNote');if(g){g.hidden=!lwOnline();g.textContent=geoNoteText()}} // what is sent, said before anything is typed (#50)
 function startSearch(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value;if(!lwOnline()||q.trim().length<3||(srch[w]&&srch[w].g===qGen[w]))return;clearTimeout(geoT[w]);online(w,q,qGen[w])}
@@ -393,7 +398,7 @@ const ABBR=Object.assign(Object.create(null),{north:'n',south:'s',east:'e',west:
  first:'1',second:'2',third:'3',fourth:'4',fifth:'5',sixth:'6',seventh:'7',eighth:'8',ninth:'9',tenth:'10'}); // numbered streets: 7, 7th and Seventh are one token (#51 review)
 // A unit is dropped only with its marker (Ste 100, Apt 4B, # 4); any other number after the street must match, or nothing is chosen.
 const UNIT=new Set(['ste','apt','unit','bldg','fl','rm','#']),HN=/^\d+[a-z]?(?:[-\/]\d+[a-z]?)?$/;
-function rawToks(x){return norm(String(x||'')).replace(/[.'’]/g,'').replace(/#/g,' # ').replace(/,/g,' ').split(/\s+/).filter(Boolean)}
+function rawToks(x){return norm(String(x||'')).replace(/[.'’‘ʻ`´]/g,'').replace(/#/g,' # ').replace(/,/g,' ').split(/\s+/).filter(Boolean)}
 function canon(t){const a=ABBR[t];if(a)return a;const m=/^(\d+)(?:st|nd|rd|th)$/.exec(t);return m?m[1]:t}
 function toks(x){return rawToks(x).map(canon)}
 // Inside South Dakota, "SD Highway 244" and "State Highway 244" are the same road. "US", "County" and a bare "Highway 244" are not the same claim.
@@ -402,6 +407,15 @@ function toks(x){return rawToks(x).map(canon)}
 const DIRS=new Set(['n','s','e','w','ne','nw','se','sw']);
 function road(raw,st){const t=raw.map(canon),c=String(st||'').toLowerCase(),two=c==='ne'||c==='co',num=i=>/^(?:hwy|rte)$/.test(t[i]||'')&&/^\d/.test(t[i+1]||''),state=i=>raw[i]==='state'||(!!c&&!two&&raw[i]===c);
  return t.map((x,i)=>num(i+1)&&state(i)?'state':num(i+1)&&two&&raw[i]===c?c+'?':num(i)&&i&&(state(i-1)||raw[i-1]==='us')?'hwy':x)}
+// Two streets that meet: "Main St & Elm Ave", "US 395 and Line St", "N 1st St at W Elm St". No service Loreway uses looks up corners
+// (the map search answers with one of the streets), so the list says so and offers Choose on map instead of a guess. Each side must
+// end in a street word or be a numbered highway, so "Lewis and Clark Trail" or "Bed and Breakfast" are left alone.
+const XSUF=new Set(['st','ave','rd','blvd','dr','ln','way','ct','pl','hwy','pkwy','cir','ter','trl','loop','fwy','expy','tpke','xing','sq','plz','aly','pike','byp']);
+function streetish(p){const r=rawToks(p),t=r.map(canon),last=t[t.length-1]||'';if(!t.length||HN.test(t[0]))return false;
+ if(t.length>=2&&XSUF.has(last))return true;
+ if(t.length>=2&&/^\d+[a-z]?$/.test(last)&&(/^(?:i|us|sr|hwy|rte|route|highway|interstate|state|county|cr|fm)$/.test(r[0])||(r[0].length===2&&!!stCode(r[0]))))return true;
+ return t.length===1&&/^(?:i|us|sr|[a-z]{2})-\d+[a-z]?$/.test(r[0])}
+function crossLike(q){const m=/^(.+?)\s*(?:&|@|\band\b|\bat\b)\s*(.+)$/i.exec(String(q).split(',')[0].trim());return !!m&&streetish(m[1])&&streetish(m[2])}
 // A house number, then a street that has a word in it: "200 N Spring St", "1 Broadway", "100 The Embarcadero", "200 7 Avenue".
 function addrLike(q){const t=toks(String(q).split(',')[0]);return t.length>=2&&HN.test(t[0])&&t.slice(1).some(x=>/[a-z]/.test(x))}
 // Older links and saved trips carry only a name. Any name that reads like an address is treated as one, with or without a street
@@ -418,7 +432,7 @@ function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T=[canon(raw
  // What is left is the town, then maybe the state. Words like "New York" or "Washington" can be either, so both readings are
  // tried: the last words as the state, and all of them as the town. Every word must be accounted for.
  const judge=(rest,st)=>{let M=rest.map(canon);while(M.length>2&&UNIT.has(M[0]))M=M.slice(2); // "Ste 100", "# 4"; a bare number stays, so it must match
-  if(st&&e.st!==st)return '';const city=M.join(' ');if(city&&![e.city,e.locality,e.district].some(c=>c&&toks(c).join(' ')===city))return '';return zip||city?'exact':'loose'};
+  if(st&&e.st!==st)return '';const nt=x=>x.replace(/^the /,''),city=M.join(' ');if(city&&![e.city,e.locality,e.district].some(c=>c&&nt(toks(c).join(' '))===nt(city)))return '';return zip||city?'exact':'loose'};
  let best=judge(r,'');
  for(let k=Math.min(3,r.length);k>=1&&best!=='exact';k--){const c=stCode(r.slice(r.length-k).join(' '));if(c){const v=judge(r.slice(0,r.length-k),c);if(v==='exact'||!best)best=v;break}}
  return best}
@@ -430,6 +444,8 @@ function addrWhy(q,e){if(!e||!e.addr||addrFit(q,e))return '';const raw=rawToks(q
  for(let i=1;i<=2;i++){const a=raw.slice(1),lead=i===2&&DIRS.has(canon(a[0]||''))?a.slice(1):i===1?a:null;if(!lead||lead.slice(0,n).map(canon).join(' ')!==C.map(canon).join(' '))continue;
   const p1=i===2?dir(a[0]):'';
   for(const [rest,p2] of [[lead.slice(n),''],[lead.slice(n+1),dir(lead[n])]])if((p2||rest.length===lead.length-n)&&(p1!==pre)+(p2!==post)===1&&addrFit([raw[0],...C,...rest].join(' '),{...e,street:C.join(' ')})==='exact')return 'listed as '+e.street}
+ if(!pre!==!post){const a=raw.slice(1),d=pre||post,cn=C.map(canon).join(' '),same=(lead,rest)=>lead.slice(0,n).map(canon).join(' ')===cn&&addrFit([raw[0],...C,...rest].join(' '),{...e,street:C.join(' ')})==='exact';
+  if((post&&dir(a[0])===d&&same(a.slice(1),a.slice(1+n)))||(pre&&dir(a[n])===d&&same(a,a.slice(n+1))))return 'listed as '+e.street}
  const bare=t=>{const i=t.findIndex((x,k)=>k&&/^(?:hwy|rte)$/.test(canon(x))&&/^\d/.test(t[k+1]||'')&&(/^(?:us|state|county)$/.test(t[k-1])||t[k-1]===String(e.st||'').toLowerCase()));return i<0?t:t.filter((_,k)=>k!==i-1)},bs=bare([raw[0],...S]).slice(1).join(' ');
  if(/^(?:hwy|rte) \d/.test(toks(bs).join(' '))&&addrFit(bare(raw).join(' '),{...e,street:bs})==='exact')return 'listed as '+e.street;
  return ''}
@@ -452,7 +468,7 @@ function pickAddr(w,q,id){const r=resolveAddr(w,q),box=w==='from'?'starting poin
   :'No address matching “'+q+'” was found. Check the house number, street, city and ZIP code. Address search covers the lower 48 states.');
  if(!r.many&&!r.loose)handOffer(r.offline?'offline':r.failed?'failed':'none'); // several matches or a missing city: the person picks or completes it instead
  $(id).focus();return 'choose'}
-window.routeAddr={addrLike,addrFit,addrWhy,looksAddr,addrRank}; // for tests
+window.routeAddr={addrLike,addrFit,addrWhy,looksAddr,addrRank,crossLike,typedState}; // for tests
 window.routeEnds=()=>trip&&!trip.custom&&trip.A&&trip.B&&!trip.A.here?[[+(+trip.A.lat).toFixed(5),+(+trip.A.lon).toFixed(5)],[+(+trip.B.lat).toFixed(5),+(+trip.B.lon).toFixed(5)]]:null; // for tests; never the device position
 function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=parts.length>1,qst=qual?stCode(parts[parts.length-1]):'',full=norm(q.replace(/\s*,\s*/g,', '));
  const fit=e=>base(e)===b&&(!qual||norm(e.name)===full||(!!qst&&ident(e).sts.includes(qst)));
