@@ -27,9 +27,9 @@ export const SOURCES = {
   trailhead: { url: 'https://apps.fs.usda.gov/ArcX/rest/services/EDW/EDW_RecInfraRecreationSites_02/MapServer/0/query', miles: 1,
     params: { where: "site_type='TRAILHEAD'", outFields: 'site_name,public_site_name,states_spanned,latitude,longitude', returnGeometry: 'false', resultRecordCount: '2000' }, order: 'objectid', pages: 5 },
   'visitor center': { url: 'https://mapservices.nps.gov/arcgis/rest/services/NationalDatasets/NPS_Public_POIs_Geographic/FeatureServer/0/query', miles: 1,
-    params: { where: "POITYPE='Visitor Center'", outFields: 'POINAME,UNITNAME', returnGeometry: 'true', resultRecordCount: '2000' }, order: 'OBJECTID', pages: 1 },
+    params: { where: "POITYPE='Visitor Center'", outFields: 'POINAME,UNITNAME', returnGeometry: 'true', outSR: '4326', resultRecordCount: '1000' }, pages: 1 },
   museum: { url: 'https://mapservices.nps.gov/arcgis/rest/services/NationalDatasets/NPS_Public_POIs_Geographic/FeatureServer/0/query', miles: 1,
-    params: { where: "POITYPE='Museum'", outFields: 'POINAME,UNITNAME', returnGeometry: 'true', resultRecordCount: '2000' }, order: 'OBJECTID', pages: 1 },
+    params: { where: "POITYPE='Museum'", outFields: 'POINAME,UNITNAME', returnGeometry: 'true', outSR: '4326', resultRecordCount: '1000' }, pages: 1 },
 };
 
 const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -77,7 +77,7 @@ export async function samplePlaces({ fetch, seed = 20261226, perKind = 25, log =
   for (const [kind, s] of Object.entries(SOURCES)) {
     const R = rng(seed + kind.length * 7919), rows = [], c = cover[kind] = { rows: 0, sampled: 0, error: '' };
     if (s.from) { for (const e of all[s.from] || []) if (e.code) rows.push({ ...e, kind, q: e.code }); }
-    else try { for (let p = 0; p < s.pages; p++) { const j = await arc(fetch, s.url, { ...s.params, orderByFields: s.order, ...(p ? { resultOffset: String(p * 2000) } : {}) });
+    else try { for (let p = 0; p < s.pages; p++) { const j = await arc(fetch, s.url, { ...s.params, ...(s.order ? { orderByFields: s.order } : {}), ...(p ? { resultOffset: String(p * 2000) } : {}) });
         const f = j.features || []; for (const x of f) { const e = entry(kind, x.attributes || {}, x.geometry); if (e) rows.push(e); } if (f.length < 2000) break; } }
     catch (e) { c.error = String(e && e.message || e).slice(0, 100); }
     all[kind] = rows.slice(); c.rows = rows.length; const seen = new Set();
