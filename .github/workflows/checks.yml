@@ -26,6 +26,8 @@ jobs:
           node-version: '22'
       - name: Data integrity (stdlib only)
         run: python3 tests/check_data.py
+      - name: Search server tests (no network, no key)
+        run: node --test server/search-proxy/test.mjs
       - name: Install playwright-core (uses the runner's Google Chrome)
         run: npm install --no-save --no-package-lock playwright-core@1.63
       - name: Smoke test · file:// (double-click mode)

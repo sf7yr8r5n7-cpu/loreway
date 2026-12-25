@@ -1,0 +1,97 @@
+# Loreway architecture: where it stands and the decisions behind it
+
+Written December 24, 2026, for Edward's full-build directive (section 5). Short on purpose: each decision says what, why, and what would change it.
+
+## 1. What Loreway is today
+
+- **A static web app** in `dist/`, served by GitHub Pages from `main`:
+  - plain scripts, no build step;
+  - Leaflet maps;
+  - an offline pack with its own service worker and manifest (`sw.js`, `pack.json`).
+- **Content ships as data files:** about 475 places, stories, trivia, photo credits and Highway 395 recordings.
+- **Tests:**
+  - a Playwright smoke suite run twice (double-click mode, and localhost with the offline pack);
+  - data checks;
+  - tool tests.
+  - All run on GitHub Actions for every branch.
+- **Native code:** only the iPhone proof of concept in `ios/` (#57, draft).
+
+## 2. Can it carry the long-term product?
+
+| Need | Today's web app | What it takes |
+|---|---|---|
+| Explore, stories, trivia, photos, education | Yes | Keep building on it |
+| Offline downloads | Yes (offline pack) | Per-journey packs later |
+| Plan a trip, compare routes, hand off to a maps app | Yes (#52, #54, #55) | Real road lines (#56 pilot, a road-route service is a decision) |
+| Exact addresses nationwide | Partly: one free service | A paid provider behind a server (search server in `server/search-proxy`), or Census as a free fallback |
+| Stories by GPS with another app in front or the screen locked | **No** (browser limits on iPhone) | A native app (#57 proof of concept first) |
+| Accounts, sync across devices, achievements in the cloud, payments | No | A backend and providers: decisions |
+| Conversational AI guide | No | A model provider, a server and a privacy design: decisions |
+
+## 3. Decisions
+
+**A1. Keep the web app as the core; no framework change now.**
+- **Why:** it works, it's tested, and it runs offline; a rewrite would stop progress and risk regressions.
+- **What would change it:** a need the plain-script structure can't meet. One example is shared code with the native apps beyond data files.
+
+**A2. A native iPhone app for driving; Android after the iPhone proves the model.**
+- **iPhone stack:** Swift with Core Location and AVAudioSession, as in #57, because background GPS and spoken audio beside navigation are native-only on iPhone.
+- **Shared content:** the native app reuses the same content files.
+- **Android:** later, in Kotlin with the same content.
+- **Why not React Native or Capacitor:** the hard parts (background location, audio focus) would still be native code.
+
+**A3. Providers behind interfaces.** Each outside service sits behind one small interface, so a vendor can be swapped:
+- **Address search:** `dist/search.js` (Photon, Census, Loreway's search server).
+- **Base maps:** `lwBaseTiles`.
+- **Navigation hand-off:** `navEnd`/`mapsLinks` (Apple, Google, Waze).
+- **Road lines:** the #56 pilot.
+- **Narration:** device voice or recordings.
+
+**A4. One configuration, four environments.** `dist/config.js` tells the environment from the address alone: local (double-click, localhost), test (`?env=test`, local only), staging (a host or path marked staging) and production. Feature flags have defaults per environment, and `?ff=` turns one on or off for a single page, which then says so. **Any flag that sends what people type to a provider Loreway doesn't use today is off in production until Edward authorizes it.**
+
+**A5. No secrets in the page or the repository.**
+- **Keys:** a paid provider's key lives only in a small server (`server/search-proxy`, platform-neutral, not deployed). The page holds that server's address, never the key.
+- **CI:** keys live in protected GitHub environments that only Edward fills.
+
+**A6. Errors and logs stay on the device.** `dist/log.js` keeps the last 200 messages in memory. It also catches every uncaught error and rejected promise, and never records typed text, addresses or positions. Analytics, if Edward wants them, would be a separate, consented decision.
+
+**A7. Versioned data.**
+- Saved data on the device carries a version (`lorewayPlaces` v1).
+- Offline packs carry their build (`loreway-pack-N`) and refuse a mix of builds.
+- New fields are added without breaking old ones; an unreadable value is dropped, never guessed.
+
+**A8. Privacy by default.**
+- No device location is ever sent.
+- Street addresses, map points and typed coordinates are private: never put in links, never saved for Resume, and saved as a place only when the person taps Save.
+- Before anything is typed, the notice above the boxes names every service that will receive it.
+
+**A9. Releases and rollback.**
+- **Release:** merging to `main` publishes the site, so a merge needs Edward's authorization.
+- **Rollback:**
+  1. Revert the merge commit (`git revert -m 1 <merge>`) on a branch.
+  2. Let CI pass.
+  3. Merge with Edward's authorization.
+  - Pages republishes in minutes.
+- **Offline users:** a saved offline pack keeps the last complete version working until a new pack is saved.
+- **Recovery:** Edward's Google Drive (Loreway › Backups) keeps two zips of code and stories, each with its SHA-256 and a version-history entry: the latest approved build and the previous stable one (decision of 2026-12-18 in `notes/decisions.md`). GitHub stays the source of truth.
+
+**A10. Staging is a decision.** GitHub Pages serves one site per repository, so a branch can't be tried on an iPhone before it's merged. Options are in the decision list: a protected preview host, a second repository, or Pages environments.
+
+## 4. Where each concern lives
+
+| Concern | Files |
+|---|---|
+| Interface | `index.html`, `style.css`, `home.js`, the interface parts of `route.js` |
+| Application state | `route.js` (`ends`, `trip`), `journey.js`, `localStorage` (versioned) |
+| GPS and location | `app.js` (`lwWatch`, `lwClaim`), `field.js` (Highway 395 tour) |
+| Address search | `search.js` (providers), `route.js` (matching and status rules) |
+| Routing | `route.js` (city graph, approximate), `lines.js`; road lines in #56 |
+| Navigation hand-off | `route.js` (`navEnd`, `mapsLinks`, Start navigation) |
+| Mapping | `leaflet.js`, `lwBaseTiles`, `lwMapFeel` |
+| Historical content | `stories.js`, `data.js`, `america.js`, `california.js`, `photos.js`, `media.js` |
+| Narration and audio | `app.js` (`speakSeq`), `field.js`, recordings |
+| Offline | `sw.js`, `field.js`, `pack.json`, `tools/make_pack.py` |
+| Achievements | `passport.js` (on the device) |
+| Configuration and logs | `config.js`, `log.js` |
+| Provider servers | `server/search-proxy` |
+| Accounts, payments, analytics, administration | not built (decisions) |
