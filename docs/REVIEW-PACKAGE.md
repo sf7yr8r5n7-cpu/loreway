@@ -1,6 +1,6 @@
 # Consolidated review package
 
-For Mike (review) and Edward (decisions and merges). Updated December 25, 2026, after the full-build directive of December 24.
+For Mike (review) and Edward (decisions and merges). Updated the night of December 24, 2026, after that evening’s full-build directive.
 
 ## 1. Everything open, in merge order
 
@@ -10,11 +10,12 @@ For Mike (review) and Edward (decisions and merges). Updated December 25, 2026, 
 | 2 | #54 | Waze, destination only | `08a1f31` | Waiting for review (stacked on #52) |
 | 3 | #55 | Typed-address hand-off when an address can't be looked up | `9d23037` | Waiting for review (stacked on #54) |
 | 4 | #59 | Address matching: name what differs, never choose it | `81812c5` | **Restacked on #55** (merge commit; its own diff is unchanged); waiting for review |
-| 5 | #61 | Address search: provider adapters, Census fallback (off), cancellation, map points, saved places, config and logs | `d450a69` | New; waiting for review (stacked on #59) |
+| 5 | #61 | Address search: provider adapters, Census fallback (off), cancellation, map points, saved places, config and logs | `2bcff5e` | Ready for review (stacked on #59); CI run 51745078818 green |
+| 6 | #62 | Address ranking: what matches a typed address word for word is listed first | `f817112` | New; waiting for review (stacked on #61) |
 | any | #56 | Highway 395 road line (Los Angeles–Bishop pilot) | `73e0041` | Waiting for review; Olancha-gap decision open; conflicts with the stack in `route.js` (resolve when it's next) |
 | any | #57 | iPhone proof of concept (draft) | `57116b8` | Every iPhone check not tested; Edward's Mac, Xcode and iPhone needed |
 | docs | #58 | Address evaluation and provider comparison (draft) | `9a67d0d` | Waiting for Mike's third review |
-| docs | #60 | National address benchmark, 50 states and DC (draft, on #58) | `b34fe5e` | New; results in section 3 |
+| docs | #60 | National address benchmark, 50 states and DC (draft, on #58) | `f1c955d` | Libraries and homes measured; results in section 3 |
 | docs | #53 | Proposal: navigation and native order | `6036863` | Mike supports it; Edward decides |
 | drafts | #40, #47, #49 | Design and readiness drafts | — | Kept unmerged as instructed |
 
@@ -32,8 +33,16 @@ Mike then takes the correction, and I move on to the next independent feature.
 
 ## 3. Results to read
 
-- **Address search tests:** every #50–#59, Waze and typed-address test passes on #61. The 7 new address-search tests pass, and 13 mutations were run (12 caught, 1 equivalent; the stronger variant is caught).
-- **National benchmark (#60):** see the PR comment for the live numbers: Photon, the live site's rules, #59's rules, Census, and how often a Census fallback would offer an estimated position, by locale and by state.
+- **Address search (#61):** every #50–#59, Waze and typed-address test passes.
+  - The 6 new address-search tests fail on the base and pass on #61.
+  - 13 mutations run, 12 caught. The one not caught is equivalent, and its stronger variant is caught.
+  - CI run 51745078818: 137/0 file, 147/0 localhost with the offline pack.
+- **Address ranking (#62):** 1 new test that fails on #61's head. 4 mutations run, all caught.
+- **National benchmark (#60):** run 51750749122 at `f1c955d` covered 243 library buildings and 80 homes across all 50 states and DC. Only free services were used. Full tables are in the #60 comment.
+  - **Libraries:** the live site's rules use the exact address for 129 (53%). With a Census fallback the person confirms, 189 (78%) are usable or confirmable. Remote places are weakest, at 39% and 68%.
+  - **Homes:** 12 exact (15%), because most OpenStreetMap buildings have no house number. With the fallback, 58 (72%), but Census positions are estimates: only 16 of its 53 word matches are within 100 ft of the National Address Database position.
+  - **Wrong addresses used:** none.
+  - **Open item:** one public library (Moro, OR) that Photon matched exactly was not used by the site. It needs a look; nothing wrong was used.
 
 ## 4. Decisions for Edward
 
