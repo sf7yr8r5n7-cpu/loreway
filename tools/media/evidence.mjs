@@ -2,7 +2,8 @@
 // source says about who made it, its licence or rights, the credit it needs and its date. Evidence only: Edward approves the subset
 // that may be reused; "already shipped" is not clearance, and nothing here changes the app or downloads a picture.
 //
-//   node tools/media/evidence.mjs            print the evidence as Markdown (between markers)
+//   node tools/media/evidence.mjs            print one ROW-MEDIA line per photo as it is checked, then the Markdown (between markers)
+//   node tools/media/evidence.mjs --from <log>   rebuild the Markdown from the ROW-MEDIA lines of an earlier run's log (no network)
 //
 // Sources asked, both public and keyless: the Wikimedia Commons API (imageinfo with extmetadata) and the Library of Congress JSON API
 // (an item page with ?fo=json). A photo is proposed as "eligible with credit" only when its source states a usable licence or "no
@@ -66,11 +67,22 @@ export function markdown(stops, day) {
 
 export async function main(argv, { fetch = globalThis.fetch, log = console.log, sleep = ms => new Promise(r => setTimeout(r, ms)), day = new Date().toISOString().slice(0, 10) } = {}) {
   const stops = tourPhotos(); let failed = 0;
-  for (const s of stops) for (const x of s.items) {
-    const api = apiUrl(x.url); if (!api) { x.ev = { status: 'needs review: unknown source', creator: '', rights: '' }; continue; }
-    let j = null; for (let t = 0; t < 2 && !j; t++) { try { const r = await fetch(api, { signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'loreway-media-evidence/1.0 (https://github.com/sf7yr8r5n7-cpu/loreway)' } }); if (r.ok) j = await r.json(); } catch {} await sleep(1200); }
-    if (!j) { failed++; x.ev = { status: 'needs review: source did not answer', creator: '', rights: '' }; continue; }
-    x.ev = /commons/.test(api) ? fromCommons(j, x.url) : fromLoc(j, x.url);
+  const from = argv.indexOf('--from');
+  if (from >= 0) { // rebuild from an earlier run's rows: nothing is fetched
+    const rows = new Map([...fs.readFileSync(argv[from + 1], 'utf8').matchAll(/ROW-MEDIA (\{[^\n]*\})/g)].map(m => { const r = JSON.parse(m[1]); return [r.url, r]; }));
+    const d = /\(checked (\d{4}-\d\d-\d\d)\)/.exec(fs.readFileSync(argv[from + 1], 'utf8')); day = d ? d[1] : day;
+    for (const s of stops) for (const x of s.items) { const r = rows.get(x.url); x.ev = r ? r.ev : { status: 'not checked', creator: '', rights: '' }; if (!r) failed++; }
+  } else {
+    log(`MEDIA EVIDENCE (checked ${day})`);
+    // Commons first (fast), then the Library of Congress; each answer is printed as it comes, so a cut-off run keeps what it found
+    const all = stops.flatMap(s => s.items).sort((a, b) => (/commons/.test(a.url) ? 0 : 1) - (/commons/.test(b.url) ? 0 : 1));
+    for (const x of all) {
+      const api = apiUrl(x.url);
+      if (!api) x.ev = { status: 'needs review: unknown source', creator: '', rights: '' };
+      else { let j = null; for (let t = 0; t < (/commons/.test(api) ? 2 : 1) && !j; t++) { try { const r = await fetch(api, { signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'loreway-media-evidence/1.0 (https://github.com/sf7yr8r5n7-cpu/loreway)' } }); if (r.ok) j = await r.json(); } catch {} await sleep(1200); }
+        if (!j) { failed++; x.ev = { status: 'needs review: source did not answer', creator: '', rights: '' }; } else x.ev = /commons/.test(api) ? fromCommons(j, x.url) : fromLoc(j, x.url); }
+      log('ROW-MEDIA ' + JSON.stringify({ url: x.url, photo: x.photo, ev: x.ev }));
+    }
   }
   const md = markdown(stops, day);
   log('-----BEGIN EVIDENCE-----'); log(md.trimEnd()); log('-----END EVIDENCE-----');

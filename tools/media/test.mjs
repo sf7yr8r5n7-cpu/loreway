@@ -40,4 +40,9 @@ test('a run asks each source once, marks a silent source for review, and prints 
   assert.match(out, /-----BEGIN EVIDENCE-----\n# Highway 395 tour photos: rights evidence \(2026-12-25\)/); assert.match(out, /## Stop 14: The last train to Laws/);
   assert.match(out, /EVIDENCE: 68 photos, \d+ sources did not answer/); assert.equal(code, /, 0 sources did not answer/.test(out) ? 0 : 1);
   const md = markdown(tourPhotos(), 'd'); assert.match(md, /\| not checked \|/, 'unchecked photos say so');
+  assert.equal(logs.filter(l => l.startsWith('ROW-MEDIA ')).length, 68, 'one row per photo, printed as it is checked');
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ev-')), 'log.txt');
+  fs.writeFileSync(f, logs.slice(0, 30).join('\n')); const again = [];
+  await main(['--from', f], { fetch: async () => { throw Error('no network in --from'); }, log: x => again.push(x) });
+  assert.match(again.join('\n'), /rights evidence \(2026-12-25\)/); assert.match(again.join('\n'), /\| not checked \|/, 'rows the cut-off run never reached say so');
 });
