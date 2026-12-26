@@ -130,7 +130,12 @@ Mike then takes the correction, and I move on to the next independent feature.
    - automatic narration resume after a maps direction (field evidence first).
 7. **Places the free map search misses.** It found only 6 of 25 Forest Service trailheads and 11 of 25 Amtrak stations by name.
    - **Option:** search public lists on the device (Forest Service campgrounds and trailheads, Park Service places, Amtrak stations), as #67 does for airports. Nothing would be sent.
-   - **Cost:** app size. All Forest Service sites would be roughly 1 MB, loaded only when searching. It also needs a refresh routine like #67's check.
+   - **Cost, measured** (#60's named-places job at `4781937`, each list as it would ship: name, state and position):
+     - Amtrak stations: 563 places, 28 KB (9 KB compressed), smaller than #67's airport list (516 airports, 41 KB, 16 KB compressed);
+     - Forest Service campgrounds: 4,181 places, 191 KB (60 KB compressed);
+     - Forest Service trailheads: 7,368 places, 336 KB (112 KB compressed);
+     - Park Service places: not measured, because its server answers HTTP 502.
+   - Loaded only when searching, and each needs a refresh check like #67's. Amtrak alone is the cheapest first step.
    - **Needs:** Edward's OK for the size and for adding the data.
 8. **Highway 395 photos for 1C (#69).** Approve the 33 photos with stated free terms as the eligible subset, or ask for changes. The other 35 stay out until checked by hand: 23 Library of Congress pages didn't answer automated checks, and 12 HAER pictures need a look at whether each is a government photograph.
 9. **The rest of the directive.** The text received ends partway through section 6, at "Measure: Exact-match percentage", so later sections weren't received.
