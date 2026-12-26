@@ -167,4 +167,6 @@ Edward asked me to keep going for the rest of the window and finish with a note 
 
 21. **#69 rerun:** 4 more Library of Congress pages answered. 36 of 68 are now eligible with credit; 13 HAER/HABS need the government-made check, and 19 pages need a hand check (`7ec5119`).
 
+22. **12:30 AM check-in (Dec 26).** No reviews or comments; `main` unchanged. Every changed head is green: #67, #68, #70 alone and #65 together, iOS included. #59 had been left a draft on GitHub, although its comments said it was ready for Mike, so I marked it ready for review. I asked the Library of Congress again for #69.
+
 **Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.

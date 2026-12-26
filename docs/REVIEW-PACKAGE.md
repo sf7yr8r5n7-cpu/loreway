@@ -9,7 +9,7 @@ For Mike (review) and Edward (decisions and merges). First written the night of 
 | 1 | #52 | Start navigation: Apple or Google Maps, preview or drive, what is sent shown first | `f0d445d` | Mike's findings fixed; **waiting for Mike's re-review** |
 | 2 | #54 | Waze, destination only | `08a1f31` | Waiting for review (stacked on #52) |
 | 3 | #55 | Typed-address hand-off when an address can't be looked up | `9d23037` | Waiting for review (stacked on #54) |
-| 4 | #59 | Address matching: name what differs, never choose it | `81812c5` | **Restacked on #55** (merge commit; its own diff is unchanged); waiting for review |
+| 4 | #59 | Address matching: name what differs, never choose it | `81812c5` | **Restacked on #55** (merge commit; its own diff is unchanged); waiting for review. It had been left a draft on GitHub; marked ready for review on Dec 26 so it can merge in turn |
 | 5 | #61 | Address search: provider adapters, Census fallback (off), cancellation, map points, saved places, config and logs | `2bcff5e` | Ready for review (stacked on #59); CI run 51745078818 green |
 | 6 | #62 | Address ranking: what matches a typed address word for word is listed first | `4181181` (code `f817112`) | CI run 51753228902 green; waiting for review (stacked on #61) |
 | 7 | #63 | Place search: typed state first; an honest note for corners | `3291226` | CI green; waiting for review (stacked on #62) |
@@ -74,6 +74,8 @@ Mike then takes the correction, and I move on to the next independent feature.
   - **First run:** the only failure was the #59 test from #64's first push. **Rerun:** `4a91da3`.
   - **Through #68** (`f0db4cb`): every check green, including #56's road-line check and #57's iOS job (12 tests, 0 failures).
   - **With #70** (`c25e39a`, run 51883946860, pack 57): 144/0 file, 154/0 localhost, airport and road-line rebuilds green, iOS 12 tests 0 failures.
+  - **With #67's fix** (`2ff4302`, run 51894839213, pack 60): 145/0 file, 155/0 localhost, airport and road-line rebuilds green, iOS 12 tests 0 failures.
+  - **Each PR alone after the fix:** #67 `9465f66` 143/0 and 153/0; #68 `688c29a` 143/0 and 153/0; #70 `2cdf1aa` 144/0 and 154/0.
 - **Why addresses miss (#60):** of 114 library misses, 92 have no usable Photon entry for that house number. That's missing map data, the case for decision 2.
 - **Named places (#60, run at `674a68f`):** found first:
   - airports by name, 17 of 25;
