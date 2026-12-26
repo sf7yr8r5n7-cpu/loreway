@@ -146,4 +146,27 @@ Edward asked me to keep going for the rest of the window and finish with a note 
     - **Unanswered:** 30 Library of Congress pages didn't answer automated requests from GitHub's servers and need a hand check.
     - The tool prints rows as it goes and can rebuild from logs.
 
+14. **5:27 PM: Edward asks me to start now** rather than wait for the 8 PM check-in.
+15. **#69, runs 4 and 5.** The tool now saves the answers (`docs/media/highway-395-evidence.json`) and asks only for pages still unanswered. Run 4 answered 13 of 40 Library of Congress pages and run 5 answered 1 of 24. Now 33 photos are eligible with credit, 12 HAER/HABS need the government-made check, and 23 pages need a hand check. I didn't add an untested second Library of Congress address: guessed field names could misread a rights line.
+16. **#60 typing-variants sweep** (`tools/address-eval/variants.mjs`). 50 library addresses the live site uses, each typed 9 ways:
+    - **Formatting:** no ZIP, no commas, lower case, street words switched and a suite number are all still used exactly (48 to 50 of each).
+    - **One slip** in the street or town: Photon listed the right address first every time (76 of 76). The site asked the person, as it should, but didn't say what differed.
+    - **Wrong addresses used:** none.
+17. **#70: name one slip in the map's spelling** ("spelled Huntsville, not Hutnsville"), never choose it. Words of five letters or more, one candidate, and everything else must fit. 1 test, 4 mutations caught, 143/0 locally. A14. Added to #65, with pack 57 there.
+
+18. **Evening checks.**
+    - #70's CI is green (run 51881685449).
+    - #65 with #70 is all green (`c25e39a`): 144/0 file, 154/0 localhost, iOS 12/0. When merging #70 into #65 I had to put #56's `road395.js` back into that pack's list.
+    - #60's variants job reproduced its counts twice.
+    - **The named-places job now measures each list as it would ship on the device** (decision 7): Amtrak 563 stations, 28 KB; Forest Service campgrounds 191 KB; trailheads 336 KB. My earlier "about 1 MB" was for all Forest Service sites; these three lists are about 556 KB together. Decision 7 and today's Drive report now give the measured numbers.
+
+19. **8 PM check-in.** No reviews or comments from Mike or Edward; `main` is unchanged. I asked the Library of Congress again by rerunning #69's evidence job.
+20. **Self-review found a real bug in #67.** Enter on three letters chose the airport whenever they were an airline code, so "Ord" (a town in Nebraska) became Chicago O'Hare, and "Ida" (Michigan) and "Sun" (Louisiana) had the same problem.
+    - **Fix** (`9465f66`): only a code typed in capitals is chosen; otherwise the airport is offered in the list. New test; the old code fails it.
+    - **Carried up the stack:** #68 `688c29a` (pack 58, the same as #67) and #70 (pack 59). #65 follows.
+
+21. **#69 rerun:** 4 more Library of Congress pages answered. 36 of 68 are now eligible with credit; 13 HAER/HABS need the government-made check, and 19 pages need a hand check (`7ec5119`).
+
+22. **12:30 AM check-in (Dec 26).** No reviews or comments; `main` unchanged. Every changed head is green: #67, #68, #70 alone and #65 together, iOS included. #59 had been left a draft on GitHub, although its comments said it was ready for Mike, so I marked it ready for review. I asked the Library of Congress again for #69.
+
 **Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.

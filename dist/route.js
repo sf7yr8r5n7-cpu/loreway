@@ -433,8 +433,15 @@ function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T=[canon(raw
  let best=judge(r,'');
  for(let k=Math.min(3,r.length);k>=1&&best!=='exact';k--){const c=stCode(r.slice(r.length-k).join(' '));if(c){const v=judge(r.slice(0,r.length-k),c);if(v==='exact'||!best)best=v;break}}
  return best}
+// One slip of the keyboard between two words of five letters or more: one letter changed, added or dropped, or two neighbours swapped.
+function near1(a,b){if(a===b||Math.min(a.length,b.length)<5||Math.abs(a.length-b.length)>1||!/^[a-z]+$/.test(a+b))return false;let i=0;while(a[i]===b[i])i++;
+ if(a.length===b.length)return a.slice(i+1)===b.slice(i+1)||(a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2));
+ const s=a.length<b.length?a:b,l=a.length<b.length?b:a;return s.slice(i)===l.slice(i+1)}
+// A word as it was written ("Huntsville"), from its normalized token ("huntsville").
+const asWritten=(x,t)=>String(x||'').split(/[\s,]+/).find(w=>norm(w).replace(/[.'’‘ʻ`´]/g,'')===t)||t;
 // The one thing that keeps an otherwise matching result from being the typed address, in words for the person; '' if there is
 // none or more than one. Such a result is never chosen for them: a changed ZIP code, direction or highway type is always their call.
+// So is one word spelled differently ("Hutnsville" for Huntsville): the map's spelling is named, and the person decides (#70).
 function addrWhy(q,e){if(!e||!e.addr||addrFit(q,e))return '';const raw=rawToks(q),z=/^\d{5}(?:-\d{4})?$/.test(raw[raw.length-1]||'')?raw[raw.length-1].slice(0,5):'',ez=String(e.postcode||'').slice(0,5);
  if(z&&z!==ez&&addrFit(raw.slice(0,-1).join(' '),e)==='exact')return ez?'ZIP code '+ez+', not '+z:'no ZIP code listed';
  const S=rawToks(e.street),C=S.slice(),dir=x=>DIRS.has(canon(x||''))?canon(x):'';let pre='',post='';if(C.length>1&&dir(C[0]))pre=dir(C.shift());if(C.length>1&&dir(C[C.length-1]))post=dir(C.pop());const n=C.length;
@@ -443,6 +450,11 @@ function addrWhy(q,e){if(!e||!e.addr||addrFit(q,e))return '';const raw=rawToks(q
   for(const [rest,p2] of [[lead.slice(n),''],[lead.slice(n+1),dir(lead[n])]])if((p2||rest.length===lead.length-n)&&(p1!==pre)+(p2!==post)===1&&addrFit([raw[0],...C,...rest].join(' '),{...e,street:C.join(' ')})==='exact')return 'listed as '+e.street}
  const bare=t=>{const i=t.findIndex((x,k)=>k&&/^(?:hwy|rte)$/.test(canon(x))&&/^\d/.test(t[k+1]||'')&&(/^(?:us|state|county)$/.test(t[k-1])||t[k-1]===String(e.st||'').toLowerCase()));return i<0?t:t.filter((_,k)=>k!==i-1)},bs=bare([raw[0],...S]).slice(1).join(' ');
  if(/^(?:hwy|rte) \d/.test(toks(bs).join(' '))&&addrFit(bare(raw).join(' '),{...e,street:bs})==='exact')return 'listed as '+e.street;
+ // exactly one typed word is one slip away from exactly one of the map's street or town words, and with it everything else fits
+ const W=[...rawToks(e.street),...[e.city,e.locality,e.district].flatMap(c=>c?rawToks(c):[])],have=new Set(W.map(canon)),slips=[];
+ raw.forEach((t,i)=>{if(i&&!have.has(canon(t))){const m=[...new Set(W.filter(w=>near1(t,w)))];if(m.length)slips.push([i,m])}});
+ if(slips.length===1&&slips[0][1].length===1){const [i,[w]]=slips[0],fix=raw.slice();fix[i]=w;
+  if(addrFit(fix.join(' '),e)==='exact')return 'spelled '+asWritten([e.street,e.city,e.locality,e.district].join(' '),w)+', not '+asWritten(q,raw[i])}
  return ''}
 function resolveAddr(w,q){if(!lwOnline())return {offline:true};const s=srch[w],cur=s&&s.g===qGen[w]&&s.state!=='pending';
  if(!cur)return {wait:true};if(s.state==='failed')return {failed:true};
@@ -463,7 +475,7 @@ function pickAddr(w,q,id){const r=resolveAddr(w,q),box=w==='from'?'starting poin
   :'No address matching “'+q+'” was found. Check the house number, street, city and ZIP code. Address search covers the lower 48 states.');
  if(!r.many&&!r.loose)handOffer(r.offline?'offline':r.failed?'failed':'none'); // several matches or a missing city: the person picks or completes it instead
  $(id).focus();return 'choose'}
-window.routeAddr={addrLike,addrFit,addrWhy,looksAddr,addrRank,crossLike,typedState}; // for tests
+window.routeAddr={addrLike,addrFit,addrWhy,looksAddr,addrRank,crossLike,typedState,near1}; // for tests
 window.routeEnds=()=>trip&&!trip.custom&&trip.A&&trip.B&&!trip.A.here?[[+(+trip.A.lat).toFixed(5),+(+trip.A.lon).toFixed(5)],[+(+trip.B.lat).toFixed(5),+(+trip.B.lon).toFixed(5)]]:null; // for tests; never the device position
 function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=parts.length>1,qst=qual?stCode(parts[parts.length-1]):'',full=norm(q.replace(/\s*,\s*/g,', '));
  const fit=e=>base(e)===b&&(!qual||norm(e.name)===full||(!!qst&&ident(e).sts.includes(qst)));
