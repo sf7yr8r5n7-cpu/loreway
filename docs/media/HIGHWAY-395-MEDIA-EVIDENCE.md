@@ -4,9 +4,9 @@ This is the evidence for the 1C eligible-media allowlist (`docs/proposals/1C-PAS
 
 **What was checked:** every photo the Highway 395 tour ships (`dist/photos.js`, entries 25–38, one per stop). Each was checked against its own source page's data, from the Wikimedia Commons API or the Library of Congress JSON API, on 2026-12-26.
 
-**Proposed status:** 32 of 68 are **eligible with credit**: the source states a usable licence, or "no known restrictions on publication". The other 36 **need review**, with the reason given. Every entry is marked "resized", because the app ships smaller copies.
+**Proposed status:** 33 of 68 are **eligible with credit**: the source states a usable licence, or "no known restrictions on publication". The other 35 **need review**, with the reason given. Every entry is marked "resized", because the app ships smaller copies.
 
-**Not checked automatically:** the Library of Congress refused or ignored most automated requests from GitHub's servers, even one every 4 seconds. 24 of its pages still need checking by hand: open each link and copy its "Rights Advisory" line. Until then, they stay out.
+**Not checked automatically:** the Library of Congress refused or ignored most automated requests from GitHub's servers, even one every 4 seconds. 23 of its pages still need checking by hand: open each link and copy its "Rights Advisory" line. Until then, they stay out.
 
 **Government-made only:** 12 Historic American Engineering Record (HAER/HABS) pages say "no known restrictions on images made by the U.S. Government; images copied from other sources may be restricted". Each needs a look at whether the shipped picture is a government photograph or a copy of an older one.
 
@@ -127,7 +127,7 @@ This is the evidence for the 1C eligible-media allowlist (`docs/proposals/1C-PAS
 | [Trees in the Ancient Bristlecone Pine Forest along White Mountain Road east of Bishop, California](https://www.loc.gov/item/2013633929/) | `photos/9d5ccd3a659f8e.webp` |  |  | — | needs review: the Library of Congress did not answer the automated check; open the link to verify |
 | [Trees in the Ancient Bristlecone Pine Forest along White Mountain Road east of Bishop, California](https://www.loc.gov/item/2013633930/) | `photos/4c0cea69ff6449.webp` |  |  | — | needs review: the Library of Congress did not answer the automated check; open the link to verify |
 | [Trees in the Ancient Bristlecone Pine Forest along White Mountain Road east of Bishop, California](https://www.loc.gov/item/2013633931/) | `photos/6032998b38c826.webp` |  |  | — | needs review: the Library of Congress did not answer the automated check; open the link to verify |
-| [Trees in the Ancient Bristlecone Pine Forest along White Mountain Road east of Bishop, California](https://www.loc.gov/item/2013633932/) | `photos/202db11c07ea0e.webp` |  |  | — | needs review: the Library of Congress did not answer the automated check; open the link to verify |
+| [Trees in the Ancient Bristlecone Pine Forest along White Mountain Road east of Bishop, California](https://www.loc.gov/item/2013633932/) | `photos/202db11c07ea0e.webp` | Highsmith, Carol M., 1946-, photographer | No known restrictions on publication. | 2012-01-01 | eligible with credit |
 | [Trees in the Ancient Bristlecone Pine Forest along White Mountain Road east of Bishop, California](https://www.loc.gov/item/2013633936/) | `photos/3073d3166e753c.webp` |  |  | — | needs review: the Library of Congress did not answer the automated check; open the link to verify |
 | [Trees in the Ancient Bristlecone Pine Forest along White Mountain Road east of Bishop, California](https://www.loc.gov/item/2013633937/) | `photos/cd9e2d98217e28.webp` | Highsmith, Carol M., 1946-, photographer | No known restrictions on publication. | 2012-01-01 | eligible with credit |
 | [Trees in the Ancient Bristlecone Pine Forest along White Mountain Road east of Bishop, California](https://www.loc.gov/item/2013633927/) | `photos/58a5fdd391cd6d.webp` |  |  | — | needs review: the Library of Congress did not answer the automated check; open the link to verify |
