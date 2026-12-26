@@ -169,4 +169,6 @@ Edward asked me to keep going for the rest of the window and finish with a note 
 
 22. **12:30 AM check-in (Dec 26).** No reviews or comments; `main` unchanged. Every changed head is green: #67, #68, #70 alone and #65 together, iOS included. #59 had been left a draft on GitHub, although its comments said it was ready for Mike, so I marked it ready for review. I asked the Library of Congress again for #69.
 
+23. **Overnight check-ins (Dec 26).** At 12:30 AM a rerun of #69's check got one more page, a HAER picture, so the counts are 36 eligible, 14 HAER/HABS and 18 unanswered (`95634f6`). Nothing else changed at 4:30 or 8:30 AM: no reviews, `main` unchanged, every head green. The Library of Congress answered none of the 18 on the 4:30 rerun.
+
 **Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.
