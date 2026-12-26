@@ -11,10 +11,12 @@
 //   visitor center,  National Park Service public points of interest
 //   museum
 // A place counts as found when a Photon entry with the same name lies within the kind's distance of the source's own position.
+// For decision 7 (lists kept on the device, as #67 does for airports), each list's size is printed as such a list would ship:
+// [name, state, latitude, longitude] per place, positions to 4 decimals (about 11 m), plain and compressed.
 // Free service only (Photon). No key is read. These are public places, so each row may be printed.
 import { adapters } from './providers.mjs';
 import { feet } from './grade.mjs';
-import { createHash } from 'node:crypto'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { gzipSync } from 'node:zlib';
 
 export const SOURCES = {
   airport: { url: 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_Aviation_Facilities/FeatureServer/0/query', miles: 2,
@@ -72,15 +74,20 @@ async function arc(fetch, url, params, ms = 30000, sleep = ms => new Promise(r =
   if (!r.ok) throw Error('HTTP ' + r.status); const j = await r.json(); if (j.error) throw Error('service error ' + (j.error.code || '') + ' ' + String(j.error.message || '').slice(0, 60)); return j;
 }
 
+export function listSize(rows) {
+  const text = JSON.stringify(rows.map(e => [e.name, e.st, +(+e.lat).toFixed(4), +(+e.lon).toFixed(4)]));
+  return { rows: rows.length, kb: Math.round(Buffer.byteLength(text) / 102.4) / 10, gzipKb: Math.round(gzipSync(text).length / 102.4) / 10 };
+}
 export async function samplePlaces({ fetch, seed = 20261226, perKind = 25, log = () => {} }) {
   const out = [], cover = {}, all = {};
   for (const [kind, s] of Object.entries(SOURCES)) {
     const R = rng(seed + kind.length * 7919), rows = [], c = cover[kind] = { rows: 0, sampled: 0, error: '' };
     if (s.from) { for (const e of all[s.from] || []) if (e.code) rows.push({ ...e, kind, q: e.code }); }
     else try { for (let p = 0; p < s.pages; p++) { const j = await arc(fetch, s.url, { ...s.params, ...(s.order ? { orderByFields: s.order } : {}), ...(p ? { resultOffset: String(p * 2000) } : {}) });
-        const f = j.features || []; for (const x of f) { const e = entry(kind, x.attributes || {}, x.geometry); if (e) rows.push(e); } if (f.length < 2000) break; } }
+        const f = j.features || []; for (const x of f) { const e = entry(kind, x.attributes || {}, x.geometry); if (e) rows.push(e); } if (f.length < 2000) break; if (p === s.pages - 1) c.more = true; } }
     catch (e) { c.error = String(e && e.message || e).slice(0, 100); }
     all[kind] = rows.slice(); c.rows = rows.length; const seen = new Set();
+    if (!s.from && rows.length) { const z = listSize(rows); log(`LIST-SIZE ${kind}: ${z.rows} places${c.more ? ' (the source has more; only the first ' + s.pages * 2000 + ' rows were read)' : ''}, ${z.kb} KB as an on-device list, ${z.gzipKb} KB compressed`); }
     while (c.sampled < perKind && rows.length) { const e = rows.splice(Math.floor(R() * rows.length), 1)[0], k = e.q.toLowerCase(); if (seen.has(k)) continue; seen.add(k); out.push(e); c.sampled++; }
     log(`SAMPLE ${kind}: ${c.sampled} of ${c.rows} usable rows${c.error ? ` (source error: ${c.error})` : ''}`);
   }

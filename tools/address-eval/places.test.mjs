@@ -57,3 +57,11 @@ test('a full run prints totals, a fingerprint and one row per public place', asy
   assert.match(out, /PLACES \| ALL \| \{"asked":4,"found first":2,"not found \(other places\)":2\}/);
   assert.match(out, /PLACES SUMMARY found first 2\/4 \(50%\)/);
 });
+
+test('list sizes for decision 7: one row per place, positions to 4 decimals, plain and compressed', async () => {
+  const { listSize } = await import('./places.mjs');
+  const z = listSize([{ name: 'Bishop Amtrak Station', st: 'CA', lat: 37.363456, lon: -118.395123 }, { name: 'Reno Amtrak Station', st: 'NV', lat: 39.528, lon: -119.8135 }]);
+  assert.equal(z.rows, 2); assert.equal(z.kb, Math.round(Buffer.byteLength('[["Bishop Amtrak Station","CA",37.3635,-118.3951],["Reno Amtrak Station","NV",39.528,-119.8135]]') / 102.4) / 10);
+  assert.ok(z.gzipKb > 0);
+});
+
