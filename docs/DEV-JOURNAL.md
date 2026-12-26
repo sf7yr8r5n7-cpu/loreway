@@ -176,5 +176,8 @@ Edward asked me to keep going for the rest of the window and finish with a note 
     - **Matching:** "Amtrak Reno" or "Truckee train station" picks the town's one station, offline. Several stations are listed first. Codes are never matched, because LAX is also an Amtrak code.
     - **Tests:** 2 new; 4 mutations caught. A15.
     - **Decision 7:** Amtrak now has a PR to approve by merging. The Forest Service lists stay Edward's call.
+    - **Two slips, both caught before review.**
+      - CI's data check found a stale pack fingerprint: I had changed a message after building the pack (`af58081`).
+      - A new test that types every station's town found 9 stations it couldn't reach. They're Amtrak's Canadian stops (Vancouver BC, Toronto, Montreal…), whose provinces weren't read as states. Now all 568 are reached, and "Amtrak Vancouver" lists both Vancouvers (WA and BC).
 
 **Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.

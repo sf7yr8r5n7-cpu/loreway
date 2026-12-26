@@ -2692,12 +2692,15 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     await fromHome(page, 'Denver', 'San Diego'); await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(500); sent = 0; // count only what the station searches send
     const r = {}, enter = async (v, k) => { await page.fill('#rtToQ', v); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(700); r[k] = await boxState(page); };
     await enter('Amtrak Reno', 'reno'); await enter('Truckee train station', 'truckee'); await enter('amtrak reno nv', 'renoNV'); await enter('Portland Oregon Amtrak', 'portland');
-    await enter('Amtrak Saint Louis', 'stl'); await enter('train station in Sacramento, CA', 'sac'); await enter('Amtrak Springfield', 'spring');
+    await enter('Amtrak Saint Louis', 'stl'); await enter('Toronto Amtrak, ON', 'toronto'); await enter('Amtrak Vancouver', 'vancouver'); await enter('train station in Sacramento, CA', 'sac'); await enter('Amtrak Springfield', 'spring');
     await enter('LAX', 'lax'); await enter('fire station Reno', 'fire'); await enter('Amtrak Bishop', 'bishop');
-    const u = await page.evaluate(() => ({ none: routeAddr.stationsFor('Amtrak').length + routeAddr.stationsFor('Reno').length + routeAddr.stationsFor('Union Station Los Angeles').length, la: routeAddr.stationsFor('Los Angeles Amtrak').map(e => e.name) }));
+    const u = await page.evaluate(() => ({ none: routeAddr.stationsFor('Amtrak').length + routeAddr.stationsFor('Reno').length + routeAddr.stationsFor('Union Station Los Angeles').length, la: routeAddr.stationsFor('Los Angeles Amtrak').map(e => e.name),
+      // every station in the list is offered when its town is typed the way #60's sweep typed it: "<Town> Amtrak Station, <ST>"
+      missed: LW_STATIONS.filter(r => !routeAddr.stationsFor(r[1] + ' Amtrak Station, ' + r[2]).some(e => e.name === r[0])).map(r => r[0] + ', ' + r[2]), total: LW_STATIONS.length }));
     await ctx.close(); const bad = [], one = (k, re) => { if (!(r[k].chosen && re.test(r[k].to))) bad.push(`${k}: ${JSON.stringify({ chosen: r[k].chosen, to: r[k].to, msg: r[k].msg.slice(0, 90) })}`); };
     one('reno', /^Reno Amtrak Station$/); one('truckee', /^Truckee Amtrak Station$/); one('renoNV', /^Reno Amtrak Station$/); one('portland', /^Portland Amtrak Station$/);
-    one('stl', /^St\. Louis Amtrak Station$/); one('lax', /^Los Angeles International Airport \(LAX\)$/);
+    one('stl', /^St\. Louis Amtrak Station$/); one('toronto', /^Toronto Amtrak Station$/);
+    if (!(!r.vancouver.chosen && /^There are 2 Amtrak stations in towns called Vancouver\./.test(r.vancouver.msg))) bad.push(`vancouver (WA and BC): ${JSON.stringify({ chosen: r.vancouver.chosen, to: r.vancouver.to, msg: r.vancouver.msg })}`); one('lax', /^Los Angeles International Airport \(LAX\)$/);
     if (!(!r.sac.chosen && /^There are 2 Amtrak stations in Sacramento, CA\./.test(r.sac.msg) && r.sac.list.slice(0, 2).every(x => /Sacramento/.test(x) && /Amtrak/.test(x)))) bad.push(`sac: ${JSON.stringify({ chosen: r.sac.chosen, msg: r.sac.msg, list: r.sac.list.slice(0, 3) })}`);
     if (!(!r.spring.chosen && /^There are \d Amtrak stations in towns called Springfield\./.test(r.spring.msg) && r.spring.list.filter(x => /Springfield Amtrak Station/.test(x)).length >= 2)) bad.push(`spring: ${JSON.stringify({ chosen: r.spring.chosen, msg: r.spring.msg, list: r.spring.list.slice(0, 4) })}`);
     if (r.fire.chosen || r.fire.list.some(x => /Amtrak/.test(x))) bad.push(`"fire station Reno" offered a station: ${JSON.stringify(r.fire.list.slice(0, 3))}`);
@@ -2705,7 +2708,8 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     if (u.none) bad.push(`${u.none} stations for "Amtrak", "Reno" or "Union Station Los Angeles"`);
     if (!(u.la.length === 2 && u.la.includes('Los Angeles Union Station (Amtrak)'))) bad.push(`Los Angeles: ${JSON.stringify(u.la)}`);
     if (sent) bad.push(`${sent} requests sent with Online off`);
-    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || '6 single matches chosen (Reno, Truckee, "reno nv", Portland Oregon, Saint Louis, and LAX still the airport); Sacramento and Springfield listed; no station without an Amtrak or train word or where there is none; nothing sent (Online off)' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+    if (u.missed.length || u.total < 500) bad.push(`${u.missed.length} of ${u.total} stations not offered for "<Town> Amtrak Station, <ST>": ${u.missed.slice(0, 5).join('; ')}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `7 single matches chosen (Reno, Truckee, "reno nv", Portland Oregon, Saint Louis, Toronto ON, and LAX still the airport); Sacramento, Springfield and Vancouver (WA and BC) listed; no station without an Amtrak or train word or where there is none; all ${u.total} stations offered for "<Town> Amtrak Station, <ST>"; nothing sent (Online off)` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
   await test('Amtrak stations · online, "Maricopa Amtrak Station, AZ" picks Maricopa from Loreway’s list even though the map search would list Flagstaff’s first (#60’s sweep)', async () => {

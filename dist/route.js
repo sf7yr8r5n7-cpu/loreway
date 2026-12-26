@@ -367,13 +367,15 @@ function airportFor(q){const c=String(q||'').trim();if(!/^[A-Za-z]{3}$/.test(c)|
 // town exactly, with its state if one is typed. Amtrak's three-letter codes are never matched: a typed code means the airport.
 const RAILW=new Set(['amtrak','train','trains','rail','railroad','railway','depot','station','stations','stn','sta','in','at','near','the','of','to','for']);
 const townKey=x=>norm(String(x||'')).replace(/[.'’]/g,'').replace(/\b(?:saint|st)\b/g,'st').replace(/\b(?:mount|mt)\b/g,'mt').replace(/\b(?:fort|ft)\b/g,'ft').replace(/[^a-z0-9]+/g,' ').trim();
+// Amtrak also serves nine Canadian stations (Vancouver, Toronto, Montreal…), so a province is read like a state here
+const PROV={bc:'BC','british columbia':'BC',on:'ON',ontario:'ON',qc:'QC',quebec:'QC'},stOrProv=x=>stCode(x)||PROV[townKey(x)]||'';
 function stationsFor(q){const L=window.LW_STATIONS;if(!Array.isArray(L)||!/\b(?:amtrak|train)\b/.test(norm(String(q||''))))return [];
- const parts=String(q).split(',').map(x=>x.trim()).filter(Boolean);let st='';if(parts.length>1&&stCode(parts[parts.length-1])){st=stCode(parts.pop())}
+ const parts=String(q).split(',').map(x=>x.trim()).filter(Boolean);let st='';if(parts.length>1&&stOrProv(parts[parts.length-1])){st=stOrProv(parts.pop())}
  const w=townKey(parts.join(' ')).split(' ').filter(x=>x&&!RAILW.has(x));if(!w.length)return [];
  const hit=(town,s)=>L.filter(r=>townKey(r[1])===town&&(!s||r[2]===s)&&validPoint(+r[3],+r[4]));
  let out=hit(w.join(' '),st);
  // "Amtrak Reno NV" or "Portland Oregon train station": a state at the end, without a comma
- for(const k of [2,1])if(!out.length&&!st&&w.length>k&&stCode(w.slice(-k).join(' ')))out=hit(w.slice(0,-k).join(' '),stCode(w.slice(-k).join(' ')));
+ for(const k of [2,1])if(!out.length&&!st&&w.length>k&&stOrProv(w.slice(-k).join(' ')))out=hit(w.slice(0,-k).join(' '),stOrProv(w.slice(-k).join(' ')));
  return out.map(r=>({name:r[0],lat:+r[3],lon:+r[4],kind:'Amtrak station',detail:r[1]+', '+r[2],type:'station',st:r[2]}))}
 function baseList(q){const ap=airportFor(q),lm=localMatches(q),out=ap?(q.trim()===q.trim().toUpperCase()?[ap,...lm]:[...lm,ap]):lm;return [...stationsFor(q),...out]}
 function typedState(q){const parts=String(q).split(',').map(x=>x.trim()).filter(Boolean);if(parts.length<2)return '';const last=parts[parts.length-1].replace(/\s+\d{5}(?:-\d{4})?$/,'');return stCode(last)}
