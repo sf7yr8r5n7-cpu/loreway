@@ -64,5 +64,38 @@ test('provider failures are reported without details, and a slow provider times 
 });
 
 test('only providers whose terms allow our map are present', () => {
-  assert.deepEqual(Object.keys(PROVIDERS), ['here']);
+  assert.deepEqual(Object.keys(PROVIDERS), ['here', 'stadia', 'geoapify', 'locationiq']);
+  assert.ok(!PROVIDERS.google && !PROVIDERS.mapbox, 'Google and Mapbox results may not be shown on our map');
+  assert.deepEqual(Object.values(PROVIDERS).map(p => p.keyName), ['HERE_API_KEY', 'STADIA_API_KEY', 'GEOAPIFY_API_KEY', 'LOCATIONIQ_API_KEY']);
+});
+
+// Fixtures in each provider's documented response shape (not results from the providers): a point address, one placed along the
+// street, and one outside the U.S. Each must map to the same record shape, with the estimate marked and the foreign one dropped.
+const ADDR = { hn: '200', street: 'N Spring St', city: 'Los Angeles', state: 'CA', zip: '90012' };
+const FIX = {
+  stadia: { features: [
+    { geometry: { coordinates: [-118.24292, 34.05374] }, properties: { layer: 'address', housenumber: '200', street: 'N Spring St', locality: 'Los Angeles', neighbourhood: 'Civic Center', county: 'Los Angeles County', region: 'California', region_a: 'CA', postalcode: '90012', country_code: 'US', accuracy: 'point', match_type: 'exact' } },
+    { geometry: { coordinates: [-118.2431, 34.0539] }, properties: { layer: 'address', housenumber: '210', street: 'N Spring St', locality: 'Los Angeles', region_a: 'CA', postalcode: '90012', country_code: 'US', accuracy: 'point', match_type: 'interpolated' } },
+    { geometry: { coordinates: [-117, 32.5] }, properties: { layer: 'locality', name: 'Tijuana', country_code: 'MX' } }] },
+  geoapify: { results: [
+    { result_type: 'building', housenumber: '200', street: 'N Spring St', city: 'Los Angeles', suburb: 'Civic Center', county: 'Los Angeles County', state: 'California', state_code: 'CA', postcode: '90012', country_code: 'us', lat: 34.05374, lon: -118.24292, rank: { match_type: 'full_match', confidence: 1 } },
+    { result_type: 'street', housenumber: '210', street: 'N Spring St', city: 'Los Angeles', state_code: 'CA', postcode: '90012', country_code: 'us', lat: 34.0539, lon: -118.2431, rank: { match_type: 'match_by_street', confidence: 0.6 } },
+    { result_type: 'city', name: 'Tijuana', city: 'Tijuana', country_code: 'mx', lat: 32.5, lon: -117 }] },
+  locationiq: [
+    { lat: '34.05374', lon: '-118.24292', class: 'place', type: 'house', osm_type: 'node', address: { house_number: '200', road: 'N Spring St', city: 'Los Angeles', suburb: 'Civic Center', county: 'Los Angeles County', state: 'California', postcode: '90012', country_code: 'us' } },
+    { lat: '34.0539', lon: '-118.2431', class: 'place', type: 'house', osm_type: 'way', address: { house_number: '210', road: 'N Spring St', city: 'Los Angeles', state: 'California', postcode: '90012', country_code: 'us' } },
+    { lat: '32.5', lon: '-117', class: 'place', type: 'city', address: { city: 'Tijuana', country_code: 'mx' } }]
+};
+for (const p of ['stadia', 'geoapify', 'locationiq']) test(`${p}: the same record shape; a point address is a point, one along the street is an estimate, other countries are dropped; the key stays out of logs`, async () => {
+  _reset(); const calls = [], logs = [], env = { ALLOWED_ORIGINS: ORIGIN, PROVIDER: p, [PROVIDERS[p].keyName]: 'test-key-not-real' };
+  const r = await handle(req('/v1/search?q=200%20N%20Spring%20St%2C%20Los%20Angeles'), env, { fetch: async u => { calls.push(u); return new Response(JSON.stringify(FIX[p]), { status: 200 }); }, log: x => logs.push(x) });
+  assert.equal(r.status, 200); const { results } = await r.json();
+  assert.equal(results.length, 2, JSON.stringify(results));
+  const [a, b] = results; for (const k in ADDR) if (k === 'state') assert.ok(['CA', 'California'].includes(a.state), p + ' state ' + a.state); else assert.equal(a[k], ADDR[k], p + ' ' + k); // the page turns a state name into its code
+  assert.equal(a.source, p); assert.equal(a.precision, 'point'); assert.equal(a.cls, 'address'); assert.equal(a.cc, 'US'); assert.equal(a.lat, 34.05374); assert.equal(a.lon, -118.24292);
+  assert.equal(b.hn, '210'); assert.equal(b.precision, 'estimated');
+  assert.equal(calls.length, 1); assert.ok(calls[0].startsWith('https://'), calls[0]); assert.match(calls[0], /200%20N%20Spring%20St/); assert.match(calls[0], /test-key-not-real/);
+  assert.ok(!JSON.stringify(logs).includes('test-key-not-real') && !JSON.stringify(logs).includes('Spring'), 'neither the key nor what was typed is logged');
+  const h = await (await handle(req('/v1/health'), env, {})).json(); assert.deepEqual(h, { ok: true, provider: p, configured: true });
+  assert.equal((await handle(req('/v1/search?q=200%20Main'), { ...env, [PROVIDERS[p].keyName]: '' }, { fetch: async () => { throw Error('no call expected'); } })).status, 503);
 });
