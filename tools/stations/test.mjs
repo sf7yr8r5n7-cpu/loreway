@@ -17,8 +17,8 @@ test('only stops served by trains are kept', () => {
 test('rows: one name per station, never two identical names in a state', () => {
   const rows = rowsFrom([
     F({ City: 'RENO', State: 'NV', StationName: 'Reno, NV', StnType: 'TRAIN', lat: 39.528523, lon: -119.813195 }),
-    F({ City: 'Philadelphia', State: 'PA', StationName: 'Philadelphia (30th Street)', StnType: 'TRAIN', lat: 39.9557, lon: -75.182 }),
-    F({ City: 'Philadelphia', State: 'PA', StationName: 'North Philadelphia', StnType: 'TRAIN', lat: 39.9973, lon: -75.155 }),
+    F({ City: 'Philadelphia', State: 'PA', StationFacilityName: 'Philadelphia (30th Street)', StnType: 'TRAIN', lat: 39.9557, lon: -75.182 }),
+    F({ City: 'Philadelphia', State: 'PA', StationFacilityName: 'North Philadelphia', StnType: 'TRAIN', lat: 39.9973, lon: -75.155 }),
     F({ City: 'Springfield', State: 'IL', StationName: 'Springfield, IL', StnType: 'TRAIN', lat: 39.8027, lon: -89.6517 }),
     F({ City: 'Springfield', State: 'MA', StationName: 'Springfield, MA', StnType: 'TRAIN', lat: 42.1065, lon: -72.5933 }),
     F({ City: 'Twin', State: 'XX', StationName: 'Twin, XX', StnType: 'TRAIN', lat: 40, lon: -100 }),

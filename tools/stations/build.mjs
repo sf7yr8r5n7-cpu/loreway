@@ -24,9 +24,12 @@ export const trainStop = a => ok(a.City) && ok(a.State) && !/bus|curb/i.test(`${
 export function rowsFrom(features) {
   const rows = [];
   for (const f of features) { const a = f.attributes || {}; if (!trainStop(a)) continue;
-    rows.push({ town: town(a.City), st: String(a.State).trim().toUpperCase(), own: String(a.StationName || '').trim(), lat: +(+a.lat).toFixed(5), lon: +(+a.lon).toFixed(5) }); }
+    rows.push({ town: town(a.City), st: String(a.State).trim().toUpperCase(), own: String(a.StationFacilityName || a.Name || '').trim(), lat: +(+a.lat).toFixed(5), lon: +(+a.lon).toFixed(5), raw: a }); }
+  // the same station listed twice (two rows within about 100 m in one town) is kept once
+  for (let i = rows.length - 1; i > 0; i--) if (rows.slice(0, i).some(r => r.town === rows[i].town && r.st === rows[i].st && Math.abs(r.lat - rows[i].lat) < 0.001 && Math.abs(r.lon - rows[i].lon) < 0.001)) rows.splice(i, 1);
   const per = new Map(); for (const r of rows) { const k = r.town + '|' + r.st; per.set(k, (per.get(k) || 0) + 1); }
   const out = rows.map(r => [per.get(r.town + '|' + r.st) > 1 && r.own && !/^[^,]+, [A-Z]{2}$/.test(r.own) ? r.own + ' Amtrak Station' : r.town + ' Amtrak Station', r.town, r.st, r.lat, r.lon]);
+  rowsFrom.raw = rows.filter(r => per.get(r.town + '|' + r.st) > 1).map(r => ({ town: r.town, st: r.st, Name: r.raw.Name, StationFacilityName: r.raw.StationFacilityName, StationAliases: r.raw.StationAliases, Address1: r.raw.Address1, StaType: r.raw.StaType }));
   // still two stations with one name (the source gives no other name): keep both, numbered by position from north to south
   const seen = new Map(); for (const r of out) { const k = r[0] + '|' + r[2]; seen.set(k, [...(seen.get(k) || []), r]); }
   for (const g of seen.values()) if (g.length > 1) g.sort((x, y) => y[3] - x[3]).forEach((r, i) => { r[0] = r[0].replace(/ Amtrak Station$/, ` Amtrak Station (${i ? 'south' : 'north'}${g.length > 2 && i ? ' ' + i : ''})`); });
@@ -48,7 +51,8 @@ export async function main(argv, { fetch = globalThis.fetch, log = console.log }
   const features = await fetchAll(fetch, log), rows = rowsFrom(features), text = fileText(rows), fp = createHash('sha256').update(text).digest('hex').slice(0, 12);
   const skipped = features.length - rows.length, kinds = {}; for (const f of features) { const a = f.attributes || {}, k = `${a.StnType || '?'} / ${a.StaType || '?'}`; kinds[k] = (kinds[k] || 0) + 1; }
   log(`${features.length} rows from the source, ${rows.length} train stations kept, ${skipped} left out; kinds: ${JSON.stringify(kinds)}`);
-  for (const r of rows.filter(r => r[0] !== r[1] + ' Amtrak Station')) log(`more than one station in a town: ${JSON.stringify(r)}`);
+  for (const r of rowsFrom.raw || []) log(`more than one station in a town: ${JSON.stringify(r)}`);
+  for (const r of rows.filter(r => r[0] !== r[1] + ' Amtrak Station')) log(`named: ${JSON.stringify(r)}`);
   if (rows.length < 400) { log(`Only ${rows.length} stations came back; refusing to write a short list.`); return 1; }
   if (argv.includes('--check')) {
     const old = fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8') : '';
