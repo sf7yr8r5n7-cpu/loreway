@@ -1,6 +1,6 @@
 # Consolidated review package
 
-For Mike (review) and Edward (decisions and merges). Updated the night of December 24, 2026, after that evening’s full-build directive.
+For Mike (review) and Edward (decisions and merges). First written the night of December 24, 2026, after that evening’s full-build directive; last updated the evening of December 25.
 
 ## 1. Everything open, in merge order
 
@@ -16,13 +16,14 @@ For Mike (review) and Edward (decisions and merges). Updated the night of Decemb
 | 8 | #64 | Address matching from the national sweep: apostrophes, a town's leading "The" | `5d77ba0` (code `b326525`) | Waiting for review (stacked on #63). The first push broke a #59 rule; fixed (section 3) |
 | 9 | #66 | Choose on map from the keyboard (focus, Tab, Escape) | `f35246b` | Waiting for review (stacked on #64) |
 | 10 | #67 | Airport codes ("LAX") from Loreway's own FAA list, offline too | `3fdc3e1` (code `3353885`) | Airport list check green; waiting for review (stacked on #66) |
-| 11 | #68 | Search server: Stadia Maps, Geoapify and LocationIQ adapters (not deployed, no key) | head of `feat/search-providers` | Server tests 8/0; waiting for review (stacked on #67) |
-| check | #65 | DO NOT MERGE: every open PR together (the stack through #68, #56, #57) | `f0db4cb` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
+| 11 | #68 | Search server: Stadia Maps, Geoapify and LocationIQ adapters (not deployed, no key) | `3d22e92` (code `aba33d2`) | Server tests 8/0; CI green; waiting for review (stacked on #67) |
+| 12 | #70 | Spelling: one slip of the keyboard is named in the map's spelling, never chosen | head of `feat/spelling-difference` (code `b2fc232`) | Waiting for review (stacked on #68); 4 mutations caught |
+| check | #65 | DO NOT MERGE: every open PR together (the stack through #70, #56, #57) | head of `integration/all-open` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
 | any | #56 | Highway 395 road line (Los Angeles–Bishop pilot) | `73e0041` | Waiting for review; Olancha-gap decision open; conflicts with the stack in `route.js` (resolve when it's next) |
 | any | #57 | iPhone proof of concept (draft) | `57116b8` | Every iPhone check not tested; Edward's Mac, Xcode and iPhone needed |
 | docs | #58 | Address evaluation and provider comparison (draft) | `9a67d0d` | Waiting for Mike's third review |
-| docs | #69 | Highway 395 photos: rights evidence for the 1C eligible-media allowlist (evidence only, on `main`) | `1b3caa7` | Edward approves the eligible subset; 38 need a hand check |
-| docs | #60 | National address benchmark: addresses in all 50 states and DC, why they miss, and named places (draft, on #58) | `e1fc6cc` | Results in section 3 and the PR comments |
+| docs | #69 | Highway 395 photos: rights evidence for the 1C eligible-media allowlist (evidence only, on `main`) | `4993e48` | Edward approves the eligible subset (33); 35 need a hand check |
+| docs | #60 | National address benchmark: addresses in all 50 states and DC, why they miss, named places and typing variants (draft, on #58) | head of `eval/national-benchmark` | Results in section 3 and the PR comments |
 | docs | #53 | Proposal: navigation and native order | `6036863` | Mike supports it; Edward decides |
 | drafts | #40, #47, #49 | Design and readiness drafts | — | Kept unmerged as instructed |
 
@@ -47,6 +48,7 @@ Mike then takes the correction, and I move on to the next independent feature.
    - a town of the same name never counts.
 
    Is that fair? Trailheads had a few same-name entries 2 to 12 miles away.
+4. **#70's floor** (A14): a slip is named only in words of five letters or more, because four-letter street names are often two real streets (Hill and Hall). Should a swap of two letters in a four-letter word ("Mian" for Main) count too?
 
 ## 3. Results to read
 
@@ -62,9 +64,11 @@ Mike then takes the correction, and I move on to the next independent feature.
   - **Now:** every #50–#59 test passes (21/0), as does every search test (9/0).
 - **Keyboard (#66):** on #64's code, #61's picker left focus behind the dialog when zoomed out, and Escape didn't close it. 1 new test; 3 mutations, all caught.
 - **Airport codes (#67):** the free map search found 0 of 25 airline airports by code (#60). #67 adds 516, from the FAA, on the device. 1 new test; 4 mutations, all caught. The airport list check is green.
+- **Spelling (#70):** 1 new test; 4 mutations, all caught; every #5… review test passes (21/0); the full suite passes locally (143/0).
 - **Integration (#65):** the whole stack, #56 and #57 together.
   - **First run:** the only failure was the #59 test from #64's first push. **Rerun:** `4a91da3`.
-  - **Checks green so far:** #56's road-line check, and #57's job until it finished.
+  - **Through #68** (`f0db4cb`): every check green, including #56's road-line check and #57's iOS job (12 tests, 0 failures).
+  - **With #70:** see the PR's latest comment.
 - **Why addresses miss (#60):** of 114 library misses, 92 have no usable Photon entry for that house number. That's missing map data, the case for decision 2.
 - **Named places (#60, run at `674a68f`):** found first:
   - airports by name, 17 of 25;
@@ -79,7 +83,22 @@ Mike then takes the correction, and I move on to the next independent feature.
   - **Libraries:** the live site's rules use the exact address for 129 (53%). With a Census fallback the person confirms, 189 (78%) are usable or confirmable. Remote places are weakest, at 39% and 68%.
   - **Homes:** 12 exact (15%), because most OpenStreetMap buildings have no house number. With the fallback, 58 (72%), but Census positions are estimates: only 16 of its 53 word matches are within 100 ft of the National Address Database position.
   - **Wrong addresses used:** none.
-  - **Open item:** one public library (Moro, OR) that Photon matched exactly was not used by the site. It needs a look; nothing wrong was used.
+  - **Moro, OR:** Photon has two exact entries for this library more than 0.2 mile apart, so the site asks the person, by design.
+- **Typing variants (#60, CI job 160392602899 at `3c80cf0`):** 50 library addresses that the live site uses when typed in full (30 states), each typed 9 other ways. Free map search only.
+
+  | Typed as | Photon lists it | Used exactly | Asks the person |
+  |---|---|---|---|
+  | No ZIP code | 50 of 50 | 49 | 1, right one first |
+  | No commas | 50 of 50 | 50 | 0 |
+  | Lower case, no commas | 50 of 50 | 50 | 0 |
+  | Street words switched (Avenue ↔ Ave) | 48 of 48 | 48 | 0 |
+  | With a suite number | 50 of 50 | 50 | 0 |
+  | No state or ZIP code | 50 of 50 | 49 | 1, right one first |
+  | Street and ZIP code only | 49 of 50 | 49 | 1 |
+  | One slip in the street | 34 of 34 | 0 | 34, right one first |
+  | One slip in the town | 42 of 42 | 0 | 42, right one first |
+
+  No wrong address was used. The live site's rules and #67's gave the same numbers. The slips are why #70 names the map's spelling.
 
 ## 4. Decisions for Edward
 
@@ -113,7 +132,7 @@ Mike then takes the correction, and I move on to the next independent feature.
    - **Option:** search public lists on the device (Forest Service campgrounds and trailheads, Park Service places, Amtrak stations), as #67 does for airports. Nothing would be sent.
    - **Cost:** app size. All Forest Service sites would be roughly 1 MB, loaded only when searching. It also needs a refresh routine like #67's check.
    - **Needs:** Edward's OK for the size and for adding the data.
-8. **Highway 395 photos for 1C (#69).** Approve the 30 photos with stated free terms as the eligible subset, or ask for changes. The other 38 stay out until checked by hand: 30 Library of Congress pages didn't answer automated checks, and 8 HAER pictures need a look at whether each is a government photograph.
+8. **Highway 395 photos for 1C (#69).** Approve the 33 photos with stated free terms as the eligible subset, or ask for changes. The other 35 stay out until checked by hand: 23 Library of Congress pages didn't answer automated checks, and 12 HAER pictures need a look at whether each is a government photograph.
 9. **The rest of the directive.** The text received ends partway through section 6, at "Measure: Exact-match percentage", so later sections weren't received.
 
 ## 5. What this environment can't do
