@@ -17,8 +17,9 @@ For Mike (review) and Edward (decisions and merges). First written the night of 
 | 9 | #66 | Choose on map from the keyboard (focus, Tab, Escape) | `f35246b` | Waiting for review (stacked on #64) |
 | 10 | #67 | Airport codes ("LAX") from Loreway's own FAA list, offline too | `9465f66` | Airport list check green; **self-caught fix in `9465f66`** (section 3); waiting for review (stacked on #66) |
 | 11 | #68 | Search server: Stadia Maps, Geoapify and LocationIQ adapters (not deployed, no key) | `688c29a` (code `aba33d2`, with #67's fix merged) | Server tests 8/0; CI green; waiting for review (stacked on #67) |
-| 12 | #70 | Spelling: one slip of the keyboard is named in the map's spelling, never chosen | head of `feat/spelling-difference` (code `b2fc232`) | Waiting for review (stacked on #68); 4 mutations caught |
-| check | #65 | DO NOT MERGE: every open PR together (the stack through #70, #56, #57) | head of `integration/all-open` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
+| 12 | #70 | Spelling: one slip of the keyboard is named in the map's spelling, never chosen | `76fb8bb` (code `b2fc232`, with #67's fix merged) | Waiting for review (stacked on #68); 4 mutations caught |
+| 13 | #71 | Amtrak stations on the device ("Amtrak Reno"), offline too | head of `feat/amtrak-stations` (code `5b408e3`) | Waiting for review (stacked on #70); 4 mutations caught; station list check |
+| check | #65 | DO NOT MERGE: every open PR together (the stack through #71, #56, #57) | head of `integration/all-open` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
 | any | #56 | Highway 395 road line (Los Angeles–Bishop pilot) | `73e0041` | Waiting for review; Olancha-gap decision open; conflicts with the stack in `route.js` (resolve when it's next) |
 | any | #57 | iPhone proof of concept (draft) | `57116b8` | Every iPhone check not tested; Edward's Mac, Xcode and iPhone needed |
 | docs | #58 | Address evaluation and provider comparison (draft) | `9a67d0d` | Waiting for Mike's third review |
@@ -69,6 +70,7 @@ Mike then takes the correction, and I move on to the next independent feature.
     - **Why it matters:** "Ord", "Ida" and "Sun" are also towns, so typing "Ord" (Nebraska) planned to Chicago O'Hare. That breaks "never silently substitute a different city".
     - **The fix:** Enter now chooses the airport only for a code typed in capitals ("ORD", "BIH"). A code typed otherwise is offered in the list.
     - **Tests:** the new test, "a town spelled like a code", fails on `3fdc3e1` (O'Hare chosen) and passes now. The airport test now checks both "bih" and "BIH". All #5… review tests pass (21/0), as do all search tests (10/0).
+- **Amtrak stations (#71):** 2 new tests, offline and online; 4 mutations, all caught; every #5… review test passes (21/0), as do the search tests (11/0) and airport tests (2/0). The list check rebuilds the 568 stations in CI.
 - **Spelling (#70):** 1 new test; 4 mutations, all caught; every #5… review test passes (21/0); the full suite passes locally (143/0).
 - **Integration (#65):** the whole stack, #56 and #57 together.
   - **First run:** the only failure was the #59 test from #64's first push. **Rerun:** `4a91da3`.
@@ -142,7 +144,8 @@ Mike then takes the correction, and I move on to the next independent feature.
      - Forest Service campgrounds: 4,181 places, 191 KB (60 KB compressed);
      - Forest Service trailheads: 7,368 places, 336 KB (112 KB compressed);
      - Park Service places: not measured, because its server answers HTTP 502.
-   - Loaded only when searching, and each needs a refresh check like #67's. Amtrak alone is the cheapest first step.
+   - Loaded only when searching, and each needs a refresh check like #67's.
+   - **Amtrak is now built in #71** (568 stations, 38 KB, about the size of the airport list). Merging #71 is the OK for that part. The Forest Service lists are still your call.
    - **Needs:** Edward's OK for the size and for adding the data.
 8. **Highway 395 photos for 1C (#69).** Approve the 36 photos with stated free terms as the eligible subset, or ask for changes. The other 32 stay out until checked by hand: 18 Library of Congress pages didn't answer automated checks, and 14 HAER pictures need a look at whether each is a government photograph.
 9. **The rest of the directive.** The text received ends partway through section 6, at "Measure: Exact-match percentage", so later sections weren't received.
