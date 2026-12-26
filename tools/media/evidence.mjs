@@ -37,8 +37,11 @@ export function fromLoc(j, url) {
   const info = arr(it.rights_information).map(strip).filter(Boolean)[0] || '';
   const who = [...arr(it.contributor_names), ...arr(j && j.contributor_names)].map(strip).filter(Boolean)[0] || '';
   const date = strip(it.date || '');
-  const ok = /no known restrictions/i.test(adv);
-  return { source: 'Library of Congress', url, creator: who || 'not stated', rights: adv || 'not stated', rightsUrl: url, credit: 'Library of Congress, with the creator where known', date, info, status: ok ? 'eligible with credit' : adv ? 'needs review: ' + adv.slice(0, 80) : 'needs review: no rights advisory stated' };
+  // Only an unconditional statement counts. HABS/HAER say "no known restrictions on images made by the U.S. Government; images copied
+  // from other sources may be restricted": that depends on whether this picture is a copy, which the record has to show.
+  const ok = /^no known restrictions on (publication|use or reproduction)/i.test(adv), gov = /images made by the u\.?s\.? government/i.test(adv);
+  return { source: 'Library of Congress', url, creator: who || 'not stated', rights: adv || 'not stated', rightsUrl: url, credit: 'Library of Congress, with the creator where known', date, info,
+    status: ok ? 'eligible with credit' : gov ? 'needs review: free only if made by the U.S. Government, not copied' : adv ? 'needs review: ' + adv.slice(0, 80) : 'needs review: no rights advisory stated' };
 }
 export function apiUrl(url) {
   const u = new URL(url);
@@ -79,7 +82,11 @@ export async function main(argv, { fetch = globalThis.fetch, log = console.log, 
     for (const x of all) {
       const api = apiUrl(x.url);
       if (!api) x.ev = { status: 'needs review: unknown source', creator: '', rights: '' };
-      else { let j = null; for (let t = 0; t < (/commons/.test(api) ? 2 : 1) && !j; t++) { try { const r = await fetch(api, { signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'loreway-media-evidence/1.0 (https://github.com/sf7yr8r5n7-cpu/loreway)' } }); if (r.ok) j = await r.json(); } catch {} await sleep(1200); }
+      else { const loc = !/commons/.test(api); let j = null;
+        for (let t = 0; t < 2 && !j; t++) { let wait = loc ? 4000 : 1200;
+          try { const r = await fetch(api, { signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'loreway-media-evidence/1.0 (https://github.com/sf7yr8r5n7-cpu/loreway)' } });
+            if (r.ok) j = await r.json(); else if (r.status === 429) wait = Math.min(60, +r.headers.get('retry-after') || 30) * 1000; else if (loc) t = 2; } catch {}
+          await sleep(wait); }
         if (!j) { failed++; x.ev = { status: 'needs review: source did not answer', creator: '', rights: '' }; } else x.ev = /commons/.test(api) ? fromCommons(j, x.url) : fromLoc(j, x.url); }
       log('ROW-MEDIA ' + JSON.stringify({ url: x.url, photo: x.photo, ev: x.ev }));
     }

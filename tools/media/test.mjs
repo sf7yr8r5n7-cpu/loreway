@@ -28,6 +28,7 @@ test('Library of Congress: only "no known restrictions" is eligible; any other a
   const j = adv => ({ item: { rights_advisory: adv, contributor_names: ['O\'Crotty, Pete'], date: '1943' } });
   const a = fromLoc(j('No known restrictions on publication.'), 'u'); assert.deepEqual([a.status, a.creator, a.date], ['eligible with credit', "O'Crotty, Pete", '1943']);
   assert.match(fromLoc(j('Rights status not evaluated.'), 'u').status, /^needs review: Rights status not evaluated/);
+  assert.equal(fromLoc(j('No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted.'), 'u').status, 'needs review: free only if made by the U.S. Government, not copied');
   assert.equal(fromLoc({ item: {} }, 'u').status, 'needs review: no rights advisory stated');
 });
 
