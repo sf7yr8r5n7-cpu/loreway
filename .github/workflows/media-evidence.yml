@@ -1,0 +1,25 @@
+# Rights evidence for the Highway 395 tour photos (1C eligible-media allowlist). Reads two public, keyless APIs (Wikimedia Commons and
+# the Library of Congress) and prints Markdown for review; nothing here writes to the repository or downloads a picture.
+name: Media rights evidence
+on:
+  pull_request:
+    paths: ['tools/media/**', 'docs/media/**', 'dist/photos.js', '.github/workflows/media-evidence.yml']
+permissions:
+  contents: read
+concurrency:
+  group: media-evidence-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evidence:
+    name: check every Highway 395 photo against its source
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tool tests (no network)
+        run: node --test tools/media/test.mjs
+      - name: Ask each photo's source (Commons API, Library of Congress JSON API), except those already answered
+        run: node tools/media/evidence.mjs --known docs/media/highway-395-evidence.json
