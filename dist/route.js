@@ -360,7 +360,8 @@ function addrRank(q,e){const f=addrFit(q,e);return f==='exact'?(e.approx?1:0):f=
 function airportFor(q){const c=String(q||'').trim();if(!/^[A-Za-z]{3}$/.test(c)||!Array.isArray(window.LW_AIRPORTS))return null;const C3=c.toUpperCase(),a=window.LW_AIRPORTS.find(r=>r[0]===C3);
  return a&&validPoint(+a[4],+a[5])?{name:a[1]+' ('+a[0]+')',lat:+a[4],lon:+a[5],kind:'Airport · code '+a[0],detail:[a[2],a[3]].filter(Boolean).join(', '),type:'airport',code:a[0]}:null}
 // Loreway's own matches for a box, before any map result: built-in places, and an airport for a typed code — first when typed in
-// capitals ("SAN"), else after Loreway's places ("San" may be the start of San Francisco).
+// capitals ("SAN"), else after Loreway's places ("San" may be the start of San Francisco). Enter chooses the airport only for a
+// code typed in capitals ("BIH"): "Ord", "Ida" or "Sun" are also towns (Ord, Nebraska), so there the airport is only offered.
 function baseList(q){const ap=airportFor(q),lm=localMatches(q);return ap?(q.trim()===q.trim().toUpperCase()?[ap,...lm]:[...lm,ap]):lm}
 function typedState(q){const parts=String(q).split(',').map(x=>x.trim()).filter(Boolean);if(parts.length<2)return '';const last=parts[parts.length-1].replace(/\s+\d{5}(?:-\d{4})?$/,'');return stCode(last)}
 function entryState(e){return e.st||stCode(String(e.name||'').split(',').pop().trim().replace(/\s+\d{5}(?:-\d{4})?$/,''))}
@@ -475,7 +476,7 @@ function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=
  return groups.length===1?{e:groups[0][0]}:{}}
 // Resolves a typed box only when exactly one place has that name; otherwise shows the choices, says so and keeps focus there.
 // Never takes the first suggestion of an ambiguous or partial name. Returns 'chosen', 'empty', 'choose' or 'wait'.
-function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim();if(!q)return 'empty';const pt=lwFlag('coords')&&LWSearch.parseCoords(q);if(pt){choose(w,coordEnd(pt),true);return 'chosen'}if(addrLike(q))return pickAddr(w,q,id);const ap=airportFor(q);if(ap&&!localExact(norm(q)).length){choose(w,ap,true);return 'chosen'}const r=resolveName(w,q);
+function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim();if(!q)return 'empty';const pt=lwFlag('coords')&&LWSearch.parseCoords(q);if(pt){choose(w,coordEnd(pt),true);return 'chosen'}if(addrLike(q))return pickAddr(w,q,id);const ap=q===q.toUpperCase()&&airportFor(q);if(ap&&!localExact(norm(q)).length){choose(w,ap,true);return 'chosen'}const r=resolveName(w,q);
  if(r.e){choose(w,r.e,true);return 'chosen'}
  if(r.wait){startSearch(w);linkMsg('Checking the online map search for places called “'+q+'”…');return 'wait'}
  refill(w);const list=sugs[w];
