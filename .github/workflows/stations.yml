@@ -1,0 +1,25 @@
+# dist/stations.js must be exactly what tools/stations/build.mjs builds from the NTAD Amtrak Stations data (public domain). On a
+# difference this prints the new file so it can be reviewed and committed; nothing here writes to the repository.
+name: Amtrak stations list
+on:
+  pull_request:
+    paths: ['tools/stations/**', 'dist/stations.js', '.github/workflows/stations.yml']
+permissions:
+  contents: read
+concurrency:
+  group: stations-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: rebuild and compare the Amtrak stations list
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Builder tests (no network)
+        run: node --test tools/stations/test.mjs
+      - name: Rebuild from the NTAD data and compare
+        run: node tools/stations/build.mjs --check
