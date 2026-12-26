@@ -146,4 +146,12 @@ Edward asked me to keep going for the rest of the window and finish with a note 
     - **Unanswered:** 30 Library of Congress pages didn't answer automated requests from GitHub's servers and need a hand check.
     - The tool prints rows as it goes and can rebuild from logs.
 
+14. **5:27 PM: Edward asks me to start now** rather than wait for the 8 PM check-in.
+15. **#69, runs 4 and 5.** The tool now saves the answers (`docs/media/highway-395-evidence.json`) and asks only for pages still unanswered. Run 4 answered 13 of 40 Library of Congress pages and run 5 answered 1 of 24. Now 33 photos are eligible with credit, 12 HAER/HABS need the government-made check, and 23 pages need a hand check. I didn't add an untested second Library of Congress address: guessed field names could misread a rights line.
+16. **#60 typing-variants sweep** (`tools/address-eval/variants.mjs`). 50 library addresses the live site uses, each typed 9 ways:
+    - **Formatting:** no ZIP, no commas, lower case, street words switched and a suite number are all still used exactly (48 to 50 of each).
+    - **One slip** in the street or town: Photon listed the right address first every time (76 of 76). The site asked the person, as it should, but didn't say what differed.
+    - **Wrong addresses used:** none.
+17. **#70: name one slip in the map's spelling** ("spelled Huntsville, not Hutnsville"), never choose it. Words of five letters or more, one candidate, and everything else must fit. 1 test, 4 mutations caught, 143/0 locally. A14. Added to #65, with pack 57 there.
+
 **Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.
