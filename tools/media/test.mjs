@@ -50,3 +50,20 @@ test('a run asks each source once, marks a silent source for review, and prints 
   fs.writeFileSync(f, [logs[0], answered, row].join('\n')); const joined = []; await main(['--from', f], { log: x => joined.push(x) });
   assert.ok(joined.join('\n').includes('No known restrictions on publication.'), 'an answer from one run is kept over a silent row from another');
 });
+
+test('--known: photos answered in an earlier run are not asked again; --write-known keeps only answers', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ev-'));
+  const all = tourPhotos().flatMap(s => s.items), loc = all.filter(x => !/commons/.test(x.url));
+  const row = (x, status) => 'ROW-MEDIA ' + JSON.stringify({ url: x.url, photo: x.photo, ev: { source: /commons/.test(x.url) ? 'Wikimedia Commons' : 'Library of Congress', url: x.url, status, creator: 'not stated', rights: status === 'eligible with credit' ? 'No known restrictions on publication.' : 'not stated', date: '' } });
+  // an earlier run: every photo answered except two Library of Congress pages
+  const log1 = ['MEDIA EVIDENCE (checked 2026-12-25)', ...all.map(x => row(x, x === loc[0] || x === loc[1] ? 'needs review: source did not answer' : 'eligible with credit'))].join('\n');
+  fs.writeFileSync(path.join(dir, 'a.log'), log1); const kf = path.join(dir, 'known.json');
+  await main(['--from', path.join(dir, 'a.log'), '--write-known', kf], { log: () => {} });
+  const k = JSON.parse(fs.readFileSync(kf, 'utf8')); assert.equal(k.rows.length, all.length - 2, 'silent rows are not saved'); assert.equal(k.day, '2026-12-25');
+  const asked = [], logs = []; const fetch = async u => { asked.push(u); return new Response(JSON.stringify({ item: { rights_advisory: ['Rights status not evaluated.'] } })); };
+  await main(['--known', kf], { fetch, log: x => logs.push(x), sleep: async () => {}, day: '2026-12-26' });
+  assert.deepEqual(asked.sort(), [loc[0], loc[1]].map(x => apiUrl(x.url)).sort(), 'only the two unanswered pages are asked');
+  const out = logs.join('\n'); assert.match(out, /rights evidence \(2026-12-25 to 2026-12-26\)/, 'the evidence names every day its answers come from');
+  assert.match(out, /EVIDENCE: 68 photos, 0 sources did not answer/);
+});
+

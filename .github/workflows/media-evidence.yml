@@ -21,5 +21,5 @@ jobs:
           node-version: '22'
       - name: Tool tests (no network)
         run: node --test tools/media/test.mjs
-      - name: Ask each photo's source (Commons API, Library of Congress JSON API)
-        run: node tools/media/evidence.mjs
+      - name: Ask each photo's source (Commons API, Library of Congress JSON API), except those already answered
+        run: node tools/media/evidence.mjs --known docs/media/highway-395-evidence.json

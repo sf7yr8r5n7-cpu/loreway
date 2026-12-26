@@ -3,7 +3,9 @@
 // that may be reused; "already shipped" is not clearance, and nothing here changes the app or downloads a picture.
 //
 //   node tools/media/evidence.mjs            print one ROW-MEDIA line per photo as it is checked, then the Markdown (between markers)
-//   node tools/media/evidence.mjs --from <log>   rebuild the Markdown from the ROW-MEDIA lines of an earlier run's log (no network)
+//   node tools/media/evidence.mjs --from <log>   rebuild the Markdown from the ROW-MEDIA lines of earlier runs' logs (no network)
+//        add --write-known <file> to save the joined rows (docs/media/highway-395-evidence.json)
+//   node tools/media/evidence.mjs --known <file> ask only for photos that file has no answer for, then print everything
 //
 // Sources asked, both public and keyless: the Wikimedia Commons API (imageinfo with extmetadata) and the Library of Congress JSON API
 // (an item page with ?fo=json). A photo is proposed as "eligible with credit" only when its source states a usable licence or "no
@@ -73,20 +75,28 @@ export function markdown(stops, day) {
 
 export async function main(argv, { fetch = globalThis.fetch, log = console.log, sleep = ms => new Promise(r => setTimeout(r, ms)), day = new Date().toISOString().slice(0, 10) } = {}) {
   const stops = tourPhotos(); let failed = 0;
-  const from = argv.indexOf('--from');
-  if (from >= 0) { // rebuild from an earlier run's rows: nothing is fetched
+  const from = argv.indexOf('--from'), kn = argv.indexOf('--known'), wk = argv.indexOf('--write-known');
+  const kf = kn >= 0 && fs.existsSync(argv[kn + 1]) ? JSON.parse(fs.readFileSync(argv[kn + 1], 'utf8')) : { rows: [] };
+  const known = new Map(kf.rows.map(r => [r.url, r])), days = new Set(String(kf.day || '').match(/\d{4}-\d\d-\d\d/g) || []);
+  const silent = r => /did not answer/.test((r.ev || {}).status || '');
+  // the status is worked out again with today's rules from what the source said (a Library of Congress row keeps its advisory)
+  const again = ev => ev && ev.source === 'Library of Congress' ? { ...fromLoc({ item: { rights_advisory: [ev.rights === 'not stated' ? '' : ev.rights], contributor_names: [ev.creator === 'not stated' ? '' : ev.creator], date: ev.date } }, ev.url), info: ev.info } : ev;
+  const span = () => { const d = [...days].sort(); return d.length > 1 ? `${d[0]} to ${d[d.length - 1]}` : d[0] || day; };
+  if (from >= 0) { // rebuild from earlier runs' rows: nothing is fetched
     // several logs may be joined: an answer from any run beats "did not answer" from another
-    const rows = new Map(), silent = r => /did not answer/.test((r.ev || {}).status || '');
-    for (const m of fs.readFileSync(argv[from + 1], 'utf8').matchAll(/ROW-MEDIA (\{[^\n]*\})/g)) { const r = JSON.parse(m[1]), had = rows.get(r.url); if (!had || silent(had) || !silent(r)) rows.set(r.url, r); }
-    const d = /\(checked (\d{4}-\d\d-\d\d)\)/.exec(fs.readFileSync(argv[from + 1], 'utf8')); day = d ? d[1] : day;
-    // the status is worked out again with today's rules from what the source said (a Library of Congress row keeps its advisory)
-    const again = ev => ev && ev.source === 'Library of Congress' ? { ...fromLoc({ item: { rights_advisory: [ev.rights === 'not stated' ? '' : ev.rights], contributor_names: [ev.creator === 'not stated' ? '' : ev.creator], date: ev.date } }, ev.url), info: ev.info } : ev;
+    const rows = new Map(), text = fs.readFileSync(argv[from + 1], 'utf8');
+    for (const m of text.matchAll(/ROW-MEDIA (\{[^\n]*\})/g)) { const r = JSON.parse(m[1]), had = rows.get(r.url); if (!had || silent(had) || !silent(r)) rows.set(r.url, r); }
+    for (const m of text.matchAll(/MEDIA EVIDENCE \(checked (\d{4}-\d\d-\d\d)\)/g)) days.add(m[1]);
+    day = span();
+    for (const [u, r] of known) if (!rows.has(u) || silent(rows.get(u))) rows.set(u, r);
     for (const s of stops) for (const x of s.items) { const r = rows.get(x.url); x.ev = r ? (silent(r) ? { ...r.ev, status: 'needs review: the Library of Congress did not answer the automated check; open the link to verify' } : again(r.ev)) : { status: 'not checked', creator: '', rights: '' }; if (!r) failed++; }
+    if (wk >= 0) fs.writeFileSync(argv[wk + 1], JSON.stringify({ note: 'What each Highway 395 photo\'s source said, joined from CI runs of tools/media/evidence.mjs; rebuild the Markdown with --from.', day, rows: [...rows.values()].filter(r => !silent(r)).sort((a, b) => a.url < b.url ? -1 : 1) }, null, 1) + '\n');
   } else {
     log(`MEDIA EVIDENCE (checked ${day})`);
     // Commons first (fast), then the Library of Congress; each answer is printed as it comes, so a cut-off run keeps what it found
     const all = stops.flatMap(s => s.items).sort((a, b) => (/commons/.test(a.url) ? 0 : 1) - (/commons/.test(b.url) ? 0 : 1));
     for (const x of all) {
+      const k = known.get(x.url); if (k) { x.ev = again(k.ev); continue; } // already answered in an earlier run: not asked again
       const api = apiUrl(x.url);
       if (!api) x.ev = { status: 'needs review: unknown source', creator: '', rights: '' };
       else { const loc = !/commons/.test(api); let j = null;
@@ -98,6 +108,7 @@ export async function main(argv, { fetch = globalThis.fetch, log = console.log, 
       log('ROW-MEDIA ' + JSON.stringify({ url: x.url, photo: x.photo, ev: x.ev }));
     }
   }
+  if (from < 0) { days.add(day); day = span(); }
   const md = markdown(stops, day);
   log('-----BEGIN EVIDENCE-----'); log(md.trimEnd()); log('-----END EVIDENCE-----');
   log(`EVIDENCE: ${stops.reduce((a, s) => a + s.items.length, 0)} photos, ${failed} sources did not answer`);

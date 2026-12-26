@@ -1,0 +1,638 @@
+{
+ "note": "What each Highway 395 photo's source said, joined from CI runs of tools/media/evidence.mjs; rebuild the Markdown with --from.",
+ "day": "2026-12-26",
+ "rows": [
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:01-2007-AlabamaHills-02.jpg",
+   "photo": "photos/33-1.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:01-2007-AlabamaHills-02.jpg",
+    "creator": "Bobak Ha'Eri",
+    "rights": "CC BY-SA 2.5",
+    "rightsUrl": "https://creativecommons.org/licenses/by-sa/2.5",
+    "credit": "required",
+    "date": "2007-01-06",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Alabamahills.jpg",
+   "photo": "photos/33-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Alabamahills.jpg",
+    "creator": "steveberardi",
+    "rights": "CC BY-SA 2.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "credit": "required",
+    "date": "2009-01-11",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Alson_Skinner_Clark%2C_California_Mountains.jpg",
+   "photo": "photos/33-4.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Alson_Skinner_Clark%2C_California_Mountains.jpg",
+    "creator": "Alson Skinner Clark",
+    "rights": "Public domain",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Alson_Skinner_Clark%2C_California_Mountains.jpg",
+    "credit": "not required by the licence (credit kept)",
+    "date": "1921",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg",
+   "photo": "photos/35-8.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg",
+    "creator": "Ansel Adams",
+    "rights": "Public domain",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg",
+    "credit": "not required by the licence (credit kept)",
+    "date": "1943 date QS:P571,+1943-00-00T00:00:00Z/9",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Arrastra.jpg",
+   "photo": "photos/38-2.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Arrastra.jpg",
+    "creator": "HouseOfChange",
+    "rights": "CC BY-SA 4.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "credit": "required",
+    "date": "2016-01-20 13:41:21",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Blowing-alkali-dust-Owens-Lake.jpg",
+   "photo": "photos/37-2.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Blowing-alkali-dust-Owens-Lake.jpg",
+    "creator": "Eeekster (Richard Ellis)",
+    "rights": "CC BY 3.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by/3.0",
+    "credit": "required",
+    "date": "Taken on 9 April 2008",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:California_Pleistocene_Lakes_USGS.png",
+   "photo": "photos/31-2.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:California_Pleistocene_Lakes_USGS.png",
+    "creator": "George I Smith",
+    "rights": "Public domain",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:California_Pleistocene_Lakes_USGS.png",
+    "credit": "not required by the licence (credit kept)",
+    "date": "1979-01-01",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:CerroGordo_CA.jpg",
+   "photo": "photos/32-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:CerroGordo_CA.jpg",
+    "creator": "LCGS Russ",
+    "rights": "CC BY 3.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by/3.0",
+    "credit": "required",
+    "date": "1980-11-01",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Cerro_Gordo_ghost_town%2C_Keeler%2C_California%2C_US_%285412117469%29.jpg",
+   "photo": "photos/32-3.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Cerro_Gordo_ghost_town%2C_Keeler%2C_California%2C_US_%285412117469%29.jpg",
+    "creator": "David Lofink from Orange, United States",
+    "rights": "CC BY 2.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by/2.0",
+    "credit": "required",
+    "date": "2005-07-31 16:16",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Cross_Sections_of_Lined_and_Concrete_Conduit.png",
+   "photo": "photos/25-1.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Cross_Sections_of_Lined_and_Concrete_Conduit.png",
+    "creator": "Unknown author Unknown author",
+    "rights": "Public domain",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Cross_Sections_of_Lined_and_Concrete_Conduit.png",
+    "credit": "not required by the licence (credit kept)",
+    "date": "2014-06-14 21:23:48",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Fossil_Falls.JPG",
+   "photo": "photos/30-1.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Fossil_Falls.JPG",
+    "creator": "Wvannorden",
+    "rights": "CC BY-SA 3.0",
+    "rightsUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "credit": "required",
+    "date": "",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Fossil_Falls_main_drop.jpg",
+   "photo": "photos/30-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Fossil_Falls_main_drop.jpg",
+    "creator": "Blervis",
+    "rights": "CC0",
+    "rightsUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "credit": "not required by the licence (credit kept)",
+    "date": "2024-06-07 18:48:04",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Indian_Wells_across_SR14_2016-04-17.jpg",
+   "photo": "photos/29-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Indian_Wells_across_SR14_2016-04-17.jpg",
+    "creator": "Junkyardsparkle",
+    "rights": "CC0",
+    "rightsUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "credit": "not required by the licence (credit kept)",
+    "date": "2016-04-17 13:50:46",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Laws_station_building%2C_circa_2006.jpg",
+   "photo": "photos/38-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Laws_station_building%2C_circa_2006.jpg",
+    "creator": "David Jordan at English Wikipedia",
+    "rights": "CC BY-SA 3.0",
+    "rightsUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "credit": "required",
+    "date": "circa 2006 date QS:P,+2006-00-00T00:00:00Z/9,P1480,Q5727902",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Manzanar_Relocation_Center%2C_Manzanar%2C_California._Street_scene_of_barrack_homes..._-_NARA_-_538128_-_restored.png",
+   "photo": "photos/34-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Manzanar_Relocation_Center%2C_Manzanar%2C_California._Street_scene_of_barrack_homes..._-_NARA_-_538128_-_restored.png",
+    "creator": "Dorothea Lange",
+    "rights": "Public domain",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Manzanar_Relocation_Center%2C_Manzanar%2C_California._Street_scene_of_barrack_homes..._-_NARA_-_538128_-_restored.png",
+    "credit": "not required by the licence (credit kept)",
+    "date": "3 July 1942 date QS:P571,+1942-07-03T00:00:00Z/11",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Owens-Lake-from-Horseshoe-Meadows-Road.jpg",
+   "photo": "photos/31-3.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Owens-Lake-from-Horseshoe-Meadows-Road.jpg",
+    "creator": "Eeek",
+    "rights": "CC BY 3.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by/3.0",
+    "credit": "required",
+    "date": "",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Owens.lake.arp.750pix.jpg",
+   "photo": "photos/31-1.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Owens.lake.arp.750pix.jpg",
+    "creator": "Picture prepared for Wikipedia by Adrian Pingstone in November 2003.",
+    "rights": "Public domain",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Owens.lake.arp.750pix.jpg",
+    "credit": "not required by the licence (credit kept)",
+    "date": "",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Owens_Lake_from_Whitney_Portal_Road.jpg",
+   "photo": "photos/31-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Owens_Lake_from_Whitney_Portal_Road.jpg",
+    "creator": "Hurricanehink mobile",
+    "rights": "CC0",
+    "rightsUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "credit": "not required by the licence (credit kept)",
+    "date": "2023-12-04",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Owens_River_from_tableland-750px.jpg",
+   "photo": "photos/37-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Owens_River_from_tableland-750px.jpg",
+    "creator": "The original uploader was Mav at English Wikipedia .",
+    "rights": "CC BY-SA 3.0",
+    "rightsUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "credit": "required",
+    "date": "16 June 2003 (original upload date)",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Owens_Valley_Radio_Observatory_Open_House.jpg",
+   "photo": "photos/36-1.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Owens_Valley_Radio_Observatory_Open_House.jpg",
+    "creator": "Blervis",
+    "rights": "CC BY 4.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by/4.0",
+    "credit": "required",
+    "date": "2024-06-08 10:28:52",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Owens_Valley_US_395.JPG",
+   "photo": "photos/27-2.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Owens_Valley_US_395.JPG",
+    "creator": "Davemeistermoab",
+    "rights": "CC BY-SA 3.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "credit": "required",
+    "date": "",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Red_Rock_Canyon_1999.jpg",
+   "photo": "photos/28-3.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Red_Rock_Canyon_1999.jpg",
+    "creator": "Dominic Oldershaw",
+    "rights": "Public domain",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Red_Rock_Canyon_1999.jpg",
+    "credit": "not required by the licence (credit kept)",
+    "date": "1999-04-15",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Red_Rock_Canyon_State_Park_CA_001.JPG",
+   "photo": "photos/28-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Red_Rock_Canyon_State_Park_CA_001.JPG",
+    "creator": "Jean trans h+",
+    "rights": "CC BY-SA 4.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "credit": "required",
+    "date": "2013-10-27 09:50:08",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Reinforced_Concrete_Box_Conduit.png",
+   "photo": "photos/25-3.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Reinforced_Concrete_Box_Conduit.png",
+    "creator": "Unknown author Unknown author",
+    "rights": "Public domain",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:Reinforced_Concrete_Box_Conduit.png",
+    "credit": "not required by the licence (credit kept)",
+    "date": "2014-06-14 21:46:51",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Silver-mining_ghost_town_of_Cerro_Gordo%2C_Looking_N%2C_Inyo_Co.%2C_CA_-_panoramio.jpg",
+   "photo": "photos/32-2.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Silver-mining_ghost_town_of_Cerro_Gordo%2C_Looking_N%2C_Inyo_Co.%2C_CA_-_panoramio.jpg",
+    "creator": "QKC",
+    "rights": "CC BY-SA 3.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "credit": "required",
+    "date": "19 January 2014 (original upload date)",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:US395_victorville.jpg",
+   "photo": "photos/27-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:US395_victorville.jpg",
+    "creator": "Atanamir at English Wikipedia",
+    "rights": "Public domain",
+    "rightsUrl": "https://commons.wikimedia.org/wiki/File:US395_victorville.jpg",
+    "credit": "not required by the licence (credit kept)",
+    "date": "9 May 2005 (original upload date)",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Vasquez_Rocks_County_Park.jpg",
+   "photo": "photos/26-0.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Vasquez_Rocks_County_Park.jpg",
+    "creator": "Thomas from USA",
+    "rights": "CC BY 2.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by/2.0",
+    "credit": "required",
+    "date": "2009-08-22 12:03",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://commons.wikimedia.org/wiki/File:Volcanic_rock_US395.JPG",
+   "photo": "photos/27-1.webp",
+   "ev": {
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Volcanic_rock_US395.JPG",
+    "creator": "Davemeistermoab",
+    "rights": "CC BY-SA 3.0",
+    "rightsUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "credit": "required",
+    "date": "",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/2013633704/",
+   "photo": "photos/6ffe56d080b9d6.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/2013633704/",
+    "creator": "Highsmith, Carol M., 1946-, photographer",
+    "rights": "No known restrictions on publication.",
+    "rightsUrl": "https://www.loc.gov/item/2013633704/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "2012-01-01",
+    "info": "No known restrictions on publication.",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/2013633779/",
+   "photo": "photos/7dd7a605ce7e3f.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/2013633779/",
+    "creator": "Highsmith, Carol M., 1946-, photographer",
+    "rights": "No known restrictions on publication.",
+    "rightsUrl": "https://www.loc.gov/item/2013633779/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "2012-01-01",
+    "info": "No known restrictions on publication.",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/2013633937/",
+   "photo": "photos/cd9e2d98217e28.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/2013633937/",
+    "creator": "Highsmith, Carol M., 1946-, photographer",
+    "rights": "No known restrictions on publication.",
+    "rightsUrl": "https://www.loc.gov/item/2013633937/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "2012-01-01",
+    "info": "No known restrictions on publication.",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/2013633955/",
+   "photo": "photos/ed29627307da91.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/2013633955/",
+    "creator": "Highsmith, Carol M., 1946-, photographer",
+    "rights": "No known restrictions on publication.",
+    "rightsUrl": "https://www.loc.gov/item/2013633955/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "2012-01-01",
+    "info": "No known restrictions on publication.",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca1883/",
+   "photo": "photos/5db68abaebec89.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca1883/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca1883/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca1886/",
+   "photo": "photos/d669631a34de9d.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca1886/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca1886/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca1887/",
+   "photo": "photos/b951f018224b02.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca1887/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca1887/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca1888/",
+   "photo": "photos/50f916b0cc0f89.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca1888/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca1888/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca3149/",
+   "photo": "photos/879aea495870a2.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca3149/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca3149/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca3150/",
+   "photo": "photos/8dcfa41c8e9d84.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca3150/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca3150/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca3156/",
+   "photo": "photos/3bb64b0d7deb2a.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca3156/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca3156/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca3162/",
+   "photo": "photos/be3f574d78f802.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca3162/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca3162/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca3166/",
+   "photo": "photos/ddb54b3aba41e0.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca3166/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca3166/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca3174/",
+   "photo": "photos/f1a7a564e3823e.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca3174/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca3174/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca3179/",
+   "photo": "photos/3fdc69a367b50c.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca3179/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca3179/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca3185/",
+   "photo": "photos/6f6bda7f9a43e3.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca3185/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca3185/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  }
+ ]
+}
