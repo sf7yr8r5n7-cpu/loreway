@@ -9,7 +9,7 @@ import { adapters, authorize, budget, worst, PRICE, LINE } from './providers.mjs
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../..');
 // The app's own matching rules, read from route.js, so "live site" means what the site would really do.
 export function liveRules(file) { const L = fs.readFileSync(file, 'utf8').split('\n'), at = s => { const i = L.findIndex(l => l.startsWith(s)); if (i < 0) throw Error('not found in route.js: ' + s); return i; };
- return new Function([L[at('function norm(')], L[at('const SN=')], L[at('function stCode(')], ...L.slice(at('const ABBR='), at('function resolveAddr('))].join('\n').replace(/^window\..*$/gm, '') + '\nreturn {norm,stCode,toks,addrFit}')(); }
+ return new Function([L[at('function norm(')], L[at('const SN=')], L[at('function stCode(')], ...L.slice(at('const ABBR='), at('function resolveAddr('))].join('\n').replace(/^window\..*$/gm, '') + '\nreturn {norm,stCode,toks,addrFit,addrWhy:typeof addrWhy==="function"?addrWhy:null}')(); }
 export const spread = (l, n) => l.length <= n ? l : Array.from({ length: n }, (_, i) => l[Math.floor(i * l.length / n)]); // evenly across all areas and kinds
 export const typedOf = a => ({ hn: a[2].split(' ')[0], street: a[2].split(' ').slice(1).join(' '), cities: [a[3]], st: a[4], zip: a[5] });
 // The comparison set is the same for every service, free or paid: 60 sampled records, 11 public buildings and the made-up numbers.

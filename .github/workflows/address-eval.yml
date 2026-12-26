@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: '22'
       - name: Tool tests (no network)
-        run: node --test tools/address-eval/test.mjs tools/address-eval/national.test.mjs tools/address-eval/places.test.mjs tools/address-eval/towns.test.mjs
+        run: node --test tools/address-eval/test.mjs tools/address-eval/national.test.mjs tools/address-eval/places.test.mjs tools/address-eval/towns.test.mjs tools/address-eval/variants.test.mjs
       - name: Compare the free services
         run: |
           if git fetch -q --depth 1 origin fix/address-matching; then git show FETCH_HEAD:dist/route.js > /tmp/route-fix.js; echo "Second rules: fix/address-matching at $(git rev-parse FETCH_HEAD)"; node tools/address-eval/run.mjs --also /tmp/route-fix.js
@@ -58,3 +58,22 @@ jobs:
         run: node tools/address-eval/places.mjs --per-kind 25
       - name: Shared town names ("Springfield, IL"; Photon only)
         run: node --test tools/address-eval/towns.test.mjs && node tools/address-eval/towns.mjs --count 50
+  variants:
+    name: typing variants (no ZIP, no commas, abbreviations, a suite, part of an address, one slip; free service)
+    needs: places # after the named-places sweep, so at most two jobs ask Photon at once
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tool tests (no network)
+        run: node --test tools/address-eval/variants.test.mjs
+      - name: Typing variants of library addresses the live site uses (Photon only)
+        run: |
+          # the second rule set is the newest app branch of the address stack that exists
+          for b in feat/airport-codes feat/address-normalize fix/address-matching; do
+            if git fetch -q --depth 1 origin "$b"; then git show FETCH_HEAD:dist/route.js > /tmp/route-fix.js; echo "Second rules: $b at $(git rev-parse FETCH_HEAD)"; break; fi
+          done
+          if [ -s /tmp/route-fix.js ]; then node tools/address-eval/variants.mjs --count 50 --also /tmp/route-fix.js; else node tools/address-eval/variants.mjs --count 50; fi
