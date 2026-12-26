@@ -139,4 +139,11 @@ Edward asked me to keep going for the rest of the window and finish with a note 
 10. **Shared town names (#60, `831ce1f`):** of 50 random "Town, ST" pairs with names in three or more states, Photon put the right town first 47 times. A same-named town elsewhere was never first, so #63's state ordering has no measured effect; said so on #63.
 11. **Park Service lists:** HTTP 502 to every request from CI, including the plainest query. Not measured.
 
+12. **4 PM check-in.** #68's CI is green, and on #65 everything is green, including #57's iOS job (12 tests).
+13. **#69 rights evidence for the 68 Highway 395 photos** (old task #34, for the 1C allowlist; evidence only, on `main`). Built from the Commons and Library of Congress APIs in CI:
+    - **Eligible with credit:** 30, of which 28 are Commons and 2 are Library of Congress.
+    - **HAER/HABS:** 8, which need a check that each is a government photograph.
+    - **Unanswered:** 30 Library of Congress pages didn't answer automated requests from GitHub's servers and need a hand check.
+    - The tool prints rows as it goes and can rebuild from logs.
+
 **Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.
