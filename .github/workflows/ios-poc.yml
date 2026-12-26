@@ -1,0 +1,37 @@
+# Native iOS proof of concept: build, rule tests and a simulated background drive. Runs only when ios/ or its content changes.
+# Standard GitHub Mac runner (free for public repositories). No signing, no Apple account, no upload.
+name: iOS proof of concept
+on:
+  pull_request:
+    paths: ['ios/**', 'dist/stories.js', 'dist/california.js', '.github/workflows/ios-poc.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    name: build, rules and simulated background drive
+    runs-on: macos-26-intel  # the Apple Silicon runners were out of capacity on Dec 21
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stops match the website
+        run: node ios/tools/make_stops.js --check
+      - name: Pick a simulator
+        run: |
+          xcodebuild -version
+          DEV=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")][-1])')
+          echo "DEV=$DEV" >> "$GITHUB_ENV"; xcrun simctl list devices available | grep "$DEV"
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+      - name: Build and test the rules
+        run: |
+          set -o pipefail
+          xcodebuild test -project ios/LorewayPoC/LorewayPoC.xcodeproj -scheme LorewayPoC -destination "id=$DEV" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/build.log | grep -E "error:|swift:[0-9]+:[0-9]+: warning|Test Case.*(passed|failed)|Executed|TEST|BUILD" 
+      - name: Release build for a real iPhone (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build -project ios/LorewayPoC/LorewayPoC.xcodeproj -scheme LorewayPoC -configuration Release -destination generic/platform=iOS -derivedDataPath /tmp/dd2 CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD"
+      - name: Simulated drive with Maps in front (sound setups A, B, C)
+        run: |
+          R=0; for s in A B C; do ios/tools/simulator_drive.sh /tmp/dd/Build/Products/Debug-iphonesimulator/LorewayPoC.app "$DEV" $s || R=1; done; exit $R
