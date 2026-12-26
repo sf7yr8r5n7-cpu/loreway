@@ -18,7 +18,7 @@ For Mike (review) and Edward (decisions and merges). First written the night of 
 | 10 | #67 | Airport codes ("LAX") from Loreway's own FAA list, offline too | `9465f66` | Airport list check green; **self-caught fix in `9465f66`** (section 3); waiting for review (stacked on #66) |
 | 11 | #68 | Search server: Stadia Maps, Geoapify and LocationIQ adapters (not deployed, no key) | `688c29a` (code `aba33d2`, with #67's fix merged) | Server tests 8/0; CI green; waiting for review (stacked on #67) |
 | 12 | #70 | Spelling: one slip of the keyboard is named in the map's spelling, never chosen | `76fb8bb` (code `b2fc232`, with #67's fix merged) | Waiting for review (stacked on #68); 4 mutations caught |
-| 13 | #71 | Amtrak stations on the device ("Amtrak Reno"), offline too | head of `feat/amtrak-stations` (code `5b408e3`) | Waiting for review (stacked on #70); 4 mutations caught; station list check |
+| 13 | #71 | Amtrak stations on the device ("Amtrak Reno"), offline too | head of `feat/amtrak-stations` (code `3752317`) | CI run 51996986943 green; waiting for review (stacked on #70); 4 mutations caught; station list check |
 | check | #65 | DO NOT MERGE: every open PR together (the stack through #71, #56, #57) | head of `integration/all-open` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
 | any | #56 | Highway 395 road line (Los Angeles–Bishop pilot) | `73e0041` | Waiting for review; Olancha-gap decision open; conflicts with the stack in `route.js` (resolve when it's next) |
 | any | #57 | iPhone proof of concept (draft) | `57116b8` | Every iPhone check not tested; Edward's Mac, Xcode and iPhone needed |
@@ -78,6 +78,7 @@ Mike then takes the correction, and I move on to the next independent feature.
   - **With #70** (`c25e39a`, run 51883946860, pack 57): 144/0 file, 154/0 localhost, airport and road-line rebuilds green, iOS 12 tests 0 failures.
   - **With #67's fix** (`2ff4302`, run 51894839213, pack 60): 145/0 file, 155/0 localhost, airport and road-line rebuilds green, iOS 12 tests 0 failures.
   - **Each PR alone after the fix:** #67 `9465f66` 143/0 and 153/0; #68 `688c29a` 143/0 and 153/0; #70 `2cdf1aa` 144/0 and 154/0.
+  - **With #71** (`72ba507`, runs 51997061058 and 51997061057, pack 62): 147/0 file, 157/0 localhost, airport, station and road-line rebuilds green, iOS 12 tests 0 failures. #71 alone (`3752317`): 146/0 and 156/0.
 - **Why addresses miss (#60):** of 114 library misses, 92 have no usable Photon entry for that house number. That's missing map data, the case for decision 2.
 - **Named places (#60, run at `674a68f`):** found first:
   - airports by name, 17 of 25;
