@@ -1965,6 +1965,31 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     await ctx.close(); return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || '6 single differences named in the message and the list, none chosen; choosing the Boston one on purpose plans it with its listed ZIP, privately' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
+  // ---- #70 · one slip of the keyboard: the map's spelling is named, never chosen for the person (public library address) ----
+  await test('address search · one word spelled differently ("Hutnsville") is named with the map’s spelling, listed first and never chosen; four-letter words, two slips and a word one slip from two map words are not offered (#70)', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
+    const lib = PH({ osm_key: 'amenity', osm_value: 'library', housenumber: '915', street: 'Monroe Street', city: 'Huntsville', state: 'Alabama', postcode: '35801' }, 34.7278, -86.5853);
+    const town = { properties: { countrycode: 'US', osm_key: 'place', osm_value: 'city', type: 'city', name: 'Huntsville', state: 'Alabama' }, geometry: { coordinates: [-86.5861, 34.7304] } };
+    await addrSearch(ctx, q => /^915 /.test(q) ? [town, lib] : []);
+    await fromHome(page, 'Denver', 'San Diego'); await page.waitForTimeout(600);
+    const bad = [], cases = [['915 Monroe St, Hutnsville, AL 35801', 'spelled Huntsville, not Hutnsville'], ['915 Mnoroe St, Huntsville, AL 35801', 'spelled Monroe, not Mnoroe'], ['915 Monroe St, Huntsvile, AL', 'spelled Huntsville, not Huntsvile']];
+    for (const [q, why] of cases) { await page.fill('#rtToQ', q); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(1200); const r = await st50(page);
+      if (r.toChosen || r.result || r.focus !== 'rtToQ' || !r.msg.includes('it’s different: ' + why) || !(r.lists[0] || '').includes('Different: ' + why)) bad.push(`"${q}": chosen ${r.toChosen}, planned ${r.result}, "${r.msg.slice(0, 160)}", ${JSON.stringify(r.lists)}`); }
+    await page.fill('#rtToQ', cases[0][0]); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(1200); if (await page.$('#rtToList li button')) await page.click('#rtToList li button'); await page.waitForTimeout(900); const c = await st50(page);
+    if (!(c.toChosen && c.result && c.to === '915 Monroe Street, Huntsville, AL 35801' && !c.msg && !c.hash && !c.saved)) bad.push(`choosing it on purpose: "${c.to}", planned ${c.result}, message "${c.msg.slice(0, 80)}", link "${c.hash}", saved ${!!c.saved}`);
+    const u = await page.evaluate(() => { const { addrWhy, near1 } = routeAddr, out = [], e = (hn, street, city, postcode) => ({ addr: true, hn, street, city, st: 'AL', postcode });
+      for (const [a, b, want] of [['hutnsville', 'huntsville', true], ['huntsvile', 'huntsville', true], ['monroee', 'monroe', true], ['monrow', 'monroe', true], ['mnoroe', 'monroe', true],
+        ['mian', 'main', false], ['hutnsvlile', 'huntsville', false], ['monroe', 'monroe', false], ['monore', 'moneer', false], ['main1', 'maina', false]]) if (near1(a, b) !== want) out.push(`near1("${a}", "${b}") ${!want}`);
+      const L = e('915', 'Monroe Street', 'Huntsville', '35801');
+      for (const q of ['915 Mnoroe St, Hutnsville, AL 35801', '915 Monroe St, Hutnsville, AL 35802', '917 Monroe St, Hutnsville, AL 35801', '915 Monroe St, Huntsville, AL 35801'])
+        if (addrWhy(q, L)) out.push(`"${q}": "${addrWhy(q, L)}"`); // two slips; a slip and another ZIP code; a slip and another number; no difference at all
+      if (addrWhy('12 Mian St, Salem, AL 36000', e('12', 'Main Street', 'Salem', '36000'))) out.push('a four-letter word is named');
+      if (addrWhy('5 Brooke Brooks Rd, Salem, AL 36000', e('5', 'Brook Brooks Road', 'Salem', '36000'))) out.push('a word one slip from two map words is guessed');
+      return out; });
+    await ctx.close(); bad.push(...u);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || '3 single slips named with the map’s spelling, listed ahead of the town and not chosen; choosing it on purpose plans it privately; 10 word pairs and 6 refusals checked' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
   await test('#58 review · matching: SD Highway = State Highway inside South Dakota only, the usual USPS street words, and nothing else loosened; several places at one address are named as that', async () => {
     const { ctx, page, errors } = await open(APP, { width: 390, height: 844 });
     const N = (name, lat, lon) => PH({ osm_key: 'amenity', osm_value: 'restaurant', name, housenumber: '600', street: 'East Grand Avenue', city: 'Chicago', state: 'Illinois', postcode: '60611' }, lat, lon);

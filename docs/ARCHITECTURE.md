@@ -95,6 +95,12 @@ Written December 24, 2026, for Edward's full-build directive (section 5). Short 
 - **The evaluator** (`tools/address-eval/grade.mjs`) gets each equivalence the site gets, so a correct use is never scored as wrong. A different town still scores as different.
 - **What the sweep showed:** most misses are missing map data (92 of 114 library misses), not matching rules.
 
+**A14. One slip of the keyboard is named, never chosen (#70).**
+- **What counts:** one typed word of five letters or more that is one letter away from one of the map entry's street or town words (a letter changed, added or dropped, or two neighbours swapped), when correcting that word makes the whole address fit word for word.
+- **What the person sees:** the entry moves into the near-miss group and its difference is named in the map's own spelling: "spelled Huntsville, not Hutnsville". It's chosen only if they tap it.
+- **Not counted:** four-letter words (Main and Mian, but also Hill and Hall, which are often two real streets); two slips; a slip together with any other difference; a word one slip from two of the entry's words.
+- **Why:** the directive asks for common spelling mistakes. In #60's typing-variants sweep (50 library addresses the live site uses when typed in full), the free map search still listed the right address first for every slipped street (34 of 34) and town (42 of 42). Before this change the site asked the person every time but didn't say what differed. Naming the map's spelling lets the person recognise the address without the site guessing for them.
+
 ## 4. Where each concern lives
 
 | Concern | Files |
