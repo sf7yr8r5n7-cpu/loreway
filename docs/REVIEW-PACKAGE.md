@@ -68,7 +68,7 @@ Mike then takes the correction, and I move on to the next independent feature.
 - **Integration (#65):** the whole stack, #56 and #57 together.
   - **First run:** the only failure was the #59 test from #64's first push. **Rerun:** `4a91da3`.
   - **Through #68** (`f0db4cb`): every check green, including #56's road-line check and #57's iOS job (12 tests, 0 failures).
-  - **With #70:** see the PR's latest comment.
+  - **With #70** (`c25e39a`, run 51883946860, pack 57): 144/0 file, 154/0 localhost, airport and road-line rebuilds green, iOS 12 tests 0 failures.
 - **Why addresses miss (#60):** of 114 library misses, 92 have no usable Photon entry for that house number. That's missing map data, the case for decision 2.
 - **Named places (#60, run at `674a68f`):** found first:
   - airports by name, 17 of 25;
