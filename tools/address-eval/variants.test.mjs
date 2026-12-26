@@ -50,5 +50,6 @@ test('a full run with made-up replies: only addresses used in full are varied, a
   assert.match(out, /VARIANT \| one slip in the town \| \{"asked":1,"Photon lists it":1,"live: asks the person":1,"live: asks, right one first":1,"fix: asks the person":1,"fix: asks, right one first":1\}/);
   assert.match(out, /VARIANT \| no commas \| \{"asked":1,"Photon lists it":1,"live: used: exact":1,"fix: used: exact":1\}/);
   assert.match(out, /VARIANT WRONG ADDRESSES USED: 0/);
+  assert.match(out, /ROW-VARIANT \{"st":"VT","cls":"town","variant":"one slip in the town","q":"135 MAIN ST, Motnpelier, VT 05602",.*"right":\{"hn":"135","street":"Main Street","city":"Montpelier",/, 'the right entry is printed, to judge later rules on the same reply');
   assert.ok(!/ROW-VARIANT .*"q":"(?!135 )/.test(out), 'only the public library address is printed');
 });

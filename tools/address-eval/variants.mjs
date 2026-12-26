@@ -85,7 +85,9 @@ export async function main(argv, { fetch = globalThis.fetch, log = console.log, 
       add(v.name, 'asked'); if (L.found) add(v.name, 'Photon lists it');
       add(v.name, 'live: ' + L.used); if (L.used !== 'used: exact' && L.first) add(v.name, 'live: asks, right one first');
       if (F) { add(v.name, 'fix: ' + F.used); if (F.used !== 'used: exact' && F.first) add(v.name, 'fix: asks, right one first'); if (F.named) add(v.name, 'fix: names the difference'); }
-      log('ROW-VARIANT ' + JSON.stringify({ ...row, photon: L.found ? 'lists it' : 'missing', live: L.used, live_first: L.first, ...(F ? { fix: F.used, fix_first: F.first, fix_named: F.named } : {}) }));
+      // the right entry as Photon sent it (a public library's address), so a later rule set can be judged on the same reply without asking again
+      const b = best(truth, r.res), right = L.found ? (({ hn, street, city, locality, district, st, zip }) => ({ hn, street, city, locality, district, st, zip }))(b.e) : null;
+      log('ROW-VARIANT ' + JSON.stringify({ ...row, photon: L.found ? 'lists it' : 'missing', live: L.used, live_first: L.first, ...(F ? { fix: F.used, fix_first: F.first, fix_named: F.named } : {}), ...(right ? { right } : {}) }));
     }
   }
   log(`VARIANT SAMPLE: ${used.length} library addresses the live site uses exactly when typed in full, from ${states.size} states; ${asked} Photon requests`);

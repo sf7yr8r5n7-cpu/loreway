@@ -73,7 +73,7 @@ jobs:
       - name: Typing variants of library addresses the live site uses (Photon only)
         run: |
           # the second rule set is the newest app branch of the address stack that exists
-          for b in feat/airport-codes feat/address-normalize fix/address-matching; do
+          for b in feat/spelling-difference feat/airport-codes feat/address-normalize fix/address-matching; do
             if git fetch -q --depth 1 origin "$b"; then git show FETCH_HEAD:dist/route.js > /tmp/route-fix.js; echo "Second rules: $b at $(git rev-parse FETCH_HEAD)"; break; fi
           done
           if [ -s /tmp/route-fix.js ]; then node tools/address-eval/variants.mjs --count 50 --also /tmp/route-fix.js; else node tools/address-eval/variants.mjs --count 50; fi
