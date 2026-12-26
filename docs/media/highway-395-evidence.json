@@ -425,6 +425,36 @@
    }
   },
   {
+   "url": "https://www.loc.gov/item/2013633927/",
+   "photo": "photos/58a5fdd391cd6d.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/2013633927/",
+    "creator": "Highsmith, Carol M., 1946-, photographer",
+    "rights": "No known restrictions on publication.",
+    "rightsUrl": "https://www.loc.gov/item/2013633927/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "2012-01-01",
+    "info": "No known restrictions on publication.",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/2013633931/",
+   "photo": "photos/6032998b38c826.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/2013633931/",
+    "creator": "Highsmith, Carol M., 1946-, photographer",
+    "rights": "No known restrictions on publication.",
+    "rightsUrl": "https://www.loc.gov/item/2013633931/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "2012-01-01",
+    "info": "No known restrictions on publication.",
+    "status": "eligible with credit"
+   }
+  },
+  {
    "url": "https://www.loc.gov/item/2013633932/",
    "photo": "photos/202db11c07ea0e.webp",
    "ev": {
@@ -433,6 +463,21 @@
     "creator": "Highsmith, Carol M., 1946-, photographer",
     "rights": "No known restrictions on publication.",
     "rightsUrl": "https://www.loc.gov/item/2013633932/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "2012-01-01",
+    "info": "No known restrictions on publication.",
+    "status": "eligible with credit"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/2013633936/",
+   "photo": "photos/3073d3166e753c.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/2013633936/",
+    "creator": "Highsmith, Carol M., 1946-, photographer",
+    "rights": "No known restrictions on publication.",
+    "rightsUrl": "https://www.loc.gov/item/2013633936/",
     "credit": "Library of Congress, with the creator where known",
     "date": "2012-01-01",
     "info": "No known restrictions on publication.",
@@ -568,6 +613,21 @@
     "creator": "Historic American Engineering Record, creator",
     "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
     "rightsUrl": "https://www.loc.gov/item/ca3156/",
+    "credit": "Library of Congress, with the creator where known",
+    "date": "",
+    "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "status": "needs review: free only if made by the U.S. Government, not copied"
+   }
+  },
+  {
+   "url": "https://www.loc.gov/item/ca3161/",
+   "photo": "photos/ad860637520063.webp",
+   "ev": {
+    "source": "Library of Congress",
+    "url": "https://www.loc.gov/item/ca3161/",
+    "creator": "Historic American Engineering Record, creator",
+    "rights": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
+    "rightsUrl": "https://www.loc.gov/item/ca3161/",
     "credit": "Library of Congress, with the creator where known",
     "date": "",
     "info": "No known restrictions on images made by the U.S. Government; images copied from other sources may be restricted. https://www.loc.gov/rr/print/res/114_habs.html",
