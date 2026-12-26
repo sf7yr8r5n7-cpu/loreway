@@ -17,18 +17,24 @@ const ok = v => v !== null && v !== undefined && String(v).trim() !== '';
 // "SAN LUIS OBISPO" → San Luis Obispo; a name already in mixed case is kept as written ("McGregor", "DeLand")
 export const town = s => { const t = String(s || '').trim().replace(/\s+/g, ' ');
   return t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s\-/.'])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\bMc([a-z])/g, (_, c) => 'Mc' + c.toUpperCase()) : t; };
-export const trainStop = a => ok(a.City) && ok(a.State) && !/bus|curb/i.test(`${a.StaType || ''} ${a.StnType || ''}`) && isFinite(a.lat) && isFinite(a.lon) && +a.lat !== 0;
+// The service type decides (StnType TRAIN or BUS); where it's missing, a bus or curbside facility type leaves the stop out.
+export const trainStop = a => ok(a.City) && ok(a.State) && (ok(a.StnType) ? String(a.StnType).trim().toUpperCase() === 'TRAIN' : !/bus|curb/i.test(String(a.StaType || '')))
+  && a.lat !== null && a.lon !== null && isFinite(a.lat) && isFinite(a.lon) && +a.lat !== 0;
 
-// One row per station: [name, town, state, latitude, longitude]. A town with one station gets "<Town> Amtrak Station"; a town with
-// more than one keeps each station's own name from the source, so the list never shows two identical names.
+// One row per station: [name, town, state, latitude, longitude]. A town with one station gets "<Town> Amtrak Station". A town with more
+// than one names each by its own facility name ("Boston South Station (Amtrak)", "Sacramento Valley Station (Amtrak)"), or by its
+// street address where the source gives no name ("Los Angeles Amtrak Station (8775 Wilbur Ave)"), so no two names are the same.
 export function rowsFrom(features) {
   const rows = [];
   for (const f of features) { const a = f.attributes || {}; if (!trainStop(a)) continue;
-    rows.push({ town: town(a.City), st: String(a.State).trim().toUpperCase(), own: String(a.StationFacilityName || a.Name || '').trim(), lat: +(+a.lat).toFixed(5), lon: +(+a.lon).toFixed(5), raw: a }); }
+    rows.push({ town: town(a.City), st: String(a.State).trim().toUpperCase(), own: String(a.StationFacilityName || '').trim() || String(a.Name || '').trim(), street: String(a.Address1 || '').trim(), lat: +(+a.lat).toFixed(5), lon: +(+a.lon).toFixed(5), raw: a }); }
   // the same station listed twice (two rows within about 100 m in one town) is kept once
   for (let i = rows.length - 1; i > 0; i--) if (rows.slice(0, i).some(r => r.town === rows[i].town && r.st === rows[i].st && Math.abs(r.lat - rows[i].lat) < 0.001 && Math.abs(r.lon - rows[i].lon) < 0.001)) rows.splice(i, 1);
   const per = new Map(); for (const r of rows) { const k = r.town + '|' + r.st; per.set(k, (per.get(k) || 0) + 1); }
-  const out = rows.map(r => [per.get(r.town + '|' + r.st) > 1 && r.own && !/^[^,]+, [A-Z]{2}$/.test(r.own) ? r.own + ' Amtrak Station' : r.town + ' Amtrak Station', r.town, r.st, r.lat, r.lon]);
+  const named = r => per.get(r.town + '|' + r.st) < 2 ? r.town + ' Amtrak Station'
+    : r.own ? (r.own.toLowerCase().includes(r.town.toLowerCase()) ? r.own : r.town + ' ' + r.own) + ' (Amtrak)'
+    : r.town + ' Amtrak Station' + (r.street ? ` (${r.street})` : '');
+  const out = rows.map(r => [named(r), r.town, r.st, r.lat, r.lon]);
   rowsFrom.raw = rows.filter(r => per.get(r.town + '|' + r.st) > 1).map(r => ({ town: r.town, st: r.st, Name: r.raw.Name, StationFacilityName: r.raw.StationFacilityName, StationAliases: r.raw.StationAliases, Address1: r.raw.Address1, StaType: r.raw.StaType }));
   // still two stations with one name (the source gives no other name): keep both, numbered by position from north to south
   const seen = new Map(); for (const r of out) { const k = r[0] + '|' + r[2]; seen.set(k, [...(seen.get(k) || []), r]); }
