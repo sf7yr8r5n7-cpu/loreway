@@ -2705,6 +2705,38 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || `"Ord" → ${r.town.chosen ? 'chose “' + r.town.to + '”' : 'asks, list ' + JSON.stringify(r.town.list.slice(0, 3))}, never O'Hare; "ORD" → Chicago O'Hare (ORD)` + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
   });
 
+  await test('Amtrak stations · "Amtrak Reno" or "Truckee train station" picks the town’s one station from Loreway’s own list, offline and with nothing sent; two stations in a town are listed; a typed code is still the airport; no Amtrak or train word, no station (#71)', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); let sent = 0;
+    await ctx.route(/photon\.komoot\.io|geocoding\.geo\.census\.gov/, r => { sent++; return r.fulfill({ status: 200, contentType: 'application/json', body: '{"features":[]}' }); });
+    await fromHome(page, 'Denver', 'San Diego'); await page.evaluate(() => lwSetOnline(false)); await page.waitForTimeout(500); sent = 0; // count only what the station searches send
+    const r = {}, enter = async (v, k) => { await page.fill('#rtToQ', v); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(700); r[k] = await boxState(page); };
+    await enter('Amtrak Reno', 'reno'); await enter('Truckee train station', 'truckee'); await enter('amtrak reno nv', 'renoNV'); await enter('Portland Oregon Amtrak', 'portland');
+    await enter('Amtrak Saint Louis', 'stl'); await enter('train station in Sacramento, CA', 'sac'); await enter('Amtrak Springfield', 'spring');
+    await enter('LAX', 'lax'); await enter('fire station Reno', 'fire'); await enter('Amtrak Bishop', 'bishop');
+    const u = await page.evaluate(() => ({ none: routeAddr.stationsFor('Amtrak').length + routeAddr.stationsFor('Reno').length + routeAddr.stationsFor('Union Station Los Angeles').length, la: routeAddr.stationsFor('Los Angeles Amtrak').map(e => e.name) }));
+    await ctx.close(); const bad = [], one = (k, re) => { if (!(r[k].chosen && re.test(r[k].to))) bad.push(`${k}: ${JSON.stringify({ chosen: r[k].chosen, to: r[k].to, msg: r[k].msg.slice(0, 90) })}`); };
+    one('reno', /^Reno Amtrak Station$/); one('truckee', /^Truckee Amtrak Station$/); one('renoNV', /^Reno Amtrak Station$/); one('portland', /^Portland Amtrak Station$/);
+    one('stl', /^St\. Louis Amtrak Station$/); one('lax', /^Los Angeles International Airport \(LAX\)$/);
+    if (!(!r.sac.chosen && /^There are 2 Amtrak stations in Sacramento, CA\./.test(r.sac.msg) && r.sac.list.slice(0, 2).every(x => /Sacramento/.test(x) && /Amtrak/.test(x)))) bad.push(`sac: ${JSON.stringify({ chosen: r.sac.chosen, msg: r.sac.msg, list: r.sac.list.slice(0, 3) })}`);
+    if (!(!r.spring.chosen && /^There are \d Amtrak stations in towns called Springfield\./.test(r.spring.msg) && r.spring.list.filter(x => /Springfield Amtrak Station/.test(x)).length >= 2)) bad.push(`spring: ${JSON.stringify({ chosen: r.spring.chosen, msg: r.spring.msg, list: r.spring.list.slice(0, 4) })}`);
+    if (r.fire.chosen || r.fire.list.some(x => /Amtrak/.test(x))) bad.push(`"fire station Reno" offered a station: ${JSON.stringify(r.fire.list.slice(0, 3))}`);
+    if (r.bishop.chosen || r.bishop.list.some(x => /Amtrak/.test(x))) bad.push(`"Amtrak Bishop" (no station there): ${JSON.stringify({ chosen: r.bishop.chosen, to: r.bishop.to, list: r.bishop.list.slice(0, 3) })}`);
+    if (u.none) bad.push(`${u.none} stations for "Amtrak", "Reno" or "Union Station Los Angeles"`);
+    if (!(u.la.length === 2 && u.la.includes('Los Angeles Union Station (Amtrak)'))) bad.push(`Los Angeles: ${JSON.stringify(u.la)}`);
+    if (sent) bad.push(`${sent} requests sent with Online off`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || '6 single matches chosen (Reno, Truckee, "reno nv", Portland Oregon, Saint Louis, and LAX still the airport); Sacramento and Springfield listed; no station without an Amtrak or train word or where there is none; nothing sent (Online off)' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('Amtrak stations · online, "Maricopa Amtrak Station, AZ" picks Maricopa from Loreway’s list even though the map search would list Flagstaff’s first (#60’s sweep)', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 });
+    await addrSearch(ctx, () => [{ properties: { countrycode: 'US', osm_key: 'railway', osm_value: 'station', name: 'Flagstaff Amtrak Station', city: 'Flagstaff', state: 'Arizona' }, geometry: { coordinates: [-111.6487, 35.1977] } }]);
+    await fromHome(page, 'Denver', 'San Diego'); await page.waitForTimeout(600);
+    await page.fill('#rtToQ', 'Maricopa Amtrak Station, AZ'); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(1200); const r = await boxState(page);
+    await ctx.close();
+    const ok = r.chosen && r.to === 'Maricopa Amtrak Station';
+    return { ok: !errors.length && ok, detail: ok ? 'Maricopa Amtrak Station chosen; Flagstaff’s never offered first' : JSON.stringify({ chosen: r.chosen, to: r.to, msg: r.msg, list: r.list.slice(0, 3) }) + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
   // ---- Responsive overflow at PLAN.md widths ----
   // M01e fixed the baseline finding (the road-trip stop list was wider than phone screens); these are required again.
   const KNOWN_OVERFLOW = false;

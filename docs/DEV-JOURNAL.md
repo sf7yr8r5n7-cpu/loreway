@@ -165,4 +165,16 @@ Edward asked me to keep going for the rest of the window and finish with a note 
     - **Fix** (`9465f66`): only a code typed in capitals is chosen; otherwise the airport is offered in the list. New test; the old code fails it.
     - **Carried up the stack:** #68 `688c29a` (pack 58, the same as #67) and #70 (pack 59). #65 follows.
 
+21. **#69 rerun:** 4 more Library of Congress pages answered. 36 of 68 are now eligible with credit; 13 HAER/HABS need the government-made check, and 19 pages need a hand check (`7ec5119`).
+
+22. **12:30 AM check-in (Dec 26).** No reviews or comments; `main` unchanged. Every changed head is green: #67, #68, #70 alone and #65 together, iOS included. #59 had been left a draft on GitHub, although its comments said it was ready for Mike, so I marked it ready for review. I asked the Library of Congress again for #69.
+
+23. **Overnight check-ins (Dec 26).** At 12:30 AM a rerun of #69's check got one more page, a HAER picture, so the counts are 36 eligible, 14 HAER/HABS and 18 unanswered (`95634f6`). Nothing else changed at 4:30 or 8:30 AM: no reviews, `main` unchanged, every head green. The Library of Congress answered none of the 18 on the 4:30 rerun.
+
+24. **10:17 AM: Edward asks me to continue now.** I built **#71, Amtrak stations on the device**, following #67.
+    - **The list:** 568 train stations from NTAD (public domain), 38 KB, rebuilt and compared in CI. The CI log gave the field names: towns with several stations are named by facility or street address, and duplicate rows are dropped.
+    - **Matching:** "Amtrak Reno" or "Truckee train station" picks the town's one station, offline. Several stations are listed first. Codes are never matched, because LAX is also an Amtrak code.
+    - **Tests:** 2 new; 4 mutations caught. A15.
+    - **Decision 7:** Amtrak now has a PR to approve by merging. The Forest Service lists stay Edward's call.
+
 **Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.
