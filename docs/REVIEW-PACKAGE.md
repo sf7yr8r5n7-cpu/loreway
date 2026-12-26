@@ -22,7 +22,7 @@ For Mike (review) and Edward (decisions and merges). First written the night of 
 | any | #56 | Highway 395 road line (Los Angeles–Bishop pilot) | `73e0041` | Waiting for review; Olancha-gap decision open; conflicts with the stack in `route.js` (resolve when it's next) |
 | any | #57 | iPhone proof of concept (draft) | `57116b8` | Every iPhone check not tested; Edward's Mac, Xcode and iPhone needed |
 | docs | #58 | Address evaluation and provider comparison (draft) | `9a67d0d` | Waiting for Mike's third review |
-| docs | #69 | Highway 395 photos: rights evidence for the 1C eligible-media allowlist (evidence only, on `main`) | `4993e48` | Edward approves the eligible subset (33); 35 need a hand check |
+| docs | #69 | Highway 395 photos: rights evidence for the 1C eligible-media allowlist (evidence only, on `main`) | `7ec5119` | Edward approves the eligible subset (36); 32 need a hand check |
 | docs | #60 | National address benchmark: addresses in all 50 states and DC, why they miss, named places and typing variants (draft, on #58) | head of `eval/national-benchmark` | Results in section 3 and the PR comments |
 | docs | #53 | Proposal: navigation and native order | `6036863` | Mike supports it; Edward decides |
 | drafts | #40, #47, #49 | Design and readiness drafts | — | Kept unmerged as instructed |
@@ -142,7 +142,7 @@ Mike then takes the correction, and I move on to the next independent feature.
      - Park Service places: not measured, because its server answers HTTP 502.
    - Loaded only when searching, and each needs a refresh check like #67's. Amtrak alone is the cheapest first step.
    - **Needs:** Edward's OK for the size and for adding the data.
-8. **Highway 395 photos for 1C (#69).** Approve the 33 photos with stated free terms as the eligible subset, or ask for changes. The other 35 stay out until checked by hand: 23 Library of Congress pages didn't answer automated checks, and 12 HAER pictures need a look at whether each is a government photograph.
+8. **Highway 395 photos for 1C (#69).** Approve the 36 photos with stated free terms as the eligible subset, or ask for changes. The other 32 stay out until checked by hand: 19 Library of Congress pages didn't answer automated checks, and 13 HAER pictures need a look at whether each is a government photograph.
 9. **The rest of the directive.** The text received ends partway through section 6, at "Measure: Exact-match percentage", so later sections weren't received.
 
 ## 5. What this environment can't do

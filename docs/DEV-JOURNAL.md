@@ -165,4 +165,6 @@ Edward asked me to keep going for the rest of the window and finish with a note 
     - **Fix** (`9465f66`): only a code typed in capitals is chosen; otherwise the airport is offered in the list. New test; the old code fails it.
     - **Carried up the stack:** #68 `688c29a` (pack 58, the same as #67) and #70 (pack 59). #65 follows.
 
+21. **#69 rerun:** 4 more Library of Congress pages answered. 36 of 68 are now eligible with credit; 13 HAER/HABS need the government-made check, and 19 pages need a hand check (`7ec5119`).
+
 **Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.
