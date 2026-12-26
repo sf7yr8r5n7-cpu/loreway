@@ -15,8 +15,8 @@ For Mike (review) and Edward (decisions and merges). First written the night of 
 | 7 | #63 | Place search: typed state first; an honest note for corners | `3291226` | CI green; waiting for review (stacked on #62) |
 | 8 | #64 | Address matching from the national sweep: apostrophes, a town's leading "The" | `5d77ba0` (code `b326525`) | Waiting for review (stacked on #63). The first push broke a #59 rule; fixed (section 3) |
 | 9 | #66 | Choose on map from the keyboard (focus, Tab, Escape) | `f35246b` | Waiting for review (stacked on #64) |
-| 10 | #67 | Airport codes ("LAX") from Loreway's own FAA list, offline too | `3fdc3e1` (code `3353885`) | Airport list check green; waiting for review (stacked on #66) |
-| 11 | #68 | Search server: Stadia Maps, Geoapify and LocationIQ adapters (not deployed, no key) | `3d22e92` (code `aba33d2`) | Server tests 8/0; CI green; waiting for review (stacked on #67) |
+| 10 | #67 | Airport codes ("LAX") from Loreway's own FAA list, offline too | `9465f66` | Airport list check green; **self-caught fix in `9465f66`** (section 3); waiting for review (stacked on #66) |
+| 11 | #68 | Search server: Stadia Maps, Geoapify and LocationIQ adapters (not deployed, no key) | `688c29a` (code `aba33d2`, with #67's fix merged) | Server tests 8/0; CI green; waiting for review (stacked on #67) |
 | 12 | #70 | Spelling: one slip of the keyboard is named in the map's spelling, never chosen | head of `feat/spelling-difference` (code `b2fc232`) | Waiting for review (stacked on #68); 4 mutations caught |
 | check | #65 | DO NOT MERGE: every open PR together (the stack through #70, #56, #57) | head of `integration/all-open` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
 | any | #56 | Highway 395 road line (Los Angeles–Bishop pilot) | `73e0041` | Waiting for review; Olancha-gap decision open; conflicts with the stack in `route.js` (resolve when it's next) |
@@ -64,6 +64,11 @@ Mike then takes the correction, and I move on to the next independent feature.
   - **Now:** every #50–#59 test passes (21/0), as does every search test (9/0).
 - **Keyboard (#66):** on #64's code, #61's picker left focus behind the dialog when zoomed out, and Escape didn't close it. 1 new test; 3 mutations, all caught.
 - **Airport codes (#67):** the free map search found 0 of 25 airline airports by code (#60). #67 adds 516, from the FAA, on the device. 1 new test; 4 mutations, all caught. The airport list check is green.
+  - **Self-caught failure, fixed in `9465f66`:**
+    - **What happened:** at `3fdc3e1`, Enter on any three letters that are an airline code chose the airport without asking.
+    - **Why it matters:** "Ord", "Ida" and "Sun" are also towns, so typing "Ord" (Nebraska) planned to Chicago O'Hare. That breaks "never silently substitute a different city".
+    - **The fix:** Enter now chooses the airport only for a code typed in capitals ("ORD", "BIH"). A code typed otherwise is offered in the list.
+    - **Tests:** the new test, "a town spelled like a code", fails on `3fdc3e1` (O'Hare chosen) and passes now. The airport test now checks both "bih" and "BIH". All #5… review tests pass (21/0), as do all search tests (10/0).
 - **Spelling (#70):** 1 new test; 4 mutations, all caught; every #5… review test passes (21/0); the full suite passes locally (143/0).
 - **Integration (#65):** the whole stack, #56 and #57 together.
   - **First run:** the only failure was the #59 test from #64's first push. **Rerun:** `4a91da3`.

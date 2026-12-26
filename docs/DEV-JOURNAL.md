@@ -160,4 +160,9 @@ Edward asked me to keep going for the rest of the window and finish with a note 
     - #60's variants job reproduced its counts twice.
     - **The named-places job now measures each list as it would ship on the device** (decision 7): Amtrak 563 stations, 28 KB; Forest Service campgrounds 191 KB; trailheads 336 KB. My earlier "about 1 MB" was for all Forest Service sites; these three lists are about 556 KB together. Decision 7 and today's Drive report now give the measured numbers.
 
+19. **8 PM check-in.** No reviews or comments from Mike or Edward; `main` is unchanged. I asked the Library of Congress again by rerunning #69's evidence job.
+20. **Self-review found a real bug in #67.** Enter on three letters chose the airport whenever they were an airline code, so "Ord" (a town in Nebraska) became Chicago O'Hare, and "Ida" (Michigan) and "Sun" (Louisiana) had the same problem.
+    - **Fix** (`9465f66`): only a code typed in capitals is chosen; otherwise the airport is offered in the list. New test; the old code fails it.
+    - **Carried up the stack:** #68 `688c29a` (pack 58, the same as #67) and #70 (pack 59). #65 follows.
+
 **Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.
