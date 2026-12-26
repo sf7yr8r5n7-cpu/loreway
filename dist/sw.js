@@ -1,4 +1,4 @@
-const CACHE='loreway-pack-56';
+const CACHE='loreway-pack-57';
 // Packs are named loreway-pack-<version> (older builds) or loreway-pack-<version>-<saved-at>-<id>. A pack counts only once it is
 // complete ('pack-ok' is written last). The newest complete pack is served, so a pack saved by an earlier version keeps the
 // app working offline until a new one is complete. Unfinished packs are never served.
