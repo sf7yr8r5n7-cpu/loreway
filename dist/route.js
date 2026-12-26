@@ -362,7 +362,20 @@ function airportFor(q){const c=String(q||'').trim();if(!/^[A-Za-z]{3}$/.test(c)|
 // Loreway's own matches for a box, before any map result: built-in places, and an airport for a typed code — first when typed in
 // capitals ("SAN"), else after Loreway's places ("San" may be the start of San Francisco). Enter chooses the airport only for a
 // code typed in capitals ("BIH"): "Ord", "Ida" or "Sun" are also towns (Ord, Nebraska), so there the airport is only offered.
-function baseList(q){const ap=airportFor(q),lm=localMatches(q);return ap?(q.trim()===q.trim().toUpperCase()?[ap,...lm]:[...lm,ap]):lm}
+// Amtrak stations by town (#71), from Loreway's own list (dist/stations.js), offline too: "Amtrak Reno", "Reno Amtrak Station",
+// "Truckee train station", "train station in Sacramento, CA". The text must say Amtrak or train, and what's left must be a station's
+// town exactly, with its state if one is typed. Amtrak's three-letter codes are never matched: a typed code means the airport.
+const RAILW=new Set(['amtrak','train','trains','rail','railroad','railway','depot','station','stations','stn','sta','in','at','near','the','of','to','for']);
+const townKey=x=>norm(String(x||'')).replace(/[.'’]/g,'').replace(/\b(?:saint|st)\b/g,'st').replace(/\b(?:mount|mt)\b/g,'mt').replace(/\b(?:fort|ft)\b/g,'ft').replace(/[^a-z0-9]+/g,' ').trim();
+function stationsFor(q){const L=window.LW_STATIONS;if(!Array.isArray(L)||!/\b(?:amtrak|train)\b/.test(norm(String(q||''))))return [];
+ const parts=String(q).split(',').map(x=>x.trim()).filter(Boolean);let st='';if(parts.length>1&&stCode(parts[parts.length-1])){st=stCode(parts.pop())}
+ const w=townKey(parts.join(' ')).split(' ').filter(x=>x&&!RAILW.has(x));if(!w.length)return [];
+ const hit=(town,s)=>L.filter(r=>townKey(r[1])===town&&(!s||r[2]===s)&&validPoint(+r[3],+r[4]));
+ let out=hit(w.join(' '),st);
+ // "Amtrak Reno NV" or "Portland Oregon train station": a state at the end, without a comma
+ for(const k of [2,1])if(!out.length&&!st&&w.length>k&&stCode(w.slice(-k).join(' ')))out=hit(w.slice(0,-k).join(' '),stCode(w.slice(-k).join(' ')));
+ return out.map(r=>({name:r[0],lat:+r[3],lon:+r[4],kind:'Amtrak station',detail:r[1]+', '+r[2],type:'station',st:r[2]}))}
+function baseList(q){const ap=airportFor(q),lm=localMatches(q),out=ap?(q.trim()===q.trim().toUpperCase()?[ap,...lm]:[...lm,ap]):lm;return [...stationsFor(q),...out]}
 function typedState(q){const parts=String(q).split(',').map(x=>x.trim()).filter(Boolean);if(parts.length<2)return '';const last=parts[parts.length-1].replace(/\s+\d{5}(?:-\d{4})?$/,'');return stCode(last)}
 function entryState(e){return e.st||stCode(String(e.name||'').split(',').pop().trim().replace(/\s+\d{5}(?:-\d{4})?$/,''))}
 function refill(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value,s=srch[w],mine=s&&s.g===qGen[w],al=addrLike(q);if(mine&&al)for(const e of s.res)e.diff=addrWhy(q,e);
@@ -475,7 +488,7 @@ function pickAddr(w,q,id){const r=resolveAddr(w,q),box=w==='from'?'starting poin
   :'No address matching “'+q+'” was found. Check the house number, street, city and ZIP code. Address search covers the lower 48 states.');
  if(!r.many&&!r.loose)handOffer(r.offline?'offline':r.failed?'failed':'none'); // several matches or a missing city: the person picks or completes it instead
  $(id).focus();return 'choose'}
-window.routeAddr={addrLike,addrFit,addrWhy,looksAddr,addrRank,crossLike,typedState,near1}; // for tests
+window.routeAddr={addrLike,addrFit,addrWhy,looksAddr,addrRank,crossLike,typedState,near1,stationsFor}; // for tests
 window.routeEnds=()=>trip&&!trip.custom&&trip.A&&trip.B&&!trip.A.here?[[+(+trip.A.lat).toFixed(5),+(+trip.A.lon).toFixed(5)],[+(+trip.B.lat).toFixed(5),+(+trip.B.lon).toFixed(5)]]:null; // for tests; never the device position
 function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=parts.length>1,qst=qual?stCode(parts[parts.length-1]):'',full=norm(q.replace(/\s*,\s*/g,', '));
  const fit=e=>base(e)===b&&(!qual||norm(e.name)===full||(!!qst&&ident(e).sts.includes(qst)));
@@ -488,7 +501,10 @@ function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=
  return groups.length===1?{e:groups[0][0]}:{}}
 // Resolves a typed box only when exactly one place has that name; otherwise shows the choices, says so and keeps focus there.
 // Never takes the first suggestion of an ambiguous or partial name. Returns 'chosen', 'empty', 'choose' or 'wait'.
-function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim();if(!q)return 'empty';const pt=lwFlag('coords')&&LWSearch.parseCoords(q);if(pt){choose(w,coordEnd(pt),true);return 'chosen'}if(addrLike(q))return pickAddr(w,q,id);const ap=q===q.toUpperCase()&&airportFor(q);if(ap&&!localExact(norm(q)).length){choose(w,ap,true);return 'chosen'}const r=resolveName(w,q);
+function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim();if(!q)return 'empty';const pt=lwFlag('coords')&&LWSearch.parseCoords(q);if(pt){choose(w,coordEnd(pt),true);return 'chosen'}if(addrLike(q))return pickAddr(w,q,id);const ap=q===q.toUpperCase()&&airportFor(q);if(ap&&!localExact(norm(q)).length){choose(w,ap,true);return 'chosen'}
+ // the one Amtrak station in the typed town is what was asked for; with two or more, the person chooses from the list
+ const sts=stationsFor(q);if(sts.length===1){choose(w,sts[0],true);return 'chosen'}if(sts.length>1){refill(w);const one=sts.every(e=>e.detail===sts[0].detail);
+  linkMsg('There are '+sts.length+' Amtrak stations '+(one?'in '+sts[0].detail:'in towns called '+sts[0].detail.replace(/, [A-Z]{2}$/,''))+'. Choose one from the list under the '+(w==='from'?'starting point':'destination')+'.');$(id).focus();return 'choose'}const r=resolveName(w,q);
  if(r.e){choose(w,r.e,true);return 'chosen'}
  if(r.wait){startSearch(w);linkMsg('Checking the online map search for places called “'+q+'”…');return 'wait'}
  refill(w);const list=sugs[w];
