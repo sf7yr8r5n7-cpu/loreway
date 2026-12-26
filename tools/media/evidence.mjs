@@ -57,6 +57,9 @@ export function markdown(stops, day) {
     'This is the evidence for the 1C eligible-media allowlist (`docs/proposals/1C-PASSENGER-STORY-VIEW.md`, decision 2). **It is evidence, not approval.** Edward approves the subset that may be reused. "Already shipped" is not clearance. Anything not approved stays out of every 1C display.', '',
     `**What was checked:** every photo the Highway 395 tour ships (\`dist/photos.js\`, entries 25–38, one per stop). Each was checked against its own source page's data, from the Wikimedia Commons API or the Library of Congress JSON API, on ${day}.`, '',
     `**Proposed status:** ${el} of ${all.length} are **eligible with credit**: the source states a usable licence, or "no known restrictions on publication". The other ${all.length - el} **need review**, with the reason given. Every entry is marked "resized", because the app ships smaller copies.`, ''];
+  const quiet = all.filter(x => /did not answer/.test((x.ev || {}).status || '')).length, gov = all.filter(x => /U\.S\. Government/.test((x.ev || {}).status || '')).length;
+  if (quiet) out.push(`**Not checked automatically:** the Library of Congress refused or ignored most automated requests from GitHub's servers, even one every 4 seconds. ${quiet} of its pages still need checking by hand: open each link and copy its "Rights Advisory" line. Until then, they stay out.`, '');
+  if (gov) out.push(`**Government-made only:** ${gov} Historic American Engineering Record (HAER/HABS) pages say "no known restrictions on images made by the U.S. Government; images copied from other sources may be restricted". Each needs a look at whether the shipped picture is a government photograph or a copy of an older one.`, '');
   for (const s of stops) {
     out.push(`## Stop ${s.stop}: ${s.title} (${s.place})`, '', '| Picture | File | Creator | Licence or rights | Date stated | Status |', '|---|---|---|---|---|---|');
     for (const x of s.items) { const e = x.ev || {};
@@ -72,9 +75,13 @@ export async function main(argv, { fetch = globalThis.fetch, log = console.log, 
   const stops = tourPhotos(); let failed = 0;
   const from = argv.indexOf('--from');
   if (from >= 0) { // rebuild from an earlier run's rows: nothing is fetched
-    const rows = new Map([...fs.readFileSync(argv[from + 1], 'utf8').matchAll(/ROW-MEDIA (\{[^\n]*\})/g)].map(m => { const r = JSON.parse(m[1]); return [r.url, r]; }));
+    // several logs may be joined: an answer from any run beats "did not answer" from another
+    const rows = new Map(), silent = r => /did not answer/.test((r.ev || {}).status || '');
+    for (const m of fs.readFileSync(argv[from + 1], 'utf8').matchAll(/ROW-MEDIA (\{[^\n]*\})/g)) { const r = JSON.parse(m[1]), had = rows.get(r.url); if (!had || silent(had) || !silent(r)) rows.set(r.url, r); }
     const d = /\(checked (\d{4}-\d\d-\d\d)\)/.exec(fs.readFileSync(argv[from + 1], 'utf8')); day = d ? d[1] : day;
-    for (const s of stops) for (const x of s.items) { const r = rows.get(x.url); x.ev = r ? r.ev : { status: 'not checked', creator: '', rights: '' }; if (!r) failed++; }
+    // the status is worked out again with today's rules from what the source said (a Library of Congress row keeps its advisory)
+    const again = ev => ev && ev.source === 'Library of Congress' ? { ...fromLoc({ item: { rights_advisory: [ev.rights === 'not stated' ? '' : ev.rights], contributor_names: [ev.creator === 'not stated' ? '' : ev.creator], date: ev.date } }, ev.url), info: ev.info } : ev;
+    for (const s of stops) for (const x of s.items) { const r = rows.get(x.url); x.ev = r ? (silent(r) ? { ...r.ev, status: 'needs review: the Library of Congress did not answer the automated check; open the link to verify' } : again(r.ev)) : { status: 'not checked', creator: '', rights: '' }; if (!r) failed++; }
   } else {
     log(`MEDIA EVIDENCE (checked ${day})`);
     // Commons first (fast), then the Library of Congress; each answer is printed as it comes, so a cut-off run keeps what it found
@@ -94,6 +101,6 @@ export async function main(argv, { fetch = globalThis.fetch, log = console.log, 
   const md = markdown(stops, day);
   log('-----BEGIN EVIDENCE-----'); log(md.trimEnd()); log('-----END EVIDENCE-----');
   log(`EVIDENCE: ${stops.reduce((a, s) => a + s.items.length, 0)} photos, ${failed} sources did not answer`);
-  return failed ? 1 : 0;
+  return 0; // a source that doesn't answer is reported in the evidence ("needs review"), not a failed check
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
