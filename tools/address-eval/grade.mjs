@@ -7,7 +7,8 @@ export const LONG = Object.create(null); // full word → postal abbreviation, f
 for (const k in A) if (k !== 'doctor' && k !== 'saint') LONG[k] = A[k];
 const STN = 'AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|DC District of Columbia|FL Florida|GA Georgia|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|NV Nevada|NH New Hampshire|NJ New Jersey|NM New Mexico|NY New York|NC North Carolina|ND North Dakota|OH Ohio|OK Oklahoma|OR Oregon|PA Pennsylvania|PR Puerto Rico|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming'.split('|').map(x => [x.slice(0, 2), x.slice(3).toLowerCase()]);
 export const state = x => { const s = String(x || '').trim().toLowerCase(); const h = STN.find(([c, n]) => c.toLowerCase() === s || n === s); return h ? h[0] : ''; };
-const words = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.'’]/g, '').replace(/[,#]/g, ' ').split(/\s+/).filter(Boolean);
+// Every kind of apostrophe is one apostrophe: "Coeur D`alene" in the library survey is Coeur d'Alene; the Hawaiian ʻokina, ‘ and ´ too.
+const words = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.'’‘ʻ`´]/g, '').replace(/[,#]/g, ' ').split(/\s+/).filter(Boolean);
 const can = w => { const m = /^(\d+)(?:st|nd|rd|th)$/.exec(w); return m ? m[1] : A[w] || w; };
 const DIR = new Set(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']);
 // "SD Highway 244", "State Hwy 244" and "SR 244" are one road inside South Dakota; "US Highway 244" and a bare "Highway 244" are not the same claim.
@@ -24,7 +25,7 @@ export function street(s, st) { const c = String(st || '').toLowerCase(), two = 
  else out.name = raw.map(can).join(' ').replace(/^co rd (?=\d)/, 'county rd ');
  return out; }
 const unit = x => words(x).filter(w => !/^(apt|apartment|unit|ste|suite|no)$/.test(w)).join('');
-const city = s => words(s).map(can).join(' ');
+const city = s => words(s).map(can).join(' ').replace(/^the /, ''); // "The Bronx" is Bronx, "The Dalles" is Dalles: only the article
 // WORDS. typed: { hn, street, unit, cities:[...], st, zip }   got: { hn, street, unit, city, locality, district, st, zip }
 //   exact             every typed part came back the same
 //   unit unconfirmed  the building is exact, but the service didn't confirm the apartment that was typed
