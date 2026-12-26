@@ -103,7 +103,7 @@ Written December 24, 2026, for Edward's full-build directive (section 5). Short 
 
 **A15. Amtrak stations come from Loreway's own list (#71).**
 - **The list:** `dist/stations.js`, 568 train stations from the U.S. DOT National Transportation Atlas Database (public domain), 38 KB (12 KB compressed). It's rebuilt and compared in CI like #67's airport list.
-- **What matches:** the text must say Amtrak or train ("Amtrak Reno", "Truckee train station", "train station in Sacramento, CA"). What's left must be a station's town exactly, with its state if one is typed (after a comma, or at the end).
+- **What matches:** the text must say Amtrak or train ("Amtrak Reno", "Truckee train station", "train station in Sacramento, CA"). What's left must be a station's town exactly, with its state if one is typed (after a comma, or at the end). Amtrak's nine Canadian stations take a province the same way ("Toronto Amtrak, ON"). A test checks that every station in the list is offered for "<Town> Amtrak Station, <ST>".
 - **What's chosen:** the town's one station is chosen on Enter. With two or more (Sacramento; Springfield, IL and MA), the person chooses from the list, where the stations come first.
 - **Not matched:** Amtrak's three-letter codes, because several are airport codes ("LAX" is also Los Angeles Union Station) and a typed code means the airport (#67). Text with neither word ("fire station Reno") is not matched either.
 - **Why:** the directive lists train stations. #60's sweep found the free map search put the right station first for 11 of 25, and for "Maricopa Amtrak Station, AZ" it listed Flagstaff's. Nothing is sent, so it also works offline.
