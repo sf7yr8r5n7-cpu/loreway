@@ -62,4 +62,27 @@ A durable record of what was done, in order, so work can resume from here if a s
    - The reviewed comparison set and its fingerprint are unchanged.
 5. **`docs/ARCHITECTURE.md`:** where things stand, decisions A1–A10, and where each concern lives.
 
-**Open in this session:** mutation checks on the address-search branch; the national sweep results; the review package and Edward's decision list; the Drive report.
+## 2026-12-24 (late night): checks, national results, ranking
+
+1. **#61 checked and handed to Mike** at `2bcff5e`.
+   - 13 mutations run, 12 caught. The one not caught removed the cancel in `online()`, which is equivalent because typing already cancels in `onType()`. Removing both cancels is caught.
+   - CI run 51745078818: 137/0 file, 147/0 localhost with the offline pack, data 29/0, search server 5/0.
+   - The 6 new tests fail on the base `81812c5`. The first description said 7 because it counted M01b; corrected in the PR and in a comment.
+2. **National sweep (#60).**
+   - **First run** (`b34fe5e`): 243 library buildings, 0 homes. Both National Address Database requests failed in every state, and the tool didn't record why.
+   - **Second run** (`d17b83d`): homes asked for from a small window around each state's sampled town or rural library, as `run.mjs` samples small windows. The first errors are now logged. Homes came back with no source errors.
+   - **Found in the second run:** home picks shared the libraries' random stream, so adding homes changed which libraries were picked.
+   - **Third run** (`f1c955d`): homes get their own stream, and each sample prints a fingerprint. Results, run 51750749122:
+     - **Libraries:** identical to the first run. Live exact 129/243 (53%); 189 (78%) with the Census fallback.
+     - **Homes:** 12/80 exact (15%); 58 (72%) with the fallback.
+     - **Wrong addresses used:** none.
+     - **Source errors:** one timeout (DC homes).
+     - **Fingerprints:** `c2b364cc5e25` (libraries) and `d39ccd7ef089` (homes). The comparison set `5037505efde7` is unchanged.
+3. **Address ranking (`feat/address-ranking`, on #61):** for a typed street address, results are listed in this order:
+   - word-for-word matches, sure positions before estimated ones;
+   - then near misses with one named difference;
+   - then everything else, in its existing order.
+
+   Only the order changes. One new test fails on `2bcff5e`, and 4 of 4 mutations are caught. Pack is 51.
+
+**Open:** Mike's reviews (#52 re-review first); Edward's decisions in `docs/REVIEW-PACKAGE.md`; the rest of the directive after section 6.
