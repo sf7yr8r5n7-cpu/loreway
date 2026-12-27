@@ -29,6 +29,60 @@ export const PROVIDERS = {
         lat: +p.lat, lon: +p.lng, cc: a.countryCode === 'USA' ? 'US' : (a.countryCode || ''), cls: house ? 'address' : (i.resultType === 'postalCodePoint' ? 'postcode' : i.resultType === 'locality' ? 'city' : 'place')
       };
     }).filter(r => isFinite(r.lat) && isFinite(r.lon))
+  },
+  // The three below are built on open data that includes OpenAddresses (government address points), which is where Photon's
+  // OpenStreetMap data is thin: #60 found no usable Photon entry for 92 of 114 missed library addresses. Each mapping follows the
+  // provider's documented response format and must be checked in an authorized evaluation run before anyone uses it.
+  // Terms as published on 2026-12-25 (see docs/REVIEW-PACKAGE.md, decision 2): confirm in the account before choosing one.
+
+  // Stadia Maps geocoding (Pelias-style v1 search: GeoJSON features). OpenStreetMap, OpenAddresses and more. The free plan doesn't
+  // allow commercial use; the Starter plan does. Results may be stored temporarily on any plan (we store none).
+  stadia: {
+    keyName: 'STADIA_API_KEY',
+    url: (q, key) => 'https://api.stadiamaps.com/geocoding/v1/search?boundary.country=US&size=5&text=' + encodeURIComponent(q) + '&api_key=' + encodeURIComponent(key),
+    records: j => ((j && j.features) || []).map(f => {
+      const p = f.properties || {}, c = (f.geometry && f.geometry.coordinates) || [], house = p.layer === 'address' && !!p.housenumber;
+      const area = ['postalcode', 'locality', 'localadmin', 'county', 'region', 'neighbourhood', 'borough', 'macrocounty', 'country'].includes(p.layer);
+      return {
+        source: 'stadia', precision: house ? (p.accuracy === 'point' && p.match_type !== 'interpolated' ? 'point' : 'estimated') : area ? 'area' : 'point',
+        hn: p.housenumber || '', street: p.street || '', unit: '', name: house ? '' : (p.name || ''),
+        city: p.locality || p.localadmin || '', locality: '', district: p.neighbourhood || '', county: p.county || '', state: p.region_a || p.region || '', zip: String(p.postalcode || '').slice(0, 5),
+        lat: +c[1], lon: +c[0], cc: String(p.country_code || '').toUpperCase() === 'US' || p.country_a === 'USA' ? 'US' : String(p.country_code || p.country_a || ''),
+        cls: house ? 'address' : p.layer === 'postalcode' ? 'postcode' : p.layer === 'locality' ? 'city' : 'place'
+      };
+    }).filter(r => isFinite(r.lat) && isFinite(r.lon))
+  },
+  // Geoapify forward geocoding (format=json: { results: [...] }). OpenStreetMap, OpenAddresses and GeoNames. The free plan allows
+  // commercial use with a visible "Powered by Geoapify" and data-source credit. A house number found only along the street
+  // (result_type 'street') is an estimate; only a building is a point.
+  geoapify: {
+    keyName: 'GEOAPIFY_API_KEY',
+    url: (q, key) => 'https://api.geoapify.com/v1/geocode/search?filter=countrycode:us&limit=5&format=json&text=' + encodeURIComponent(q) + '&apiKey=' + encodeURIComponent(key),
+    records: j => ((j && j.results) || []).map(x => {
+      const house = !!x.housenumber && x.result_type !== 'postcode' && x.result_type !== 'city', area = ['postcode', 'city', 'county', 'state', 'suburb', 'district', 'country'].includes(x.result_type);
+      return {
+        source: 'geoapify', precision: house ? (x.result_type === 'building' || x.result_type === 'amenity' ? 'point' : 'estimated') : area ? 'area' : 'point',
+        hn: x.housenumber || '', street: x.street || '', unit: '', name: house ? '' : (x.name || ''),
+        city: x.city || '', locality: '', district: x.suburb || x.district || '', county: x.county || '', state: x.state_code || x.state || '', zip: String(x.postcode || '').slice(0, 5),
+        lat: +x.lat, lon: +x.lon, cc: String(x.country_code || '').toUpperCase(), cls: house ? 'address' : x.result_type === 'postcode' ? 'postcode' : x.result_type === 'city' ? 'city' : 'place'
+      };
+    }).filter(r => isFinite(r.lat) && isFinite(r.lon))
+  },
+  // LocationIQ forward geocoding (Nominatim-style: an array, address details on request). OpenStreetMap, OpenAddresses, GeoNames
+  // and Who's on First. The free plan allows limited commercial use with a prominent link back. Only a house node is counted as
+  // a point; anything else with a house number is an estimate.
+  locationiq: {
+    keyName: 'LOCATIONIQ_API_KEY',
+    url: (q, key) => 'https://us1.locationiq.com/v1/search?format=json&addressdetails=1&normalizecity=1&countrycodes=us&limit=5&q=' + encodeURIComponent(q) + '&key=' + encodeURIComponent(key),
+    records: j => (Array.isArray(j) ? j : []).map(x => {
+      const a = x.address || {}, house = !!a.house_number, area = ['postcode', 'city', 'town', 'village', 'county', 'state', 'administrative'].includes(x.type);
+      return {
+        source: 'locationiq', precision: house ? (x.type === 'house' && x.osm_type === 'node' ? 'point' : 'estimated') : area ? 'area' : 'point',
+        hn: a.house_number || '', street: a.road || '', unit: '', name: house ? '' : (a.name || String(x.display_name || '').split(',')[0]),
+        city: a.city || a.town || a.village || '', locality: a.hamlet || '', district: a.suburb || a.neighbourhood || '', county: a.county || '', state: a.state_code ? String(a.state_code).toUpperCase() : (a.state || ''), zip: String(a.postcode || '').slice(0, 5),
+        lat: +x.lat, lon: +x.lon, cc: String(a.country_code || '').toUpperCase(), cls: house ? 'address' : x.type === 'postcode' ? 'postcode' : ['city', 'town', 'village'].includes(x.type) ? 'city' : 'place'
+      };
+    }).filter(r => isFinite(r.lat) && isFinite(r.lon))
   }
   // Google Places/Geocoding: not added. Their terms don't allow results on a non-Google map (the Places UI Kit is the only
   // exception and runs in the page, not here). Mapbox Geocoding: temporary results only with a Mapbox map. See the proposal.
