@@ -30,26 +30,44 @@ For Mike (review) and Edward (decisions and merges). First written the night of 
 
 Merging any of these publishes the site, so each needs Edward's authorization after Mike's review. A stacked PR merges only after the ones below it.
 
-## 2. Failed reviews handed to Mike
+## 2. Mike's review (Dec 26) and failed reviews handed to Mike
 
-None so far: Mike hasn't posted reviews on #54 or later. Under the directive's failed-review protocol, a feature that fails Mike's independent review will be logged here with:
-- the exact commit;
-- how to reproduce it;
-- the files affected;
-- expected and actual behavior.
+### Failed review: #61 at `2bcff5e`, changes requested
+Mike owns these corrections under the failed-review protocol and has started them. I haven't changed #61.
 
-Mike then takes the correction, and I move on to the next independent feature.
+1. **A URL can turn on an unauthorized provider.**
+   - **Where:** `dist/config.js`, `compute()`. The `?ff=` loop (lines 30–33) applies in every environment, production included.
+   - **To reproduce:** with #61 live, open the site with `?ff=census` and type an address the map can't match. The address goes to `geocoding.geo.census.gov`.
+   - **Expected:** in production, no URL parameter turns on a provider Edward hasn't authorized (`census`, `proxySearch`).
+   - **Actual:** the override works in production; the planner only notes which test features are on.
+2. **Typed coordinates can reach Photon.**
+   - **Where:** `dist/route.js`, `plan()` (line 129). It calls `startSearch(w)` for each unresolved box before `pickTyped(w)` (line 451), where `LWSearch.parseCoords` would catch coordinates.
+   - **To reproduce:** put `37.3634, -118.3951` in a box without typing it (paste, then Plan at once) and press Plan. A request with the coordinates goes to `photon.komoot.io`.
+   - **Related leak, for the same fix:** `onType()` (lines 291–296) sends any text of 3 or more characters after a 550 ms pause, and `parseCoords` needs a complete pair. A pause partway through typing coordinates (`37.3634, -118`) sends the partial pair.
+   - **Expected:** typed coordinates never leave the device.
+3. **Saving addresses is on before Edward approved it.**
+   - **Where:** `dist/config.js` turns the `places` flag on in production, and `dist/route.js` `savePlace()` (line 239) stores an address when the person taps Save. Recent searches already leave addresses out.
+   - **Edward's standing rule:** "No address sharing or saving without my explicit approval."
+   - **Expected:** no address is saved until Edward approves it.
+   - **Actual:** Save stores the address on the device (`localStorage`).
 
-**Questions for Mike (not failures):**
-1. **A direction on the other side of the street name** (`N 5th Av` vs `5th Avenue North`, `Mill Street N` vs `North Mill Street`). Should it be named as a difference, so the person can choose it? #59's review ruled that a difference in two direction slots is never named. The sweep found 2 libraries like this. I followed #59's rule and took it out of #64.
-2. **The evaluator's two new equivalences** (#60, `grade.mjs`): every kind of apostrophe is one apostrophe, and a town's leading "The" is only an article. Do you agree they belong in the strict grader?
-3. **The named-places sweep's rule for "found"** (#60, `places.mjs`):
-   - an entry with the same telling words;
-   - within 1 mile (2 for airports, 3 for airport codes) of the source's own position;
-   - a town of the same name never counts.
+**Effect on the stack:** every later PR (#62–#71) and #65 carries #61's code. None of mine adds another instance: they don't change the flags in `config.js`, the order in `plan()`, or `savePlace()`. When Mike pushes the corrections to `feat/address-search`, I'll merge them up through #62–#71 and #65 and rerun CI, unless he'd rather do it.
 
-   Is that fair? Trailheads had a few same-name entries 2 to 12 miles away.
-4. **#70's floor** (A14): a slip is named only in words of five letters or more, because four-letter street names are often two real streets (Hill and Hall). Should a swap of two letters in a four-letter word ("Mian" for Main) count too?
+### Mike's preliminary review
+- **#52:** the latest fix addresses his consent-state finding.
+- **#54:** destination-only Waze is acceptable in principle. It still needs an actual iPhone hand-off test on Edward's phone.
+- **#55:** the unchecked-address disclosure and the explicit hand-off are appropriate.
+- **All other PRs:** each still needs its own final review before merge authorization.
+
+### Mike's answers (decision log, Dec 26)
+1. **Directions:** keep the conservative #59 rule and never equate directions in different positions automatically. A13 stands.
+2. **Apostrophes:** approved. **The leading "The":** treat it conservatively. Done:
+   - **The rule now:** the article is set aside only when a typed ZIP code matches. Without one, the town must match word for word ("Bronx, NY" without a ZIP is listed, not used).
+   - **Where:** #64 at `4b68be5` and the evaluator in #60 at `1c2e21e`.
+   - **Carried up:** #66 `c87723d`, #67 `cafe6b8`, #68 `fb3c5e1`, #70 `b04790d`, #71 `f797326` and #65 `4e5d9d3`.
+3. **Named places:** approved as a discovery benchmark. Nearness alone doesn't establish an exact location; this is now noted in `places.mjs`.
+4. **State ordering (#63):** keep it as a safeguard if it causes no regressions, and keep the street-corner note.
+5. **Spelling (#70):** keep the five-letter minimum. Accuracy comes first. A14 stands.
 
 ## 3. Results to read
 
@@ -149,7 +167,10 @@ Mike then takes the correction, and I move on to the next independent feature.
    - **Amtrak is now built in #71** (568 stations, 38 KB, about the size of the airport list). Merging #71 is the OK for that part. The Forest Service lists are still your call.
    - **Needs:** Edward's OK for the size and for adding the data.
 8. **Highway 395 photos for 1C (#69).** Approve the 36 photos with stated free terms as the eligible subset, or ask for changes. The other 32 stay out until checked by hand: 18 Library of Congress pages didn't answer automated checks, and 14 HAER pictures need a look at whether each is a government photograph.
-9. **The rest of the directive.** The text received ends partway through section 6, at "Measure: Exact-match percentage", so later sections weren't received.
+9. **The rest of the directive.** The attached text (326 lines, 11,288 bytes) holds sections 1–5 in full and section 6 up to line 324.
+   - **Where it stops:** at the first item of section 6's "Measure:" list, "- Exact-match percentage." The rest of that list, the rest of section 6 and anything after section 6 are missing.
+   - **Line 326 isn't directive text.** It's a voice assistant's reply pasted in with it. It says the full directive ran "through launch and expansion" and told Steve to save progress if his session ends and to leave failed checks for Mike.
+   - **To restore it:** resend the directive from "Measure:" onward. Check the end of the paste, because the first copy stopped at about 11 KB.
 
 ## 5. What this environment can't do
 

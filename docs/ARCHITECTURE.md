@@ -47,7 +47,7 @@ Written December 24, 2026, for Edward's full-build directive (section 5). Short 
 - **Road lines:** the #56 pilot.
 - **Narration:** device voice or recordings.
 
-**A4. One configuration, four environments.** `dist/config.js` tells the environment from the address alone: local (double-click, localhost), test (`?env=test`, local only), staging (a host or path marked staging) and production. Feature flags have defaults per environment, and `?ff=` turns one on or off for a single page, which then says so. **Any flag that sends what people type to a provider Loreway doesn't use today is off in production until Edward authorizes it.**
+**A4. One configuration, four environments.** `dist/config.js` tells the environment from the address alone: local (double-click, localhost), test (`?env=test`, local only), staging (a host or path marked staging) and production. Feature flags have defaults per environment. A URL may turn off a feature anywhere, but only a local/test page can opt into an unapproved provider or private-place saving. **Production and staging ignore URL attempts to turn these on.** Provider adapters also refuse disabled searches and recognizable coordinate input.
 
 **A5. No secrets in the page or the repository.**
 - **Keys:** a paid provider's key lives only in a small server (`server/search-proxy`, platform-neutral, not deployed). The page holds that server's address, never the key.
@@ -61,8 +61,8 @@ Written December 24, 2026, for Edward's full-build directive (section 5). Short 
 - New fields are added without breaking old ones; an unreadable value is dropped, never guessed.
 
 **A8. Privacy by default.**
-- No device location is ever sent.
-- Street addresses, map points and typed coordinates are private: never put in links, never saved for Resume, and saved as a place only when the person taps Save.
+- Device GPS fixes are not sent to search providers; online map tiles can reveal the viewed area.
+- Street addresses, map points and typed coordinates are private: never put in links, never saved for Resume, and cannot be saved as a place unless the separate privatePlaces flag is explicitly enabled for local testing. Recognizable coordinate prefixes are never searched online (including incomplete or invalid pairs, Plan, Retry and the home hand-off).
 - Before anything is typed, the notice above the boxes names every service that will receive it.
 
 **A9. Releases and rollback.**

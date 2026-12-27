@@ -16,12 +16,13 @@
   }
   // Feature flags: on by default only in the listed environments. A flag that sends what people type to a provider Loreway
   // doesn't use today stays off in production until Edward authorizes that provider (decision list).
-  // ?ff=name or ?ff=-name turns a flag on or off for this page only; the planner then shows which test features are on.
+  // URL flags may disable features anywhere. Only local/test builds may enable unapproved providers or private-place saving.
   const FLAGS = {
     census:      { envs: [], sends: 'U.S. Census Bureau geocoder', note: 'Address fallback: the U.S. Census Bureau geocoder, with estimated positions' },
     proxySearch: { envs: [], sends: 'Loreway search server', note: 'Address search through Loreway’s own search server (HERE), once one is configured' },
     pins:        { envs: ['local', 'test', 'staging', 'production'], note: 'Choose a point on the map' },
     places:      { envs: ['local', 'test', 'staging', 'production'], note: 'Saved places and recent searches, on this device only' },
+    privatePlaces: { envs: [], localOnly: true, note: 'Save private addresses or map points on this device (local testing only)' },
     coords:      { envs: ['local', 'test', 'staging', 'production'], note: 'Typed coordinates as an exact map point' }
   };
   function compute(loc) {
@@ -29,7 +30,9 @@
     for (const k in FLAGS) on[k] = FLAGS[k].envs.includes(env);
     for (const t of (new URLSearchParams(loc.search || '').get('ff') || '').split(',').map(s => s.trim()).filter(Boolean)) {
       const off = t[0] === '-', k = off ? t.slice(1) : t;
-      if (Object.prototype.hasOwnProperty.call(FLAGS, k) && on[k] === off) { on[k] = !off; overrides.push((off ? '-' : '') + k); }
+      if (!Object.prototype.hasOwnProperty.call(FLAGS, k)) continue;
+      if (!off && (FLAGS[k].sends || FLAGS[k].localOnly) && env !== 'local' && env !== 'test') continue;
+      if (on[k] === off) { on[k] = !off; overrides.push((off ? '-' : '') + k); }
     }
     return {
       env, flags: on, overrides,
@@ -42,7 +45,7 @@
     };
   }
   const cfg = compute(location);
-  window.LW_CONFIG = Object.freeze({ ...cfg, FLAGS });
+  window.LW_CONFIG = Object.freeze({ ...cfg, flags: Object.freeze(cfg.flags), FLAGS });
   window.lwFlag = k => !!cfg.flags[k];
   window.lwComputeConfig = compute; // for tests
 })();

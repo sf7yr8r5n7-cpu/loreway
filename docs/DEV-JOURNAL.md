@@ -187,4 +187,12 @@ Edward asked me to keep going for the rest of the window and finish with a note 
     - **Delivered:** the Drive report for December 26 and the note for Mike. Edward pastes the note to Mike.
     - **Merges:** none happened. They wait for Mike's review and Edward's go-ahead, in this order: 52, 54, 55, 59, 61, 62, 63, 64, 66, 67, 68, 70, 71.
 
-**Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.
+27. **10:06 PM: Mike's review, relayed by Edward.**
+    - **#61 fails review on three findings:** a production `?ff=census` turns on an unauthorized provider; Plan can send typed coordinates to Photon before the coordinate parser runs; and saving addresses is on before Edward approved it.
+    - **What I did with them:** Mike owns the corrections, so I recorded the exact files and lines in the review package and added a related leak (partial coordinates sent while typing). I haven't touched #61.
+    - **Approved in principle:** #52's fix, #54 (still needs an iPhone test) and #55.
+    - **His answers to the five questions** are now the decision log. Question 2 changed code: the town article is set aside only with a matching ZIP code, in #64 `4b68be5` and the evaluator in #60 `1c2e21e`. That change is carried through #66, #67, #68, #70, #71 and #65.
+    - **Truncation:** the directive file stops at section 6, line 324 ("- Exact-match percentage."). Line 326 is a pasted voice reply, not directive text.
+    - **Next:** Mike asked for a plan for the remaining independent work: `docs/NEXT-DEVELOPMENT-PLAN.md`.
+
+**Open:** Mike's corrections to #61, then carrying them up the stack; Mike's final reviews; Edward's decisions; the missing end of the directive.
