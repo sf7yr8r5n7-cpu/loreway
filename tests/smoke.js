@@ -24,6 +24,7 @@ const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : unde
 const ROOT = path.resolve(__dirname, '..');
 const BASE = (opt('--base') || 'file://' + ROOT).replace(/\/$/, '');
 const APP = BASE + '/dist/index.html';
+if (!opt('--only')) require('child_process').execFileSync(process.execPath, ['--test', path.join(__dirname, 'search-privacy.test.mjs')], { stdio: 'inherit' });
 
 function loadPlaywright() {
   const tries = [process.env.LOREWAY_PLAYWRIGHT, 'playwright', 'playwright-core', '/opt/node-tools/node_modules/playwright-core'].filter(Boolean);
@@ -2395,6 +2396,244 @@ const record = (status, name, detail = '') => { results.push({ status, name, det
     x = await near('nyc', 'nyc'); if (x.on || x.href) bad.push('the same city twice is offered');
     await ctx.close();
     return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'short trips open the destination only; same place offers nothing' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  // ---- Address search branch: providers, fallback, cancellation, map points, saved places, configuration ----
+  const BISHOP = '377 W Line St, Bishop, CA 93514';
+  const CENSUS = (addr, lat, lon, zip, city, st) => ({ result: { addressMatches: [{ matchedAddress: addr, coordinates: { x: lon, y: lat }, addressComponents: { city, state: st, zip, fromAddress: '301', toAddress: '399' } }] } });
+  const CEN_BISHOP = CENSUS('377 W LINE ST, BISHOP, CA, 93514', 37.36279, -118.39925, '93514', 'BISHOP', 'CA');
+  // Census answers only by JSONP: the mock replies with a script that calls the page's callback.
+  const censusMock = async (ctx, reply, delay) => { const hits = [];
+    await ctx.route('https://geocoding.geo.census.gov/**', async r => { const u = new URL(r.request().url()), q = u.searchParams.get('address') || '';
+      hits.push({ q, cb: u.searchParams.get('callback') || '', fmt: u.searchParams.get('format') || '' });
+      const d = typeof delay === 'function' ? delay(q) : delay; if (d) await new Promise(res => setTimeout(res, d));
+      const body = typeof reply === 'function' ? reply(q) : reply;
+      r.fulfill({ contentType: 'application/javascript', body: (u.searchParams.get('callback') || 'x') + '(' + JSON.stringify(body || { result: { addressMatches: [] } }) + ')' }).catch(() => {}); });
+    return hits; };
+  const boxState = page => page.evaluate(() => ({ note: rtGeoNote.textContent, msg: rtLinkMsg.textContent, list: [...document.querySelectorAll('#rtToList li')].map(l => l.textContent),
+    result: !rtResult.hidden, to: rtToQ.value, chosen: rtToQ.classList.contains('chosen'), full: rtToFull.hidden ? '' : rtToFull.textContent, hash: location.hash, saved: localStorage.getItem('lorewayRoute') }));
+
+  await test('address search · fallback: with the census flag on, an address the map search can’t find is looked up in U.S. Census address ranges by JSONP; it is labelled an estimated position, explained, never chosen for the person, and stays private; with the flag off (the default) Census is never asked; an exact map-search match never asks Census; a Census reply that differs is not offered as the address', async () => {
+    const r = {}, errs = [];
+    { const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); await addrSearch(ctx, () => []); const hits = await censusMock(ctx, CEN_BISHOP);
+      await fromHome(page, 'Los Angeles, CA', BISHOP); await page.waitForTimeout(1500); r.off = { ...(await boxState(page)), hits: hits.length }; errs.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP + '?ff=census', { width: 375, height: 812 }); await addrSearch(ctx, () => []); const hits = await censusMock(ctx, CEN_BISHOP);
+      await fromHome(page, 'Los Angeles, CA', BISHOP); await page.waitForTimeout(1500); r.on = await boxState(page); r.hits = hits.map(h => ({ ...h }));
+      await page.click('#rtToList li button'); await page.waitForTimeout(900); r.chosen = await boxState(page); r.nav = await pick(page, 'google', 'drive');
+      errs.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP + '?ff=census', { width: 375, height: 812 }); await addrSearch(ctx, civic); const hits = await censusMock(ctx, CEN_BISHOP);
+      await fromHome(page, 'Denver, CO', '200 N Spring St, Los Angeles, CA 90012'); await page.waitForTimeout(1500); r.exact = { ...(await boxState(page)), hits: hits.length }; errs.push(...errors); await ctx.close(); }
+    { const { ctx, page, errors } = await open(APP + '?ff=census', { width: 375, height: 812 }); await addrSearch(ctx, () => []); await censusMock(ctx, CEN_BISHOP);
+      await fromHome(page, 'Los Angeles, CA', '377 W Lyne St, Bishop, CA 93514'); await page.waitForTimeout(1500); r.diff = await boxState(page); errs.push(...errors); await ctx.close(); }
+    const bad = [];
+    if (!(r.off.hits === 0 && !/Census/.test(r.off.note) && !/Census/.test(r.off.msg) && !r.off.result)) bad.push(`flag off: ${r.off.hits} Census requests, note "${r.off.note.slice(-90)}", msg "${r.off.msg.slice(0, 60)}"`);
+    if (!(/also sent to the U\.S\. Census Bureau’s geocoder, which estimates its position/.test(r.on.note) && /Test features on for this page: census\./.test(r.on.note))) bad.push(`notice with the flag on: "${r.on.note}"`);
+    if (!(r.hits.length === 1 && r.hits[0].q === BISHOP && r.hits[0].fmt === 'jsonp' && /^__lwJsonp\d+_\d+$/.test(r.hits[0].cb))) bad.push(`Census requests ${JSON.stringify(r.hits)}`);
+    if (!(r.on.list.length && /^377 W Line St, Bishop, CA 93514Address · estimated position · Placed along the street from U\.S\. Census address ranges; the building isn’t confirmed/.test(r.on.list[0]))) bad.push(`list ${JSON.stringify(r.on.list)}`);
+    if (!(r.on.msg.startsWith('The map search has no exact entry for “' + BISHOP + '”. U.S. Census address ranges have it, but only as an estimated position') && !r.on.result && !r.on.chosen)) bad.push(`before choosing: planned ${r.on.result}, msg "${r.on.msg.slice(0, 90)}"`);
+    if (!(r.chosen.result && r.chosen.full === 'Chosen address (position estimated from U.S. Census address ranges): ' + BISHOP && !r.chosen.hash && !r.chosen.saved)) bad.push(`after choosing: planned ${r.chosen.result}, line "${r.chosen.full}", link "${r.chosen.hash}", saved ${!!r.chosen.saved}`);
+    if (!(r.nav.go && qp(r.nav.go.href) === G({ destination: BISHOP, dir_action: 'navigate' }) && r.nav.list[1] === 'Destination: ' + BISHOP + ' (Loreway’s own position for it is estimated; the maps app looks the address up itself)')) bad.push(`hand-off ${r.nav.go && qp(r.nav.go.href)} ${JSON.stringify(r.nav.list)}`);
+    if (!(r.exact.hits === 0 && r.exact.result)) bad.push(`exact map-search match: ${r.exact.hits} Census requests, planned ${r.exact.result}`);
+    if (!(!r.diff.result && !/^The map search has no exact entry/.test(r.diff.msg) && /No exact match/.test(r.diff.msg))) bad.push(`a Census reply for another street: planned ${r.diff.result}, msg "${r.diff.msg.slice(0, 80)}"`);
+    return { ok: !errs.length && !bad.length, detail: bad.join(' | ') || 'flag off: Census never asked and never named; flag on: one JSONP request, an estimated-position entry, explained and chosen only by the person, private, sent as text; an exact map-search match skips Census; a misspelled street is not offered as the address' + (errs.length ? ' | errors: ' + errs.join('; ') : '') };
+  });
+
+  await test('address search · a newer entry cancels the older request: the earlier map-search request is aborted outright, and a late Census reply for an older entry changes nothing', async () => {
+    const { ctx, page, errors } = await open(APP + '?ff=census', { width: 375, height: 812 }); const aborted = [];
+    page.on('requestfailed', rq => { if (/photon\.komoot\.io/.test(rq.url())) aborted.push(new URL(rq.url()).searchParams.get('q')); });
+    await addrSearch(ctx, q => /^111 Old Rd/.test(q) ? { delay: 3000, features: [] } : []);
+    const hits = await censusMock(ctx, q => /^333 /.test(q) ? CENSUS('333 OLD RD, BISHOP, CA, 93514', 37.37, -118.40, '93514', 'BISHOP', 'CA') : CENSUS('444 NEW RD, BISHOP, CA, 93514', 37.36, -118.41, '93514', 'BISHOP', 'CA'), q => /^333 /.test(q) ? 2500 : 0);
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+    await page.fill('#rtToQ', '111 Old Rd, Bishop, CA 93514'); await page.waitForTimeout(900);
+    await page.fill('#rtToQ', '222 New Rd, Bishop, CA 93514'); await page.waitForTimeout(400);
+    const a = aborted.slice();
+    await page.fill('#rtToQ', '333 Old Rd, Bishop, CA 93514'); await page.waitForTimeout(1200);
+    await page.fill('#rtToQ', '444 New Rd, Bishop, CA 93514'); await page.waitForTimeout(3500);
+    const st = await boxState(page); await ctx.close();
+    const bad = [];
+    if (!a.includes('111 Old Rd, Bishop, CA 93514')) bad.push(`the older map-search request wasn't cancelled (cancelled: ${JSON.stringify(a)})`);
+    if (!(st.list.some(l => /^444 New Rd/.test(l)) && !st.list.some(l => /^333 Old Rd/.test(l)))) bad.push(`list after a late Census reply ${JSON.stringify(st.list)}`);
+    if (!hits.some(h => /^333 /.test(h.q))) bad.push('the older Census request was never made, so lateness wasn’t tested');
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'the 111 request was aborted when 222 was typed; the late 333 Census reply arrived after 444 was typed and changed nothing' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('address search · typed coordinates are an exact map point: offered at once with no search request, chosen with Enter, private (no link, no save, no Resume), and sent to a maps app as the coordinates themselves', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); const urls = await addrSearch(ctx, civic);
+    await page.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, ''); }); await page.waitForTimeout(500);
+    await page.fill('#rtToQ', '36.57850, -118.29230'); await page.waitForTimeout(900);
+    const r = { list: await page.evaluate(() => [...document.querySelectorAll('#rtToList li')].map(l => l.textContent)), asked: urls.filter(u => /36\.578/.test(decodeURIComponent(u))).length };
+    await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(900); r.st = await boxState(page); r.nav = await pick(page, 'google', 'drive');
+    r.resume = await page.evaluate(() => window.routeSavedLabel ? window.routeSavedLabel() : '');
+    await ctx.close();
+    const bad = [], P = 'Map point 36.57850, -118.29230';
+    if (!(r.list.length === 1 && r.list[0] === P + 'Map point · the exact position you gave' && r.asked === 0)) bad.push(`offered ${JSON.stringify(r.list)}, ${r.asked} search requests`);
+    if (!(r.st.result && r.st.to === P && !r.st.hash && !r.st.saved && !r.resume)) bad.push(`after Enter: planned ${r.st.result}, box "${r.st.to}", link "${r.st.hash}", saved ${!!r.st.saved}, Resume "${r.resume}"`);
+    if (!(r.nav.go && qp(r.nav.go.href) === G({ destination: '36.57850,-118.29230', dir_action: 'navigate' }) && r.nav.list[1] === 'Destination: ' + P)) bad.push(`hand-off ${r.nav.go && qp(r.nav.go.href)} ${JSON.stringify(r.nav.list)}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'offered at once with no request, chosen with Enter, private, and handed off as 36.57850,-118.29230' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('address search · Choose on map: the pin in the middle of the map is used exactly as placed (only once zoomed in close enough), private, and Cancel changes nothing', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 }); await addrSearch(ctx, civic);
+    await page.evaluate(() => { go('route'); window.routePlan('lax', 'nyc', 50, ''); }); await page.waitForTimeout(500);
+    await page.click('#rtToPin'); await page.waitForTimeout(400);
+    const r = { open: await page.evaluate(() => !pinPick.hidden) };
+    await page.evaluate(() => window.routePin.set(37.36279, -118.39925, 9)); r.far = await page.evaluate(() => ({ off: pinUse.disabled, hint: pinHint.textContent }));
+    await page.click('#pinCancel'); await page.waitForTimeout(200); r.cancel = await page.evaluate(() => ({ open: !pinPick.hidden, to: rtToQ.value }));
+    await page.click('#rtToPin'); await page.waitForTimeout(400); await page.evaluate(() => window.routePin.set(37.36279, -118.39925, 16));
+    r.coords = await page.evaluate(() => pinCoords.textContent); await page.click('#pinUse'); await page.waitForTimeout(900);
+    r.st = await boxState(page); r.closed = await page.evaluate(() => pinPick.hidden); await ctx.close();
+    const bad = [], P = 'Map point 37.36279, -118.39925';
+    if (!r.open) bad.push('the map did not open');
+    if (!(r.far.off && /Zoom in closer/.test(r.far.hint))) bad.push(`zoomed out: Use enabled ${!r.far.off}`);
+    if (!(!r.cancel.open && r.cancel.to === 'New York, NY')) bad.push(`Cancel: open ${r.cancel.open}, To "${r.cancel.to}"`);
+    if (!(r.coords === '37.36279, -118.39925' && r.closed && r.st.to === P && r.st.result && !r.st.hash && !r.st.saved)) bad.push(`after Use: "${r.st.to}", planned ${r.st.result}, link "${r.st.hash}", saved ${!!r.st.saved}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'Use is off until zoom 12; Cancel keeps New York; Use sets ' + P + ', plans, and keeps it private' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('address search · saved places and recent searches stay on the device: a chosen city becomes a recent search, an address never does; local explicit test opt-in permits private Save, both show when an empty box gets focus, and Settings clears them', async () => {
+    const { ctx, page, errors } = await open(APP + '?ff=privatePlaces', { width: 375, height: 812 }); await addrSearch(ctx, civic);
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+    await page.fill('#rtFromQ', 'denver'); await page.waitForTimeout(400); await page.click('#rtFromList li:first-child button'); await page.waitForTimeout(300);
+    await page.fill('#rtToQ', '200 N Spring St, Los Angeles, CA 90012'); await page.waitForTimeout(1300); await page.press('#rtToQ', 'Enter'); await page.waitForTimeout(1200);
+    const r = { planned: await page.evaluate(() => !rtResult.hidden), saveBtn: await page.evaluate(() => rtToSave.hidden ? '' : rtToSave.textContent) };
+    await page.click('#rtToSave'); await page.waitForTimeout(200); r.after = await page.evaluate(() => rtToSave.textContent);
+    r.store = await page.evaluate(() => JSON.parse(localStorage.getItem('lorewayPlaces') || 'null'));
+    await page.reload(); await page.waitForTimeout(900); await page.evaluate(() => go('route')); await page.waitForTimeout(300);
+    await page.click('#rtToQ'); await page.waitForTimeout(300); r.list = await page.evaluate(() => [...document.querySelectorAll('#rtToList li')].map(l => l.textContent));
+    await page.click('#rtToList li:first-child button'); await page.waitForTimeout(300);
+    await page.fill('#rtFromQ', 'denver'); await page.waitForTimeout(400); await page.click('#rtFromList li:first-child button'); await page.waitForTimeout(1000);
+    r.st = await boxState(page);
+    await page.evaluate(() => go('settings')); await page.waitForTimeout(200); r.counts = await page.evaluate(() => [plSavedCount.textContent, plRecentCount.textContent, !plRow.hidden]);
+    await page.click('#plClearRecent'); await page.click('#plClearSaved'); r.cleared = await page.evaluate(() => [plSavedCount.textContent, plRecentCount.textContent, localStorage.getItem('lorewayPlaces')]);
+    await ctx.close();
+    const bad = [];
+    if (!(r.planned && r.saveBtn === '☆ Save this place' && r.after === '★ Saved on this device')) bad.push(`save button "${r.saveBtn}" → "${r.after}"`);
+    const st = r.store || {};
+    if (!(st.v === 1 && st.recent && st.recent.length === 1 && st.recent[0].name === 'Denver, CO' && st.saved && st.saved.length === 1 && st.saved[0].name === LA && st.saved[0].priv === true && st.saved[0].addr === true && !st.recent.some(x => x.addr))) bad.push(`stored ${JSON.stringify(st).slice(0, 220)}`);
+    if (!(r.list[0] === LA + 'Saved place · Address' && r.list.some(l => l === 'Denver, CORecent · City'))) bad.push(`empty-box list ${JSON.stringify(r.list)}`);
+    if (!(r.st.to === LA && r.st.result && !r.st.hash && !r.st.saved)) bad.push(`trip to the saved address: planned ${r.st.result}, link "${r.st.hash}", saved ${!!r.st.saved}`);
+    if (!(r.counts.join() === '1,1,true' && r.cleared[0] === '0' && r.cleared[1] === '0' && JSON.parse(r.cleared[2]).saved.length === 0)) bad.push(`Settings ${JSON.stringify(r.counts)} → ${JSON.stringify(r.cleared)}`);
+    return { ok: !errors.length && !bad.length, detail: bad.join(' | ') || 'Denver recent, the address only saved by tapping Save and still private; both listed on an empty box after a reload; Settings counted 1 and 1, then cleared both' + (errors.length ? ' | errors: ' + errors.join('; ') : '') };
+  });
+
+  await test('address search · a ZIP code is an approximate area, never an address; the configuration keeps new providers off on the public site and names test features; the log keeps errors on the device without typed text', async () => {
+    const { ctx, page, errors } = await open(APP, { width: 375, height: 812 });
+    await addrSearch(ctx, q => q === '93514' ? [PH({ osm_key: 'place', osm_value: 'postcode', type: 'postcode', postcode: '93514', name: '93514', city: 'Bishop', state: 'California' }, 37.3639, -118.3951)] : []);
+    await page.evaluate(() => go('route')); await page.waitForTimeout(300); await page.fill('#rtToQ', '93514'); await page.waitForTimeout(1300);
+    const r = { list: await page.evaluate(() => [...document.querySelectorAll('#rtToList li')].map(l => l.textContent)) };
+    r.cfg = await page.evaluate(() => { const C = window.lwComputeConfig, L = (h, p, q, pr) => C({ protocol: pr || 'https:', hostname: h, pathname: p || '/loreway/dist/index.html', search: q || '' });
+      const pick = c => [c.env, c.flags.census, c.flags.proxySearch, c.flags.places, c.flags.pins, c.flags.coords, c.overrides.join('+')].join(',');
+      return { pub: pick(L('sf7yr8r5n7-cpu.github.io')), pubFF: pick(L('sf7yr8r5n7-cpu.github.io', '', '?ff=census,proxySearch,privatePlaces,-pins')), pubTest: pick(L('sf7yr8r5n7-cpu.github.io', '', '?env=test')),
+        stage: pick(L('staging.loreway.example')), local: pick(L('', '/x/dist/index.html', '', 'file:')), test: pick(L('localhost', '', '?env=test')), here: window.LW_CONFIG.env, frozen: Object.isFrozen(window.LW_CONFIG) }; });
+    r.log = await page.evaluate(async () => { lwLog.clear(); lwLog.info('search', 'test', { provider: 'photon', n: 3, q: '200 N Spring St' }); setTimeout(() => { throw new Error('boom'); }, 0); await new Promise(res => setTimeout(res, 50)); return lwLog.dump(); });
+    await ctx.close();
+    const bad = [];
+    if (!(r.list.length === 1 && r.list[0] === 'ZIP code 93514, Bishop, CaliforniaZIP code area · approximate')) bad.push(`ZIP list ${JSON.stringify(r.list)}`);
+    const c = r.cfg;
+    if (c.pub !== 'production,false,false,true,true,true,') bad.push(`public site ${c.pub}`);
+    if (c.pubFF !== 'production,false,false,true,false,true,-pins') bad.push(`public site with ?ff ${c.pubFF}`);
+    if (c.pubTest !== 'production,false,false,true,true,true,') bad.push(`?env=test on the public site ${c.pubTest}`);
+    if (!(c.stage.startsWith('staging,false') && c.local.startsWith('local,false') && c.test.startsWith('test,false') && c.here === 'local' && c.frozen)) bad.push(`environments ${JSON.stringify(c)}`);
+    const info = r.log.find(x => x.msg === 'test'), err = r.log.find(x => x.level === 'error' && /boom/.test(x.msg));
+    if (!(info && info.extra.provider === 'photon' && info.extra.n === 3 && !('q' in info.extra) && err)) bad.push(`log ${JSON.stringify(r.log).slice(0, 200)}`);
+    const pageErr = errors.filter(e => !/boom/.test(e));
+    return { ok: !pageErr.length && !bad.length, detail: bad.join(' | ') || 'ZIP 93514 shown as an approximate area; public site: Census and the search server off, ?ff named; staging/local/test detected; the log kept the error and dropped the typed address' + (pageErr.length ? ' | errors: ' + pageErr.join('; ') : '') };
+  });
+
+  // ---- Mike's #61 privacy review: prove each production default and each input path ----
+  await test('#61 privacy · public and staging URL flags cannot authorize providers or private storage; local opt-in still works', async () => {
+    const { ctx, page, errors } = await open(APP), urls = await addrSearch(ctx, () => []), hits = await censusMock(ctx, CEN_BISHOP);
+    const r = await page.evaluate(async () => {
+      const C = lwComputeConfig, mk = (hostname, pathname, search, protocol = 'https:') => C({ hostname, pathname, search, protocol });
+      const url = '?env=test&ff=census,proxySearch,privatePlaces,-pins', keys = ['census','proxySearch','privatePlaces'];
+      const publicCases = [
+        mk('sf7yr8r5n7-cpu.github.io','/loreway/dist/index.html',url),
+        mk('staging.example.com','/',url),
+        mk('example.com','/loreway-staging/',url),
+        mk('example.com','/', '?ff=-census,census,privatePlaces,proxySearch')
+      ];
+      const local = mk('localhost','/',url,'http:'), file = mk('','/dist/index.html',url,'file:');
+      const blocked = await Promise.all([
+        LWSearch.PROVIDERS.census.search('377 W Line St, Bishop, CA 93514'),
+        LWSearch.PROVIDERS.proxy.search('377 W Line St, Bishop, CA 93514'),
+        LWSearch.jsonp('https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=377%20W%20Line%20St')
+      ].map(p => p.then(() => false, () => true)));
+      return { denied: publicCases.every(c => keys.every(k => !c.flags[k]) && !c.overrides.some(k => keys.includes(k))),
+        publicPins: publicCases[0].flags.pins, local: keys.every(k => local.flags[k] && file.flags[k]),
+        defaults: keys.every(k => !LW_CONFIG.flags[k]), blocked, frozen: Object.isFrozen(LW_CONFIG.flags) };
+    });
+    await ctx.close();
+    return { ok: !errors.length && r.denied && !r.publicPins && r.local && r.defaults && r.blocked.every(Boolean) && r.frozen && !urls.length && !hits.length,
+      detail: JSON.stringify({ ...r, photon: urls.length, census: hits.length, errors }) };
+  });
+
+  await test('#61 privacy · coordinate prefixes and complete points never reach search providers through typing, Plan, Enter, Home or disabled coordinates', async () => {
+    const { ctx, page, errors } = await open(APP + '?ff=census', { width: 375, height: 812 });
+    const urls = await addrSearch(ctx, civic), hits = await censusMock(ctx, CEN_BISHOP);
+    const P = '36.57850, -118.29230', Q = '37.36340, -118.39920', bad = [];
+    await page.evaluate(() => { go('route'); routePlan('lax','nyc',50,''); });
+    await page.waitForTimeout(300);
+    for (const q of ['36.', '36.57850', '36.57850,', '36.57850, -118', 'N 36', 'N 36.57850 W 118', '36.57850° N, 118.2', '36 -']) {
+      await page.fill('#rtToQ', q); await page.waitForTimeout(650);
+    }
+    const invalid = await boxState(page);
+    await page.click('#rtPlan'); await page.waitForTimeout(300);
+    if ((await boxState(page)).result || !/Enter valid coordinates/.test((await boxState(page)).msg)) bad.push('incomplete point did not fail locally');
+    await page.fill('#rtToQ', P); await page.click('#rtPlan'); await page.waitForTimeout(500);
+    let st = await boxState(page);
+    if (!st.result || st.to !== 'Map point '+P || st.hash || st.saved) bad.push('Plan did not choose private coordinate');
+    await page.fill('#rtFromQ', Q); await page.waitForTimeout(700); await page.press('#rtFromQ','Enter'); await page.click('#rtPlan'); await page.waitForTimeout(400);
+    st = await boxState(page);
+    if (!st.result || st.hash || st.saved || !(await page.inputValue('#rtFromQ')).startsWith('Map point '+Q)) bad.push('From Enter/Plan did not preserve private coordinate');
+    await fromHome(page, Q, P); await page.waitForTimeout(700);
+    st = await boxState(page); if (!st.result || st.hash || st.saved) bad.push('Home points did not plan privately');
+    await fromHome(page, P, ''); await page.waitForTimeout(500);
+    if (!(await page.inputValue('#rtFromQ')).startsWith('Map point '+P)) bad.push('Home single coordinate did not select locally');
+    const direct = await page.evaluate(async q => Promise.all(Object.values(LWSearch.PROVIDERS).map(p => p.search(q).then(() => false, () => true))), P);
+    if (!direct.every(Boolean)) bad.push('direct provider adapter bypass');
+    if (urls.length || hits.length) bad.push('coordinate requests: '+JSON.stringify({ photon: urls.map(u => new URL(u).searchParams.get('q')), census: hits.length }));
+    // Normal numbered addresses and ZIPs remain searchable.
+    await page.fill('#rtToQ','200 N Spring St, Los Angeles, CA 90012'); await page.waitForTimeout(800);
+    await page.fill('#rtToQ','93514'); await page.waitForTimeout(800);
+    if (!urls.some(u => new URL(u).searchParams.get('q')==='200 N Spring St, Los Angeles, CA 90012') || !urls.some(u => new URL(u).searchParams.get('q')==='93514')) bad.push('ordinary address or ZIP suppressed');
+    await ctx.close();
+    const off = await open(APP+'?ff=-coords', {width:375,height:812}); const offUrls=await addrSearch(off.ctx,civic);
+    await off.page.evaluate(() => { go('route'); routePlan('lax','nyc',50,''); });
+    await off.page.fill('#rtToQ',P); await off.page.waitForTimeout(700); await off.page.click('#rtPlan'); await off.page.waitForTimeout(300);
+    const offState=await boxState(off.page);
+    if (offUrls.length || offState.result || !/Typed coordinates are disabled/.test(offState.msg)) bad.push('disabled coordinate flag leaked or selected input');
+    errors.push(...off.errors); await off.ctx.close();
+    return {ok: !errors.length && !bad.length, detail: bad.join(' | ') || '8 paused prefixes, invalid Plan, To Plan, From Enter/Plan, Home both/one, direct adapters and feature off: zero coordinate search requests; normal address and ZIP requested' + (errors.length ? ' | errors '+errors.join('; ') : '')};
+  });
+
+  await test('#61 privacy · private saving is off by default, including hidden-button calls, map points and old private records; public saves work', async () => {
+    const { ctx, page, errors } = await open(APP,{width:375,height:812}); await addrSearch(ctx,civic);
+    const bad = [];
+    await fromHome(page,'Denver, CO','200 N Spring St, Los Angeles, CA 90012'); await page.waitForTimeout(800);
+    const first = await page.evaluate(() => {
+      const before = {from:rtFromSave.hidden,to:rtToSave.hidden};
+      rtFromSave.click(); rtToSave.click();
+      return {...before,store:JSON.parse(localStorage.getItem('lorewayPlaces')||'null')};
+    });
+    if(first.from || !first.to || first.store?.saved?.length!==1 || first.store.saved[0].name!=='Denver, CO' || first.store.recent.some(e=>e.addr||e.priv)) bad.push('address or public save gate '+JSON.stringify(first));
+    await page.fill('#rtToQ','36.57850, -118.29230'); await page.click('#rtPlan'); await page.waitForTimeout(400);
+    const point = await page.evaluate(() => { rtToSave.click(); return {hidden:rtToSave.hidden,n:JSON.parse(localStorage.getItem('lorewayPlaces')).saved.length}; });
+    if(!point.hidden||point.n!==1) bad.push('coordinate saved without approval');
+    await page.click('#rtToPin'); await page.waitForTimeout(300);
+    await page.evaluate(()=>routePin.set(37.36279,-118.39925,16)); await page.click('#pinUse'); await page.waitForTimeout(500);
+    const pin = await page.evaluate(()=>{rtToSave.click();return {hidden:rtToSave.hidden,n:JSON.parse(localStorage.getItem('lorewayPlaces')).saved.length};});
+    if(!pin.hidden||pin.n!==1) bad.push('map point saved without approval');
+    await page.evaluate(() => {
+      const v=JSON.parse(localStorage.getItem('lorewayPlaces'));
+      v.saved.unshift({name:'12 Private Rd, Example, CA',lat:37.1,lon:-118.1,addr:true,priv:true});
+      v.recent.unshift({name:'Map point 37.10000, -118.10000',lat:37.1,lon:-118.1,pin:true,priv:true});
+      localStorage.setItem('lorewayPlaces',JSON.stringify(v));
+    });
+    await page.fill('#rtToQ',''); await page.click('#rtFromQ'); await page.waitForTimeout(250); await page.click('#rtToQ'); await page.waitForTimeout(250);
+    const list = await page.evaluate(()=>[...rtToList.querySelectorAll('li')].map(l=>l.textContent));
+    if(list.some(x=>/Private Rd|Map point/.test(x)) || !list.some(x=>/Denver/.test(x))) bad.push('previous private record was resurfaced, or public result lost: '+JSON.stringify(list));
+    await ctx.close();
+    return {ok:!errors.length&&!bad.length, detail:bad.join(' | ')||'public save succeeded; private address, typed coordinate and chosen map pin not saved even by direct hidden-button click; previous private records not surfaced' + (errors.length?' | errors '+errors.join('; '):'')};
   });
 
   // ---- Responsive overflow at PLAN.md widths ----
