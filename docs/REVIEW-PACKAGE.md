@@ -11,11 +11,16 @@ For Mike (review) and Edward (decisions and merges). Updated the night of Decemb
 | 3 | #55 | Typed-address hand-off when an address can't be looked up | `9d23037` | Waiting for review (stacked on #54) |
 | 4 | #59 | Address matching: name what differs, never choose it | `81812c5` | **Restacked on #55** (merge commit; its own diff is unchanged); waiting for review |
 | 5 | #61 | Address search: provider adapters, Census fallback (off), cancellation, map points, saved places, config and logs | `2bcff5e` | Ready for review (stacked on #59); CI run 51745078818 green |
-| 6 | #62 | Address ranking: what matches a typed address word for word is listed first | `f817112` | New; waiting for review (stacked on #61) |
+| 6 | #62 | Address ranking: what matches a typed address word for word is listed first | `4181181` (code `f817112`) | CI run 51753228902 green; waiting for review (stacked on #61) |
+| 7 | #63 | Place search: typed state first; an honest note for corners | `3291226` | CI green; waiting for review (stacked on #62) |
+| 8 | #64 | Address matching from the national sweep: apostrophes, a town's leading "The" | `5d77ba0` (code `b326525`) | Waiting for review (stacked on #63). The first push broke a #59 rule; fixed (section 3) |
+| 9 | #66 | Choose on map from the keyboard (focus, Tab, Escape) | `f35246b` | Waiting for review (stacked on #64) |
+| 10 | #67 | Airport codes ("LAX") from Loreway's own FAA list, offline too | `3353885` | Airport list check green; waiting for review (stacked on #66) |
+| check | #65 | DO NOT MERGE: every open PR together (the stack, #56, #57) | `4a91da3` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
 | any | #56 | Highway 395 road line (Los Angeles–Bishop pilot) | `73e0041` | Waiting for review; Olancha-gap decision open; conflicts with the stack in `route.js` (resolve when it's next) |
 | any | #57 | iPhone proof of concept (draft) | `57116b8` | Every iPhone check not tested; Edward's Mac, Xcode and iPhone needed |
 | docs | #58 | Address evaluation and provider comparison (draft) | `9a67d0d` | Waiting for Mike's third review |
-| docs | #60 | National address benchmark, 50 states and DC (draft, on #58) | `f1c955d` | Libraries and homes measured; results in section 3 |
+| docs | #60 | National address benchmark: addresses in all 50 states and DC, why they miss, and named places (draft, on #58) | `e1fc6cc` | Results in section 3 and the PR comments |
 | docs | #53 | Proposal: navigation and native order | `6036863` | Mike supports it; Edward decides |
 | drafts | #40, #47, #49 | Design and readiness drafts | — | Kept unmerged as instructed |
 
@@ -23,13 +28,23 @@ Merging any of these publishes the site, so each needs Edward's authorization af
 
 ## 2. Failed reviews handed to Mike
 
-None so far. Under the directive's failed-review protocol, a feature that fails Mike's independent review will be logged here with:
+None so far: Mike hasn't posted reviews on #54 or later. Under the directive's failed-review protocol, a feature that fails Mike's independent review will be logged here with:
 - the exact commit;
 - how to reproduce it;
 - the files affected;
 - expected and actual behavior.
 
 Mike then takes the correction, and I move on to the next independent feature.
+
+**Questions for Mike (not failures):**
+1. **A direction on the other side of the street name** (`N 5th Av` vs `5th Avenue North`, `Mill Street N` vs `North Mill Street`). Should it be named as a difference, so the person can choose it? #59's review ruled that a difference in two direction slots is never named. The sweep found 2 libraries like this. I followed #59's rule and took it out of #64.
+2. **The evaluator's two new equivalences** (#60, `grade.mjs`): every kind of apostrophe is one apostrophe, and a town's leading "The" is only an article. Do you agree they belong in the strict grader?
+3. **The named-places sweep's rule for "found"** (#60, `places.mjs`):
+   - an entry with the same telling words;
+   - within 1 mile (2 for airports, 3 for airport codes) of the source's own position;
+   - a town of the same name never counts.
+
+   Is that fair? Trailheads had a few same-name entries 2 to 12 miles away.
 
 ## 3. Results to read
 
@@ -38,6 +53,25 @@ Mike then takes the correction, and I move on to the next independent feature.
   - 13 mutations run, 12 caught. The one not caught is equivalent, and its stronger variant is caught.
   - CI run 51745078818: 137/0 file, 147/0 localhost with the offline pack.
 - **Address ranking (#62):** 1 new test that fails on #61's head. 4 mutations run, all caught.
+- **Place search (#63):** 1 new test that fails on #62's head; 6 mutations run, all caught; CI green.
+- **Matching from the sweep (#64):**
+  - Libraries used exactly: 129 → 131, with no wrong address (run at `674a68f`). Homes unchanged at 12 of 80.
+  - **Self-caught failure:** the first push `9fef678` also named a direction on the other side of the name. That broke #59's reviewed rule, and the "#59 review · directions …" test failed in CI. I removed it in `b326525`; see question 1.
+  - **Now:** every #50–#59 test passes (21/0), as does every search test (9/0).
+- **Keyboard (#66):** on #64's code, #61's picker left focus behind the dialog when zoomed out, and Escape didn't close it. 1 new test; 3 mutations, all caught.
+- **Airport codes (#67):** the free map search found 0 of 25 airline airports by code (#60). #67 adds 516, from the FAA, on the device. 1 new test; 4 mutations, all caught. The airport list check is green.
+- **Integration (#65):** the whole stack, #56 and #57 together.
+  - **First run:** the only failure was the #59 test from #64's first push. **Rerun:** `4a91da3`.
+  - **Checks green so far:** #56's road-line check, and #57's job until it finished.
+- **Why addresses miss (#60):** of 114 library misses, 92 have no usable Photon entry for that house number. That's missing map data, the case for decision 2.
+- **Named places (#60, run at `674a68f`):** found first:
+  - airports by name, 17 of 25;
+  - airports by code, 0 of 25;
+  - Amtrak stations, 11 of 25;
+  - campgrounds, 14 of 25;
+  - trailheads, 6 of 25.
+
+  The Park Service lists didn't answer (HTTP 502).
 - **National benchmark (#60):** run 51750749122 at `f1c955d` covered 243 library buildings and 80 homes across all 50 states and DC. Only free services were used. Full tables are in the #60 comment.
   - **Libraries:** the live site's rules use the exact address for 129 (53%). With a Census fallback the person confirms, 189 (78%) are usable or confirmable. Remote places are weakest, at 39% and 68%.
   - **Homes:** 12 exact (15%), because most OpenStreetMap buildings have no house number. With the fallback, 58 (72%), but Census positions are estimates: only 16 of its 53 word matches are within 100 ft of the National Address Database position.
@@ -67,10 +101,14 @@ Mike then takes the correction, and I move on to the next independent feature.
    - real road lines beyond the #56 pilot, including the Olancha gap;
    - the Owens Lake trigger (field evidence first);
    - automatic narration resume after a maps direction (field evidence first).
-7. **The rest of the directive.** The text received ends partway through section 6, at "Measure: Exact-match percentage", so later sections weren't received.
+7. **Places the free map search misses.** It found only 6 of 25 Forest Service trailheads and 11 of 25 Amtrak stations by name.
+   - **Option:** search public lists on the device (Forest Service campgrounds and trailheads, Park Service places, Amtrak stations), as #67 does for airports. Nothing would be sent.
+   - **Cost:** app size. All Forest Service sites would be roughly 1 MB, loaded only when searching. It also needs a refresh routine like #67's check.
+   - **Needs:** Edward's OK for the size and for adding the data.
+8. **The rest of the directive.** The text received ends partway through section 6, at "Measure: Exact-match percentage", so later sections weren't received.
 
 ## 5. What this environment can't do
 
-- **No 48 hours of unattended work:** a session's background work stops shortly after a reply, so progress is saved in commits, this package and `docs/DEV-JOURNAL.md` instead.
+- **No continuous 48 hours:** background work stops shortly after a reply. Since Dec 25, with Edward's approval, work resumes at check-ins scheduled into the same session, ending with a final hand-off on Dec 26. Progress is saved in commits, this package and `docs/DEV-JOURNAL.md`.
 - **No iPhone testing:** Safari, the maps apps and the native proof of concept need Edward's devices.
 - **No paid provider runs:** there's no key, and none should exist until Edward decides.
