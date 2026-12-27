@@ -1,6 +1,6 @@
 # Consolidated review package
 
-For Mike (review) and Edward (decisions and merges). First written the night of December 24, 2026, after that evening’s full-build directive; last updated the evening of December 25.
+For Mike (review) and Edward (decisions and merges). First written the night of December 24, 2026, after that evening’s full-build directive; final update at the end of the 48 hours, the evening of December 26.
 
 ## 1. Everything open, in merge order
 
