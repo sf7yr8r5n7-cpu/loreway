@@ -171,4 +171,28 @@ Edward asked me to keep going for the rest of the window and finish with a note 
 
 23. **Overnight check-ins (Dec 26).** At 12:30 AM a rerun of #69's check got one more page, a HAER picture, so the counts are 36 eligible, 14 HAER/HABS and 18 unanswered (`95634f6`). Nothing else changed at 4:30 or 8:30 AM: no reviews, `main` unchanged, every head green. The Library of Congress answered none of the 18 on the 4:30 rerun.
 
-**Open:** Mike's reviews; Edward's decisions; questions for Mike in `docs/REVIEW-PACKAGE.md` section 2.
+24. **10:17 AM: Edward asks me to continue now.** I built **#71, Amtrak stations on the device**, following #67.
+    - **The list:** 568 train stations from NTAD (public domain), 38 KB, rebuilt and compared in CI. The CI log gave the field names: towns with several stations are named by facility or street address, and duplicate rows are dropped.
+    - **Matching:** "Amtrak Reno" or "Truckee train station" picks the town's one station, offline. Several stations are listed first. Codes are never matched, because LAX is also an Amtrak code.
+    - **Tests:** 2 new; 4 mutations caught. A15.
+    - **Decision 7:** Amtrak now has a PR to approve by merging. The Forest Service lists stay Edward's call.
+    - **Two slips, both caught before review.**
+      - CI's data check found a stale pack fingerprint: I had changed a message after building the pack (`af58081`).
+      - A new test that types every station's town found 9 stations it couldn't reach. They're Amtrak's Canadian stops (Vancouver BC, Toronto, Montreal…), whose provinces weren't read as states. Now all 568 are reached, and "Amtrak Vancouver" lists both Vancouvers (WA and BC).
+
+25. **4:30 PM check-in.** #71 (`2192d9e`, run 52000923206: 146/0 file, 156/0 localhost, station list green) and #65 (`72ba507`: everything green, iOS 12/0) both passed. Still no reviews or comments, and `main` is unchanged.
+26. **9 PM: final hand-off.** No new features after 4:30.
+    - **Checks:** every open PR's latest checks pass. There are 23 open PRs; #59's two older runs were cancelled, and its latest passed.
+    - **Docs:** the review package and this journal are final.
+    - **Delivered:** the Drive report for December 26 and the note for Mike. Edward pastes the note to Mike.
+    - **Merges:** none happened. They wait for Mike's review and Edward's go-ahead, in this order: 52, 54, 55, 59, 61, 62, 63, 64, 66, 67, 68, 70, 71.
+
+27. **10:06 PM: Mike's review, relayed by Edward.**
+    - **#61 fails review on three findings:** a production `?ff=census` turns on an unauthorized provider; Plan can send typed coordinates to Photon before the coordinate parser runs; and saving addresses is on before Edward approved it.
+    - **What I did with them:** Mike owns the corrections, so I recorded the exact files and lines in the review package and added a related leak (partial coordinates sent while typing). I haven't touched #61.
+    - **Approved in principle:** #52's fix, #54 (still needs an iPhone test) and #55.
+    - **His answers to the five questions** are now the decision log. Question 2 changed code: the town article is set aside only with a matching ZIP code, in #64 `4b68be5` and the evaluator in #60 `1c2e21e`. That change is carried through #66, #67, #68, #70, #71 and #65.
+    - **Truncation:** the directive file stops at section 6, line 324 ("- Exact-match percentage."). Line 326 is a pasted voice reply, not directive text.
+    - **Next:** Mike asked for a plan for the remaining independent work: `docs/NEXT-DEVELOPMENT-PLAN.md`.
+
+**Open:** Mike's corrections to #61, then carrying them up the stack; Mike's final reviews; Edward's decisions; the missing end of the directive.

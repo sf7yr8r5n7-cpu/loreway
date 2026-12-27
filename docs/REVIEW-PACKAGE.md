@@ -1,6 +1,6 @@
 # Consolidated review package
 
-For Mike (review) and Edward (decisions and merges). First written the night of December 24, 2026, after that evening’s full-build directive; last updated the evening of December 25.
+For Mike (review) and Edward (decisions and merges). First written the night of December 24, 2026, after that evening’s full-build directive; final update at the end of the 48 hours, the evening of December 26.
 
 ## 1. Everything open, in merge order
 
@@ -17,8 +17,9 @@ For Mike (review) and Edward (decisions and merges). First written the night of 
 | 9 | #66 | Choose on map from the keyboard (focus, Tab, Escape) | `f35246b` | Waiting for review (stacked on #64) |
 | 10 | #67 | Airport codes ("LAX") from Loreway's own FAA list, offline too | `9465f66` | Airport list check green; **self-caught fix in `9465f66`** (section 3); waiting for review (stacked on #66) |
 | 11 | #68 | Search server: Stadia Maps, Geoapify and LocationIQ adapters (not deployed, no key) | `688c29a` (code `aba33d2`, with #67's fix merged) | Server tests 8/0; CI green; waiting for review (stacked on #67) |
-| 12 | #70 | Spelling: one slip of the keyboard is named in the map's spelling, never chosen | head of `feat/spelling-difference` (code `b2fc232`) | Waiting for review (stacked on #68); 4 mutations caught |
-| check | #65 | DO NOT MERGE: every open PR together (the stack through #70, #56, #57) | head of `integration/all-open` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
+| 12 | #70 | Spelling: one slip of the keyboard is named in the map's spelling, never chosen | `76fb8bb` (code `b2fc232`, with #67's fix merged) | Waiting for review (stacked on #68); 4 mutations caught |
+| 13 | #71 | Amtrak stations on the device ("Amtrak Reno"), offline too | head of `feat/amtrak-stations` (code `3752317`) | CI run 51996986943 green; waiting for review (stacked on #70); 4 mutations caught; station list check |
+| check | #65 | DO NOT MERGE: every open PR together (the stack through #71, #56, #57) | head of `integration/all-open` | Proves they fit; records how #56's conflict was resolved; close after the real merges |
 | any | #56 | Highway 395 road line (Los Angeles–Bishop pilot) | `73e0041` | Waiting for review; Olancha-gap decision open; conflicts with the stack in `route.js` (resolve when it's next) |
 | any | #57 | iPhone proof of concept (draft) | `57116b8` | Every iPhone check not tested; Edward's Mac, Xcode and iPhone needed |
 | docs | #58 | Address evaluation and provider comparison (draft) | `9a67d0d` | Waiting for Mike's third review |
@@ -29,26 +30,44 @@ For Mike (review) and Edward (decisions and merges). First written the night of 
 
 Merging any of these publishes the site, so each needs Edward's authorization after Mike's review. A stacked PR merges only after the ones below it.
 
-## 2. Failed reviews handed to Mike
+## 2. Mike's review (Dec 26) and failed reviews handed to Mike
 
-None so far: Mike hasn't posted reviews on #54 or later. Under the directive's failed-review protocol, a feature that fails Mike's independent review will be logged here with:
-- the exact commit;
-- how to reproduce it;
-- the files affected;
-- expected and actual behavior.
+### Failed review: #61 at `2bcff5e`, changes requested
+Mike owns these corrections under the failed-review protocol and has started them. I haven't changed #61.
 
-Mike then takes the correction, and I move on to the next independent feature.
+1. **A URL can turn on an unauthorized provider.**
+   - **Where:** `dist/config.js`, `compute()`. The `?ff=` loop (lines 30–33) applies in every environment, production included.
+   - **To reproduce:** with #61 live, open the site with `?ff=census` and type an address the map can't match. The address goes to `geocoding.geo.census.gov`.
+   - **Expected:** in production, no URL parameter turns on a provider Edward hasn't authorized (`census`, `proxySearch`).
+   - **Actual:** the override works in production; the planner only notes which test features are on.
+2. **Typed coordinates can reach Photon.**
+   - **Where:** `dist/route.js`, `plan()` (line 129). It calls `startSearch(w)` for each unresolved box before `pickTyped(w)` (line 451), where `LWSearch.parseCoords` would catch coordinates.
+   - **To reproduce:** put `37.3634, -118.3951` in a box without typing it (paste, then Plan at once) and press Plan. A request with the coordinates goes to `photon.komoot.io`.
+   - **Related leak, for the same fix:** `onType()` (lines 291–296) sends any text of 3 or more characters after a 550 ms pause, and `parseCoords` needs a complete pair. A pause partway through typing coordinates (`37.3634, -118`) sends the partial pair.
+   - **Expected:** typed coordinates never leave the device.
+3. **Saving addresses is on before Edward approved it.**
+   - **Where:** `dist/config.js` turns the `places` flag on in production, and `dist/route.js` `savePlace()` (line 239) stores an address when the person taps Save. Recent searches already leave addresses out.
+   - **Edward's standing rule:** "No address sharing or saving without my explicit approval."
+   - **Expected:** no address is saved until Edward approves it.
+   - **Actual:** Save stores the address on the device (`localStorage`).
 
-**Questions for Mike (not failures):**
-1. **A direction on the other side of the street name** (`N 5th Av` vs `5th Avenue North`, `Mill Street N` vs `North Mill Street`). Should it be named as a difference, so the person can choose it? #59's review ruled that a difference in two direction slots is never named. The sweep found 2 libraries like this. I followed #59's rule and took it out of #64.
-2. **The evaluator's two new equivalences** (#60, `grade.mjs`): every kind of apostrophe is one apostrophe, and a town's leading "The" is only an article. Do you agree they belong in the strict grader?
-3. **The named-places sweep's rule for "found"** (#60, `places.mjs`):
-   - an entry with the same telling words;
-   - within 1 mile (2 for airports, 3 for airport codes) of the source's own position;
-   - a town of the same name never counts.
+**Effect on the stack:** every later PR (#62–#71) and #65 carries #61's code. None of mine adds another instance: they don't change the flags in `config.js`, the order in `plan()`, or `savePlace()`. When Mike pushes the corrections to `feat/address-search`, I'll merge them up through #62–#71 and #65 and rerun CI, unless he'd rather do it.
 
-   Is that fair? Trailheads had a few same-name entries 2 to 12 miles away.
-4. **#70's floor** (A14): a slip is named only in words of five letters or more, because four-letter street names are often two real streets (Hill and Hall). Should a swap of two letters in a four-letter word ("Mian" for Main) count too?
+### Mike's preliminary review
+- **#52:** the latest fix addresses his consent-state finding.
+- **#54:** destination-only Waze is acceptable in principle. It still needs an actual iPhone hand-off test on Edward's phone.
+- **#55:** the unchecked-address disclosure and the explicit hand-off are appropriate.
+- **All other PRs:** each still needs its own final review before merge authorization.
+
+### Mike's answers (decision log, Dec 26)
+1. **Directions:** keep the conservative #59 rule and never equate directions in different positions automatically. A13 stands.
+2. **Apostrophes:** approved. **The leading "The":** treat it conservatively. Done:
+   - **The rule now:** the article is set aside only when a typed ZIP code matches. Without one, the town must match word for word ("Bronx, NY" without a ZIP is listed, not used).
+   - **Where:** #64 at `4b68be5` and the evaluator in #60 at `1c2e21e`.
+   - **Carried up:** #66 `c87723d`, #67 `cafe6b8`, #68 `fb3c5e1`, #70 `b04790d`, #71 `f797326` and #65 `4e5d9d3`.
+3. **Named places:** approved as a discovery benchmark. Nearness alone doesn't establish an exact location; this is now noted in `places.mjs`.
+4. **State ordering (#63):** keep it as a safeguard if it causes no regressions, and keep the street-corner note.
+5. **Spelling (#70):** keep the five-letter minimum. Accuracy comes first. A14 stands.
 
 ## 3. Results to read
 
@@ -69,6 +88,7 @@ Mike then takes the correction, and I move on to the next independent feature.
     - **Why it matters:** "Ord", "Ida" and "Sun" are also towns, so typing "Ord" (Nebraska) planned to Chicago O'Hare. That breaks "never silently substitute a different city".
     - **The fix:** Enter now chooses the airport only for a code typed in capitals ("ORD", "BIH"). A code typed otherwise is offered in the list.
     - **Tests:** the new test, "a town spelled like a code", fails on `3fdc3e1` (O'Hare chosen) and passes now. The airport test now checks both "bih" and "BIH". All #5… review tests pass (21/0), as do all search tests (10/0).
+- **Amtrak stations (#71):** 2 new tests, offline and online; 4 mutations, all caught; every #5… review test passes (21/0), as do the search tests (11/0) and airport tests (2/0). The list check rebuilds the 568 stations in CI.
 - **Spelling (#70):** 1 new test; 4 mutations, all caught; every #5… review test passes (21/0); the full suite passes locally (143/0).
 - **Integration (#65):** the whole stack, #56 and #57 together.
   - **First run:** the only failure was the #59 test from #64's first push. **Rerun:** `4a91da3`.
@@ -76,6 +96,7 @@ Mike then takes the correction, and I move on to the next independent feature.
   - **With #70** (`c25e39a`, run 51883946860, pack 57): 144/0 file, 154/0 localhost, airport and road-line rebuilds green, iOS 12 tests 0 failures.
   - **With #67's fix** (`2ff4302`, run 51894839213, pack 60): 145/0 file, 155/0 localhost, airport and road-line rebuilds green, iOS 12 tests 0 failures.
   - **Each PR alone after the fix:** #67 `9465f66` 143/0 and 153/0; #68 `688c29a` 143/0 and 153/0; #70 `2cdf1aa` 144/0 and 154/0.
+  - **With #71** (`72ba507`, runs 51997061058 and 51997061057, pack 62): 147/0 file, 157/0 localhost, airport, station and road-line rebuilds green, iOS 12 tests 0 failures. #71 alone (`3752317`): 146/0 and 156/0.
 - **Why addresses miss (#60):** of 114 library misses, 92 have no usable Photon entry for that house number. That's missing map data, the case for decision 2.
 - **Named places (#60, run at `674a68f`):** found first:
   - airports by name, 17 of 25;
@@ -142,10 +163,14 @@ Mike then takes the correction, and I move on to the next independent feature.
      - Forest Service campgrounds: 4,181 places, 191 KB (60 KB compressed);
      - Forest Service trailheads: 7,368 places, 336 KB (112 KB compressed);
      - Park Service places: not measured, because its server answers HTTP 502.
-   - Loaded only when searching, and each needs a refresh check like #67's. Amtrak alone is the cheapest first step.
+   - Loaded only when searching, and each needs a refresh check like #67's.
+   - **Amtrak is now built in #71** (568 stations, 38 KB, about the size of the airport list). Merging #71 is the OK for that part. The Forest Service lists are still your call.
    - **Needs:** Edward's OK for the size and for adding the data.
 8. **Highway 395 photos for 1C (#69).** Approve the 36 photos with stated free terms as the eligible subset, or ask for changes. The other 32 stay out until checked by hand: 18 Library of Congress pages didn't answer automated checks, and 14 HAER pictures need a look at whether each is a government photograph.
-9. **The rest of the directive.** The text received ends partway through section 6, at "Measure: Exact-match percentage", so later sections weren't received.
+9. **The rest of the directive.** The attached text (326 lines, 11,288 bytes) holds sections 1–5 in full and section 6 up to line 324.
+   - **Where it stops:** at the first item of section 6's "Measure:" list, "- Exact-match percentage." The rest of that list, the rest of section 6 and anything after section 6 are missing.
+   - **Line 326 isn't directive text.** It's a voice assistant's reply pasted in with it. It says the full directive ran "through launch and expansion" and told Steve to save progress if his session ends and to leave failed checks for Mike.
+   - **To restore it:** resend the directive from "Measure:" onward. Check the end of the paste, because the first copy stopped at about 11 KB.
 
 ## 5. What this environment can't do
 
