@@ -227,24 +227,26 @@ function fullLine(){saveBtns();for(const w of ['from','to']){const el=$(w==='fro
 const coordEnd=pt=>({name:'Map point '+(+pt.lat).toFixed(5)+', '+(+pt.lon).toFixed(5),lat:+pt.lat,lon:+pt.lon,kind:'Map point · the exact position you gave',pin:true,priv:true});
 // Saved places and recent searches live on this device only (localStorage, versioned). Recents keep only public places (cities,
 // Loreway places, map-search places): never an address, a map point or a near-address result. A place is saved only when the
-// person taps Save; that can include an address, still private (no link, no Resume). Both are cleared in Settings.
+// person taps Save. Private addresses and points require an explicit local-only test flag, pending Edward’s decision. Both lists can be cleared in Settings.
 const PL_KEY='lorewayPlaces';
 function plLoad(){try{const v=JSON.parse(localStorage.getItem(PL_KEY)||'null');if(v&&v.v===1&&Array.isArray(v.saved)&&Array.isArray(v.recent))return v}catch(e){}return {v:1,saved:[],recent:[]}}
 function plStore(v){try{localStorage.setItem(PL_KEY,JSON.stringify(v))}catch(e){}plCounts()}
 const plSlim=e=>{const o={name:String(e.name).slice(0,140),lat:+(+e.lat).toFixed(6),lon:+(+e.lon).toFixed(6),kind:String(e.kind||'').split(' · ')[0].slice(0,40)};
- if(e.key)o.key=e.key;if(e.st)o.st=e.st;if(e.type)o.type=e.type;if(e.priv)o.priv=true;if(e.pin)o.pin=true;if(e.approx)o.approx=true;
+ if(e.key)o.key=e.key;if(e.st)o.st=e.st;if(e.type)o.type=e.type;if(e.priv)o.priv=true;if(e.oldAddr)o.oldAddr=true;if(e.pin)o.pin=true;if(e.approx)o.approx=true;
  if(e.addr)Object.assign(o,{addr:true,hn:e.hn,street:e.street,city:e.city||'',locality:e.locality||'',district:e.district||'',postcode:e.postcode||'',akey:e.akey||''});return o};
 const plOk=e=>e&&e.name&&validPoint(+e.lat,+e.lon);
-function rememberRecent(e){if(!lwFlag('places')||!plOk(e)||e.here||e.priv||e.shared||e.addr||e.pin)return;const v=plLoad();v.recent=[plSlim(e),...v.recent.filter(x=>norm(x.name)!==norm(e.name))].slice(0,8);plStore(v)}
-function savePlace(e){if(!lwFlag('places')||!plOk(e)||e.here||e.shared)return false;const v=plLoad();v.saved=[plSlim(e),...v.saved.filter(x=>norm(x.name)!==norm(e.name))].slice(0,30);plStore(v);return true}
+const privatePlace=e=>!!(e&&(e.priv||e.addr||e.oldAddr||e.pin||looksAddr(String(e.name||''))||/^Map point\s/i.test(e.name||'')));
+const maySavePlace=e=>lwFlag('places')&&plOk(e)&&!e.here&&!e.shared&&(!privatePlace(e)||lwFlag('privatePlaces'));
+function rememberRecent(e){if(!lwFlag('places')||!plOk(e)||e.here||e.shared||privatePlace(e))return;const v=plLoad();v.recent=[plSlim(e),...v.recent.filter(x=>norm(x.name)!==norm(e.name))].slice(0,8);plStore(v)}
+function savePlace(e){if(!maySavePlace(e))return false;const v=plLoad();v.saved=[plSlim(e),...v.saved.filter(x=>norm(x.name)!==norm(e.name))].slice(0,30);plStore(v);return true}
 function isSaved(e){return !!e&&plLoad().saved.some(x=>norm(x.name)===norm(e.name))}
 // shown when an empty box gets focus: saved places first, then recent ones
 function myPlaces(w){if(!lwFlag('places'))return [];const v=plLoad(),seen=new Set(),out=[];
- for(const [list,kind] of [[v.saved,'Saved place'],[v.recent,'Recent']])for(const x of list){if(!plOk(x)||seen.has(norm(x.name)))continue;seen.add(norm(x.name));out.push({...x,kind:kind+(x.kind?' · '+x.kind:'')})}
+ for(const [list,kind] of [[v.saved,'Saved place'],[v.recent,'Recent']])for(const x of list){if(!maySavePlace(x)||(kind==='Recent'&&privatePlace(x))||seen.has(norm(x.name)))continue;seen.add(norm(x.name));out.push({...x,kind:kind+(x.kind?' · '+x.kind:'')})}
  return out.slice(0,10)}
-function saveBtns(){for(const w of ['from','to']){const b=$(w==='from'?'rtFromSave':'rtToSave'),e=ends[w];if(!b)continue;const can=lwFlag('places')&&plOk(e)&&!e.here&&!e.shared;b.hidden=!can;if(!can)continue;
+function saveBtns(){for(const w of ['from','to']){const b=$(w==='from'?'rtFromSave':'rtToSave'),e=ends[w];if(!b)continue;const can=maySavePlace(e);b.hidden=!can;if(!can)continue;
   const on=isSaved(e);b.textContent=on?'★ Saved on this device':'☆ Save this place';b.disabled=on;b.setAttribute('aria-pressed',String(on))}}
-function plCounts(){const v=plLoad(),a=$('plSavedCount'),b=$('plRecentCount');if(a)a.textContent=String(v.saved.length);if(b)b.textContent=String(v.recent.length)}
+function plCounts(){const v=plLoad(),a=$('plSavedCount'),b=$('plRecentCount');if(a)a.textContent=String(v.saved.length);if(b)b.textContent=String(v.recent.length);const note=$('plNote');if(note)note.textContent=lwFlag('privatePlaces')?'On-device saved places and public recents. Private saving is enabled for local testing only.':'On-device public saved places and public recents. Private addresses and map points cannot be saved.';}
 function plClear(which){const v=plLoad();v[which]=[];plStore(v);saveBtns()}
 // Choose a point on the map: move the map until the pin in the middle is on the place, then Use this point. Nothing is sent
 // anywhere except the map pictures (Online mode); the point is used exactly as chosen.
@@ -260,10 +262,10 @@ function closePin(){$('pinPick').hidden=true;document.body.classList.remove('pin
 function usePin(){if(!pinMap||!pinFor)return;const c=pinMap.getCenter(),w=pinFor;closePin();choose(w,coordEnd({lat:c.lat,lon:c.lng}))}
 window.routePin={open:openPin,use:usePin,close:closePin,set:(lat,lon,z)=>{if(pinMap)pinMap.setView([lat,lon],z||16,{animate:false});pinShow()}}; // for tests
 // Who receives what is typed, said before anything is typed; test features turned on with ?ff= are named too.
-function geoNoteText(){const r=LWSearch.recipients(),cen=lwFlag('census');let t='Online mode is on: what you type in these boxes (three letters or more) is looked up with an online map search (Photon, run by Komoot), so it is sent there.';
+function geoNoteText(){const r=LWSearch.recipients(),cen=lwFlag('census');let t='Online mode is on: place or address text in these boxes (three characters or more) is looked up with an online map search (Photon, run by Komoot), so it is sent there.';
  if(cen)t+=' If that search can’t find a street address, the address is also sent to the U.S. Census Bureau’s geocoder, which estimates its position.';
  if(r.includes('Loreway search server'))t+=' Street addresses are also looked up through Loreway’s search server.';
- t+=' Your device location is never sent. Address search covers the lower 48 states.';
+ t+=' Your device location is never sent to search providers. Recognizable coordinate input stays out of online search. Online map images may reveal the area you view. Address search covers the lower 48 states.';
  const o=(window.LW_CONFIG||{}).overrides||[];if(o.length)t+=' Test features on for this page: '+o.join(', ')+'.';return t}
 // ---- Search boxes: cities, Loreway places, and (online) any U.S. address or town ----
 const ends={from:null,to:null},sugs={from:[],to:[]};let geoT={},blurT={};
@@ -284,7 +286,7 @@ function showSugs(w){const ul=$(w==='from'?'rtFromList':'rtToList');ul.replaceCh
  if(list.length&&!lwOnline()){const li=document.createElement('li');li.className='rtSugNote';li.textContent='Online mode is off: only built-in cities and Loreway places are searched.';ul.append(li)}
  // while this exact entry is being looked up, or when the lookup failed, the list says so (#50)
  const s=srch[w];if(lwOnline()&&q.length>=3&&s&&s.g===qGen[w]&&s.state!=='done'&&document.activeElement===$(w==='from'?'rtFromQ':'rtToQ')){const li=document.createElement('li');li.className='rtSugNote';li.textContent=s.state==='pending'?'Searching the online map…':'The online map search didn’t answer.';ul.append(li);ul.hidden=false}}
-const ASKING=/^(Choose which|No place called|Checking the online map search|The online map search didn|Looking up the address|More than one address|Several places share|Add the city or ZIP|No exact match|No address matching|Street addresses need Online mode|The map search has no exact entry)/;
+const ASKING=/^(Choose which|No place called|Checking the online map search|The online map search didn|Looking up the address|More than one address|Several places share|Add the city or ZIP|No exact match|No address matching|Street addresses need Online mode|The map search has no exact entry|Enter valid coordinates|Typed coordinates are disabled)/;
 function choose(w,e,quiet){handReset();if(w==='from')cancelHere();rememberRecent(e);if(ASKING.test(($('rtLinkMsg')||{}).textContent||''))linkMsg('');qGen[w]++;srch[w]=null;clearTimeout(geoT[w]);ends[w]=e;$(w==='from'?'rtFromQ':'rtToQ').value=e.here?'📍 '+e.name:e.name;sugs[w]=[];showSugs(w);$(w==='from'?'rtFromQ':'rtToQ').classList.toggle('chosen',true);fullLine();
  const other=w==='from'?'to':'from',ready=ends[other]||$(other==='from'?'rtFromQ':'rtToQ').value.trim(); // the other box may still need resolving: plan() resolves it, waits or asks
  if(!quiet&&ready){plan();if(trip&&!$('rtResult').hidden)setTimeout(()=>$('rtSummary').scrollIntoView({behavior:'smooth',block:'start'}),120)}}
@@ -293,7 +295,7 @@ function choose(w,e,quiet){handReset();if(w==='from')cancelHere();rememberRecent
 function onType(w){if(w==='from')cancelHere();const q=$(w==='from'?'rtFromQ':'rtToQ').value;ends[w]=null;$(w==='from'?'rtFromQ':'rtToQ').classList.remove('chosen');fullLine();
  const g=++qGen[w];srch[w]=null;pendingGo=null;if(sctl[w]){sctl[w].abort();sctl[w]=null}if(ASKING.test(($('rtLinkMsg')||{}).textContent||''))linkMsg('');
  withdrawTrip();
- const pt=lwFlag('coords')&&LWSearch.parseCoords(q);if(pt){sugs[w]=[coordEnd(pt)];showSugs(w);clearTimeout(geoT[w]);return}
+ const pt=lwFlag('coords')&&LWSearch.parseCoords(q);if(pt||LWSearch.coordinateInput(q)){sugs[w]=pt?[coordEnd(pt)]:[];showSugs(w);clearTimeout(geoT[w]);return}
  sugs[w]=localMatches(q);showSugs(w);clearTimeout(geoT[w]);
  if(q.trim().length>=3&&navigator.onLine!==false)geoT[w]=setTimeout(()=>online(w,q,g),550)}
 // ---- Name resolution (1A review, round 2) ----
@@ -318,7 +320,7 @@ function localExact(b){const out=[];for(const k in C)if(norm(C[k][0].split(',')[
 // address that the primary search can't match exactly is then asked of the fallbacks that are switched on, one at a time
 // (Census: estimated positions). A fallback's results are never chosen for the person: see resolveAddr().
 const sctl={from:null,to:null};
-function online(w,q,g){if(!lwOnline()||qGen[w]!==g||(srch[w]&&srch[w].g===g))return;
+function online(w,q,g){if(!lwOnline()||LWSearch.coordinateInput(q)||qGen[w]!==g||(srch[w]&&srch[w].g===g))return;
  if(sctl[w])sctl[w].abort();const c=sctl[w]=new AbortController();
  const s=srch[w]={g,state:'pending',res:[]},box=$(w==='from'?'rtFromQ':'rtToQ'),list=$(w==='from'?'rtFromList':'rtToList');
  const mine=()=>qGen[w]===g&&srch[w]===s&&s.state==='pending'; // still the current, unfinished search for this box
@@ -357,12 +359,14 @@ function addRecs(s,q,recs,aq){for(const r of recs||[]){if(r.cc&&r.cc!=='US')cont
 function addrRank(q,e){const f=addrFit(q,e);return f==='exact'?(e.approx?1:0):f==='loose'?(e.approx?3:2):e.diff?4:5}
 function typedState(q){const parts=String(q).split(',').map(x=>x.trim()).filter(Boolean);if(parts.length<2)return '';const last=parts[parts.length-1].replace(/\s+\d{5}(?:-\d{4})?$/,'');return stCode(last)}
 function entryState(e){return e.st||stCode(String(e.name||'').split(',').pop().trim().replace(/\s+\d{5}(?:-\d{4})?$/,''))}
-function refill(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value,s=srch[w],mine=s&&s.g===qGen[w],al=addrLike(q);if(mine&&al)for(const e of s.res)e.diff=addrWhy(q,e);
+function refill(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value,s=srch[w],mine=s&&s.g===qGen[w],al=addrLike(q);
+ if(LWSearch.coordinateInput(q)){const pt=lwFlag('coords')&&LWSearch.parseCoords(q);sugs[w]=pt?[coordEnd(pt)]:[];showSugs(w);return} // Mike's #61 gate: coordinates stay local
+ if(mine&&al)for(const e of s.res)e.diff=addrWhy(q,e);
  let res=mine?s.res:[];const ts=!al&&typedState(q);if(ts)res=res.map((e,i)=>[entryState(e)===ts?0:1,i,e]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
  let list=localMatches(q).concat(res);if(al)list=list.map((e,i)=>[addrRank(q,e),i,e]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
  sugs[w]=list;showSugs(w)}
 function scopeNote(){const el=$('rtScope');if(el)el.hidden=lwOnline();const g=$('rtGeoNote');if(g){g.hidden=!lwOnline();g.textContent=geoNoteText()}} // what is sent, said before anything is typed (#50)
-function startSearch(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value;if(!lwOnline()||q.trim().length<3||(srch[w]&&srch[w].g===qGen[w]))return;clearTimeout(geoT[w]);online(w,q,qGen[w])}
+function startSearch(w){const q=$(w==='from'?'rtFromQ':'rtToQ').value;if(!lwOnline()||LWSearch.coordinateInput(q)||q.trim().length<3||(srch[w]&&srch[w].g===qGen[w]))return;clearTimeout(geoT[w]);online(w,q,qGen[w])}
 // When a search answers, an action that was waiting for it (Plan, Enter, the home hand-off) carries on, but only if neither
 // box has changed since and the planner is still showing.
 function settle(){const p=pendingGo;if(!p)return;if(p.g.from!==qGen.from||p.g.to!==qGen.to||$('route').hidden){pendingGo=null;return}pendingGo=null;p.run()}
@@ -470,7 +474,7 @@ function resolveName(w,q){const parts=q.split(','),b=norm(parts[0].trim()),qual=
  return groups.length===1?{e:groups[0][0]}:{}}
 // Resolves a typed box only when exactly one place has that name; otherwise shows the choices, says so and keeps focus there.
 // Never takes the first suggestion of an ambiguous or partial name. Returns 'chosen', 'empty', 'choose' or 'wait'.
-function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim();if(!q)return 'empty';const pt=lwFlag('coords')&&LWSearch.parseCoords(q);if(pt){choose(w,coordEnd(pt),true);return 'chosen'}if(addrLike(q))return pickAddr(w,q,id);const r=resolveName(w,q);
+function pickTyped(w){const id=w==='from'?'rtFromQ':'rtToQ',q=$(id).value.trim();if(!q)return 'empty';const pt=lwFlag('coords')&&LWSearch.parseCoords(q);if(pt){choose(w,coordEnd(pt),true);return 'chosen'}if(LWSearch.coordinateInput(q)){linkMsg(lwFlag('coords')?'Enter valid coordinates (latitude, longitude with at least three decimal places). Coordinates are not searched online.':'Typed coordinates are disabled. Coordinates are not searched online.');$(id).focus();return 'choose'}if(addrLike(q))return pickAddr(w,q,id);const r=resolveName(w,q);
  if(r.e){choose(w,r.e,true);return 'chosen'}
  if(r.wait){startSearch(w);linkMsg('Checking the online map search for places called “'+q+'”…');return 'wait'}
  refill(w);const list=sugs[w];
