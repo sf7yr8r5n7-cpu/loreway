@@ -25,8 +25,9 @@
 
   // Typed coordinates are an exact point the person chose, so no search is needed and nothing is sent.
   // "36.5785, -118.2923", "36.5785 -118.2923", "36.5785° N, 118.2923° W", "N 36.5785 W 118.2923"
+  const coordinateText = q => String(q || '').trim().toUpperCase().replace(/^MAP POINT\s+/, '').replace(/−/g, '-');
   function parseCoords(q) {
-    const s = String(q || '').trim().toUpperCase().replace(/[°º]/g, ' ').replace(/\s+/g, ' ');
+    const s = coordinateText(q).replace(/[°º]/g, ' ').replace(/\s+/g, ' ');
     let m, lat, lon;
     if ((m = /^([+-]?\d{1,2}\.\d{3,})\s*[, ]\s*([+-]?\d{1,3}\.\d{3,})$/.exec(s))) { lat = +m[1]; lon = +m[2]; }
     else if ((m = /^(\d{1,2}\.\d{3,})\s*([NS])\s*,?\s*(\d{1,3}\.\d{3,})\s*([EW])$/.exec(s))) { lat = +m[1] * (m[2] === 'S' ? -1 : 1); lon = +m[3] * (m[4] === 'W' ? -1 : 1); }
@@ -35,6 +36,14 @@
     return okPoint(lat, lon) ? { lat, lon } : null;
   }
   const isZip = q => /^\s*\d{5}(?:-\d{4})?\s*$/.test(String(q || ''));
+  // A coordinate can be recognizable well before it is complete or valid. Reserve numeric/compass prefixes
+  // for local entry, even when the coordinate feature is off. A normal street or ZIP search still works.
+  function coordinateInput(q) {
+    const s = coordinateText(q);
+    if (parseCoords(s) || /^MAP POINT\s+[-+]?\d/i.test(String(q || '').trim())) return true;
+    if (!s || isZip(s) || !/\d/.test(s) || !/^[\d.,+\-°º'"′″NSEW\s]+$/.test(s)) return false;
+    return /[.,°º'"′″]/.test(s) || /^[NSEW+\-]/.test(s) || /[NSEW]/.test(s) || /\d\s+[+\-]?(?:\d|$)/.test(s) || /\d\s+[+\-]$/.test(s);
+  }
 
   // ---- providers ----
   // Turning Online mode off cancels every search request still in flight, like every other online request in the app.
@@ -54,7 +63,9 @@
   let jn = 0;
   function jsonp(url, signal, ms) {
     return new Promise((resolve, reject) => {
+      if (!flag('census')) return reject(Error('Census disabled'));
       if (!/^https:\/\/geocoding\.geo\.census\.gov\//.test(url)) return reject(Error('jsonp host not allowed'));
+      if (coordinateInput(new URL(url).searchParams.get('address'))) return reject(Error('Coordinate search blocked'));
       if (signal && signal.aborted) return reject(abortError());
       if (!online()) return reject(Error('offline'));
       const own = new AbortController(); inFlight.add(own); // Online mode off cancels it too
@@ -118,11 +129,17 @@
         .then(j => ((j && j.results) || []).filter(r => r && okPoint(+r.lat, +r.lon)).map(r => ({ ...r, lat: +r.lat, lon: +r.lon, source: 'proxy:' + String(r.source || 'unknown').slice(0, 12) })))
     }
   };
+  // Defence in depth: no caller can bypass provider availability or send a recognizable coordinate to a provider.
+  for (const p of Object.values(PROVIDERS)) {
+    const search = p.search;
+    p.search = (q, opts) => !p.enabled() || coordinateInput(q)
+      ? Promise.reject(Error('Search disabled for this input')) : search(q, opts);
+  }
   const active = () => [cfg.search.primary || 'photon', ...(cfg.search.fallback || [])].filter(id => PROVIDERS[id] && PROVIDERS[id].enabled());
   // Who receives what is typed, in words for the notice above the boxes.
   const recipients = () => active().map(id => PROVIDERS[id].name);
 
-  window.LWSearch = { PROVIDERS, active, recipients, parseCoords, isZip, photonRecords, censusRecords, jsonp, title,
+  window.LWSearch = { PROVIDERS, active, recipients, parseCoords, coordinateInput, isZip, photonRecords, censusRecords, jsonp, title,
     primary: () => PROVIDERS[cfg.search.primary || 'photon'],
     fallbacks: () => (cfg.search.fallback || []).map(id => PROVIDERS[id]).filter(p => p && p.enabled()) };
   log.info('search', 'providers ready', { primary: cfg.search.primary || 'photon', fallbacks: (cfg.search.fallback || []).filter(id => PROVIDERS[id] && PROVIDERS[id].enabled()).length });
