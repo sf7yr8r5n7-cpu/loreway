@@ -86,10 +86,10 @@ Written December 24, 2026, for Edward's full-build directive (section 5). Short 
 
 **A13. Matching equivalences come from measured misses, and the evaluator learns them at the same time (#64, #60).**
 - **Adopted:**
-  - Every kind of apostrophe counts as one apostrophe.
-  - A town's leading "The" is only an article.
+  - Every kind of apostrophe counts as one apostrophe (approved by Mike, Dec 26).
+  - A town's leading "The" is set aside **only when a typed ZIP code matches** the map's ("650 W 235th St, Bronx, NY 10463" is The Bronx). Without a ZIP code, the town must match word for word, article included. This follows Mike's answer on Dec 26: treat the article conservatively rather than assuming every town name is equivalent. It was unconditional at `5d77ba0`.
 - **Not adopted:**
-  - Naming the same direction on the other side of the name ("N 5th Av" for "5th Avenue North") as a difference. #59's review ruled that a difference in two direction slots is never named. It's in the decision list for Mike.
+  - Naming the same direction on the other side of the name ("N 5th Av" for "5th Avenue North") as a difference. #59's review ruled that a difference in two direction slots is never named, and Mike confirmed on Dec 26: never equate directions in different positions automatically.
   - A missing map ZIP code: it would let an unconfirmed ZIP count as a match.
   - Town aliases such as Roxbury for Boston: they need data.
 - **The evaluator** (`tools/address-eval/grade.mjs`) gets each equivalence the site gets, so a correct use is never scored as wrong. A different town still scores as different.
