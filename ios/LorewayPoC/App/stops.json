@@ -1,0 +1,114 @@
+[
+ {
+  "id": "v2-0",
+  "title": "Water that built a city",
+  "place": "Los Angeles",
+  "lat": 34.0522,
+  "lon": -118.2437,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-1",
+  "title": "Rocks with a story",
+  "place": "Agua Dulce",
+  "lat": 34.488,
+  "lon": -118.319,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-2",
+  "title": "The road of three flags",
+  "place": "Mojave Desert",
+  "lat": 35.0528,
+  "lon": -118.1734,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-3",
+  "title": "A canyon written in stone",
+  "place": "Red Rock Canyon State Park",
+  "lat": 35.365,
+  "lon": -117.991,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-4",
+  "title": "The old stage and freight road",
+  "place": "Indian Wells",
+  "lat": 35.663,
+  "lon": -117.872,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-5",
+  "title": "When lava met a river",
+  "place": "Fossil Falls",
+  "lat": 35.9711469,
+  "lon": -117.9091144,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-6",
+  "title": "A lake transformed",
+  "place": "Owens Lake",
+  "lat": 36.36,
+  "lon": -117.96,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-7",
+  "title": "Silver from the mountains",
+  "place": "Cerro Gordo · Inyo Mountains",
+  "lat": 36.432,
+  "lon": -117.978,
+  "radiusMiles": 15
+ },
+ {
+  "id": "v2-8",
+  "title": "A landscape made for the movies",
+  "place": "Lone Pine · Alabama Hills",
+  "lat": 36.6061,
+  "lon": -118.0629,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-9",
+  "title": "Remembering Manzanar",
+  "place": "Manzanar National Historic Site",
+  "lat": 36.7284,
+  "lon": -118.1478,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-10",
+  "title": "Orchards that survived",
+  "place": "Manzanar",
+  "lat": 36.75,
+  "lon": -118.15,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-11",
+  "title": "Listening to the universe",
+  "place": "Big Pine · Owens Valley",
+  "lat": 37.164,
+  "lon": -118.289,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-12",
+  "title": "The valley before the highway",
+  "place": "Bishop · Owens Valley",
+  "lat": 37.3635,
+  "lon": -118.3951,
+  "radiusMiles": 3
+ },
+ {
+  "id": "v2-13",
+  "title": "The last train to Laws",
+  "place": "Bishop · Optional museum stop",
+  "lat": 37.4005,
+  "lon": -118.346,
+  "radiusMiles": 3
+ }
+]

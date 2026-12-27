@@ -54,3 +54,15 @@ Newest first. Format: **date — decision** (decided by) — reason / link.
   - All `#route=` writes go through one private-endpoint-aware helper. The share box isn't offered on a street-address trip, and removing a received shared start never writes a link for a private trip.
   - The private note now says that opening Google Maps or Apple Maps sends the chosen endpoints to that service.
   - Still: no address saving or sharing, no new providers, and the post-deploy provider check stands. (Steve)
+- **2026-12-20 — PR #51 (street addresses) merged at 5ddf358 as 7326bee** with Edward's authorization. CI and deployment were green, with pack 43 live. Mike's independent live check passed. Steve's live retest passed on desktop and at phone width; iPhone Safari is still Edward's to check. (Owner, Steve)
+- **2026-12-21 — Exact addresses and navigation hand-off come before other features (Edward).** Start navigation (#52):
+  - Apple Maps or Google Maps; Preview from the entered address, or Drive from current location;
+  - what will be sent is listed before anything opens;
+  - street addresses go to the maps app as full text, so the house number and ZIP survive;
+  - the device location is never sent;
+  - addresses are still not saved or linked.
+
+  Real-road routing in Loreway's own planner is a separate decision for Edward. (Owner; Steve)
+- **2026-12-21 — Navigation hand-off privacy (Mike, #52 review).** Sending the user-confirmed address to the chosen navigation service, only after an explicit Open tap, fits #51's private-by-default rule. Still not allowed: saving, Resume or sharing the address in Loreway; passing live device GPS; passing it to another provider automatically. Preview may send the chosen start; Drive omits it. The same rule would apply to Waze in a separately reviewed change. (Mike)
+- **2026-12-21 — #52 review round 1 (Mike at 005dc59), fixed:** older-link addresses go as written with a verify note; choices and links reset per trip; bounded disclosure, Apple first-leg wording, `noopener noreferrer`; web-version notice before launch and in GPS and Follow my drive settings; the iPhone audio test opens navigation first. (Steve)
+- **2026-12-21 — Next proposal, not started (Edward, Mike):** Waze as a destination-only mode; user-confirmed raw-address hand-off when the address search fails; a native iOS proof of concept for background narration and GPS first; real-road route previews (a distinct road-route service or a verified bundled corridor pilot, no paid service or new provider without Edward's approval); roadside trigger points for field-proven missed Highway 395 stops. (Owner; Mike)
