@@ -421,7 +421,9 @@ function addrFit(q,e){if(!e||!e.addr)return '';const raw=rawToks(q),T=[canon(raw
  // What is left is the town, then maybe the state. Words like "New York" or "Washington" can be either, so both readings are
  // tried: the last words as the state, and all of them as the town. Every word must be accounted for.
  const judge=(rest,st)=>{let M=rest.map(canon);while(M.length>2&&UNIT.has(M[0]))M=M.slice(2); // "Ste 100", "# 4"; a bare number stays, so it must match
-  if(st&&e.st!==st)return '';const nt=x=>x.replace(/^the /,''),city=M.join(' ');if(city&&![e.city,e.locality,e.district].some(c=>c&&nt(toks(c).join(' '))===nt(city)))return '';return zip||city?'exact':'loose'};
+  // a town's leading "The" ("Bronx" for The Bronx) is set aside only when a typed ZIP code matches the map's; without one the town
+  // must match word for word, article included (Mike's answer to question 2, Dec 26: treat the article conservatively)
+  if(st&&e.st!==st)return '';const nt=x=>zip?x.replace(/^the /,''):x,city=M.join(' ');if(city&&![e.city,e.locality,e.district].some(c=>c&&nt(toks(c).join(' '))===nt(city)))return '';return zip||city?'exact':'loose'};
  let best=judge(r,'');
  for(let k=Math.min(3,r.length);k>=1&&best!=='exact';k--){const c=stCode(r.slice(r.length-k).join(' '));if(c){const v=judge(r.slice(0,r.length-k),c);if(v==='exact'||!best)best=v;break}}
  return best}
