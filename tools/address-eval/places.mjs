@@ -11,6 +11,8 @@
 //   visitor center,  National Park Service public points of interest
 //   museum
 // A place counts as found when a Photon entry with the same name lies within the kind's distance of the source's own position.
+// This measures discovery (the right place is offered), not location: being near the source's position does not make a returned
+// position exact, and nothing here may be used to treat one as exact (Mike's answer to question 3, Dec 26).
 // For decision 7 (lists kept on the device, as #67 does for airports), each list's size is printed as such a list would ship:
 // [name, state, latitude, longitude] per place, positions to 4 decimals (about 11 m), plain and compressed.
 // Free service only (Photon). No key is read. These are public places, so each row may be printed.

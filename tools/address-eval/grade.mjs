@@ -25,7 +25,10 @@ export function street(s, st) { const c = String(st || '').toLowerCase(), two = 
  else out.name = raw.map(can).join(' ').replace(/^co rd (?=\d)/, 'county rd ');
  return out; }
 const unit = x => words(x).filter(w => !/^(apt|apartment|unit|ste|suite|no)$/.test(w)).join('');
-const city = s => words(s).map(can).join(' ').replace(/^the /, ''); // "The Bronx" is Bronx, "The Dalles" is Dalles: only the article
+const city = s => words(s).map(can).join(' ');
+// A town's leading "The" ("Bronx" for The Bronx) is set aside only when the typed ZIP code matches, as the site does (#64 after
+// Mike's answer of Dec 26: treat the article conservatively). Without a matching ZIP the town must match word for word.
+const art = s => s.replace(/^the /, '');
 // WORDS. typed: { hn, street, unit, cities:[...], st, zip }   got: { hn, street, unit, city, locality, district, st, zip }
 //   exact             every typed part came back the same
 //   unit unconfirmed  the building is exact, but the service didn't confirm the apartment that was typed
@@ -42,7 +45,8 @@ export function grade(typed, got, { partial = false } = {}) { const changed = []
  for (const [k, n] of [['pre', 'direction before the street'], ['post', 'direction after the street']]) if (T[k] !== G[k]) (G[k] ? changed : missing).push(n);
  if (T.road !== G.road) (G.road === 'unstated' ? missing : changed).push('highway type');
  const cs = [g.city, g.locality, g.district].filter(Boolean).map(city), ts = (typed.cities || []).filter(Boolean).map(city);
- if (ts.length) { if (!cs.length) missing.push('city'); else if (!ts.some(x => cs.includes(x))) changed.push('city'); }
+ const zipOk = !!typed.zip && String(g.zip || '').slice(0, 5) === typed.zip.slice(0, 5), same = (x, y) => x === y || (zipOk && art(x) === art(y));
+ if (ts.length) { if (!cs.length) missing.push('city'); else if (!ts.some(x => cs.some(y => same(x, y)))) changed.push('city'); }
  if (typed.st) { if (!g.st) missing.push('state'); else if (g.st !== typed.st) changed.push('state'); }
  let noZip = false; if (typed.zip) { const z = String(g.zip || '').slice(0, 5); if (!z) { noZip = true; if (!partial) missing.push('ZIP'); } else if (z !== typed.zip.slice(0, 5)) changed.push('ZIP'); }
  const tu = unit(typed.unit), gu = unit(g.unit); let noUnit = false; if (tu !== gu) { if (tu && !gu) noUnit = true; else changed.push('unit'); }
