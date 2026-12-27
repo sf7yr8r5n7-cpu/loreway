@@ -182,7 +182,7 @@ Edward asked me to keep going for the rest of the window and finish with a note 
 
 25. **4:30 PM check-in.** #71 (`2192d9e`, run 52000923206: 146/0 file, 156/0 localhost, station list green) and #65 (`72ba507`: everything green, iOS 12/0) both passed. Still no reviews or comments, and `main` is unchanged.
 26. **9 PM: final hand-off.** No new features after 4:30.
-    - **Checks:** every open PR's latest checks pass. There are 24 open PRs; #59's two older runs were cancelled, and its latest passed.
+    - **Checks:** every open PR's latest checks pass. There are 23 open PRs; #59's two older runs were cancelled, and its latest passed.
     - **Docs:** the review package and this journal are final.
     - **Delivered:** the Drive report for December 26 and the note for Mike. Edward pastes the note to Mike.
     - **Merges:** none happened. They wait for Mike's review and Edward's go-ahead, in this order: 52, 54, 55, 59, 61, 62, 63, 64, 66, 67, 68, 70, 71.
