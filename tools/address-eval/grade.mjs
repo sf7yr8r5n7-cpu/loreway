@@ -7,7 +7,8 @@ export const LONG = Object.create(null); // full word → postal abbreviation, f
 for (const k in A) if (k !== 'doctor' && k !== 'saint') LONG[k] = A[k];
 const STN = 'AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|DC District of Columbia|FL Florida|GA Georgia|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|NV Nevada|NH New Hampshire|NJ New Jersey|NM New Mexico|NY New York|NC North Carolina|ND North Dakota|OH Ohio|OK Oklahoma|OR Oregon|PA Pennsylvania|PR Puerto Rico|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming'.split('|').map(x => [x.slice(0, 2), x.slice(3).toLowerCase()]);
 export const state = x => { const s = String(x || '').trim().toLowerCase(); const h = STN.find(([c, n]) => c.toLowerCase() === s || n === s); return h ? h[0] : ''; };
-const words = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.'’]/g, '').replace(/[,#]/g, ' ').split(/\s+/).filter(Boolean);
+// Every kind of apostrophe is one apostrophe: "Coeur D`alene" in the library survey is Coeur d'Alene; the Hawaiian ʻokina, ‘ and ´ too.
+const words = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.'’‘ʻ`´]/g, '').replace(/[,#]/g, ' ').split(/\s+/).filter(Boolean);
 const can = w => { const m = /^(\d+)(?:st|nd|rd|th)$/.exec(w); return m ? m[1] : A[w] || w; };
 const DIR = new Set(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']);
 // "SD Highway 244", "State Hwy 244" and "SR 244" are one road inside South Dakota; "US Highway 244" and a bare "Highway 244" are not the same claim.
@@ -25,6 +26,9 @@ export function street(s, st) { const c = String(st || '').toLowerCase(), two = 
  return out; }
 const unit = x => words(x).filter(w => !/^(apt|apartment|unit|ste|suite|no)$/.test(w)).join('');
 const city = s => words(s).map(can).join(' ');
+// A town's leading "The" ("Bronx" for The Bronx) is set aside only when the typed ZIP code matches, as the site does (#64 after
+// Mike's answer of Dec 26: treat the article conservatively). Without a matching ZIP the town must match word for word.
+const art = s => s.replace(/^the /, '');
 // WORDS. typed: { hn, street, unit, cities:[...], st, zip }   got: { hn, street, unit, city, locality, district, st, zip }
 //   exact             every typed part came back the same
 //   unit unconfirmed  the building is exact, but the service didn't confirm the apartment that was typed
@@ -41,7 +45,8 @@ export function grade(typed, got, { partial = false } = {}) { const changed = []
  for (const [k, n] of [['pre', 'direction before the street'], ['post', 'direction after the street']]) if (T[k] !== G[k]) (G[k] ? changed : missing).push(n);
  if (T.road !== G.road) (G.road === 'unstated' ? missing : changed).push('highway type');
  const cs = [g.city, g.locality, g.district].filter(Boolean).map(city), ts = (typed.cities || []).filter(Boolean).map(city);
- if (ts.length) { if (!cs.length) missing.push('city'); else if (!ts.some(x => cs.includes(x))) changed.push('city'); }
+ const zipOk = !!typed.zip && String(g.zip || '').slice(0, 5) === typed.zip.slice(0, 5), same = (x, y) => x === y || (zipOk && art(x) === art(y));
+ if (ts.length) { if (!cs.length) missing.push('city'); else if (!ts.some(x => cs.some(y => same(x, y)))) changed.push('city'); }
  if (typed.st) { if (!g.st) missing.push('state'); else if (g.st !== typed.st) changed.push('state'); }
  let noZip = false; if (typed.zip) { const z = String(g.zip || '').slice(0, 5); if (!z) { noZip = true; if (!partial) missing.push('ZIP'); } else if (z !== typed.zip.slice(0, 5)) changed.push('ZIP'); }
  const tu = unit(typed.unit), gu = unit(g.unit); let noUnit = false; if (tu !== gu) { if (tu && !gu) noUnit = true; else changed.push('unit'); }
